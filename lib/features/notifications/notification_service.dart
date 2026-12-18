@@ -22,6 +22,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'notification_actions.dart';
 import 'reminder_planner.dart';
+import 'worship_reminder_planner.dart';
 
 /// حالة أذونات الإشعارات كما تظهر في الإعدادات.
 class NotificationPermissionStatus {
@@ -53,7 +54,11 @@ class NotificationService {
   /// يُستدعى عند إجراء «صلّيت» والتطبيق في المقدمة.
   void Function(NotificationPrayerAction action)? onPrayerAction;
 
+  /// يُستدعى عند لمس إشعار عبادات: فتح شاشة العبادات.
+  void Function()? onWorshipTap;
+
   static const _channelId = 'prayer_reminders';
+  static const _worshipChannelId = 'worship_reminders';
   static const _channelName = 'تذكيرات الصلاة';
   static const _channelDescription =
       'إشعار عند دخول وقت الصلاة وتذكيرات هادئة ما دامت لم تُسجَّل';
@@ -95,12 +100,24 @@ class NotificationService {
           importance: Importance.high,
         ),
       );
+      await _android?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _worshipChannelId,
+          'تذكيرات العبادات',
+          description: 'تذكير لطيف صباح يوم الصيام وفي يوم الصدقة',
+          importance: Importance.defaultImportance,
+        ),
+      );
     } catch (_) {
       // الإشعارات غير متاحة (اختبارات/منصة أخرى): التطبيق يعمل بدونها.
     }
   }
 
   void _handleResponse(NotificationResponse response) {
+    if (response.payload?.startsWith('worship|') ?? false) {
+      onWorshipTap?.call();
+      return;
+    }
     final action = NotificationPrayerAction.fromResponse(response);
     if (action != null) {
       onPrayerAction?.call(action);
@@ -153,7 +170,10 @@ class NotificationService {
   ///
   /// الإلغاء الكلي ثم الجدولة أبسط وأضمن من مطابقة الفروق، وعدد
   /// الإشعارات صغير (أسبوع × خمس صلوات × خانات قليلة).
-  Future<void> scheduleAll(List<PlannedReminder> planned) async {
+  Future<void> scheduleAll(
+    List<PlannedReminder> planned, {
+    List<PlannedWorshipReminder> worshipReminders = const [],
+  }) async {
     if (_inFlutterTest) return;
     await initialize();
     try {
@@ -161,7 +181,7 @@ class NotificationService {
     } catch (_) {
       return;
     }
-    if (planned.isEmpty) return;
+    if (planned.isEmpty && worshipReminders.isEmpty) return;
     final exactAllowed =
         await _android?.canScheduleExactNotifications() ?? false;
     final mode = exactAllowed
@@ -194,6 +214,32 @@ class NotificationService {
         );
       } catch (e) {
         debugPrint('تعذّرت جدولة تذكير ${reminder.id}: $e');
+      }
+    }
+    // تذكيرات العبادات: قناة أهدأ وبلا إجراءات.
+    const worshipDetails = NotificationDetails(
+      android: AndroidNotificationDetails(
+        _worshipChannelId,
+        'تذكيرات العبادات',
+        channelDescription: 'تذكير لطيف صباح يوم الصيام وفي يوم الصدقة',
+        importance: Importance.defaultImportance,
+        priority: Priority.defaultPriority,
+        category: AndroidNotificationCategory.reminder,
+      ),
+    );
+    for (final reminder in worshipReminders) {
+      try {
+        await _plugin.zonedSchedule(
+          id: reminder.id,
+          title: reminder.title,
+          body: reminder.body,
+          payload: reminder.payload,
+          scheduledDate: tz.TZDateTime.from(reminder.fireAt, tz.local),
+          notificationDetails: worshipDetails,
+          androidScheduleMode: mode,
+        );
+      } catch (e) {
+        debugPrint('تعذّرت جدولة تذكير عبادات ${reminder.id}: $e');
       }
     }
   }

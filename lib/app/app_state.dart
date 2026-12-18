@@ -14,6 +14,9 @@ import '../features/qada/qada_repository.dart';
 import '../features/records/prayer_record.dart';
 import '../features/records/records_database.dart';
 import '../features/records/records_repository.dart';
+import '../features/notifications/worship_reminder_planner.dart';
+import '../features/worship/worship_models.dart';
+import '../features/worship/worship_repository.dart';
 
 /// حالة التطبيق: الإعدادات المحفوظة ومواقيت الشهر الحالي.
 /// إطار خفيف مقصودًا (ChangeNotifier) بدل مكتبة إدارة حالة ثقيلة.
@@ -22,23 +25,30 @@ class AppState extends ChangeNotifier {
     PrayerRepository? repository,
     RecordsRepository? recordsRepository,
     QadaRepository? qadaRepository,
+    WorshipRepository? worshipRepository,
     AppSettings? initialSettings,
     NotificationService? notificationService,
   }) : _repository = repository ?? PrayerRepository(),
        _settings = initialSettings ?? const AppSettings(),
        notifications = notificationService ?? NotificationService() {
-    // قاعدة بيانات واحدة مشتركة بين السجلات والقضاء في التشغيل الحقيقي.
-    if (recordsRepository == null && qadaRepository == null) {
+    // قاعدة بيانات واحدة مشتركة بين السجلات والقضاء والعبادات
+    // في التشغيل الحقيقي.
+    if (recordsRepository == null &&
+        qadaRepository == null &&
+        worshipRepository == null) {
       final database = RecordsDatabase();
       _recordsRepository = DriftRecordsRepository(database);
       _qadaRepository = DriftQadaRepository(database);
+      _worshipRepository = DriftWorshipRepository(database);
     } else {
       // حقن جزئي (اختبارات ولقطات): غير المحقون ذاكرة، حتى لا
       // تفتح بيئة الاختبار قاعدة بيانات حقيقية على القرص.
       _recordsRepository = recordsRepository ?? InMemoryRecordsRepository();
       _qadaRepository = qadaRepository ?? InMemoryQadaRepository();
+      _worshipRepository = worshipRepository ?? InMemoryWorshipRepository();
     }
     notifications.onNotificationTap = () => todayTabRequests.value++;
+    notifications.onWorshipTap = () => worshipTabRequests.value++;
     notifications.onPrayerAction = (action) async {
       await applyPrayerAction(_recordsRepository, action);
       await loadRecords();
@@ -49,6 +59,7 @@ class AppState extends ChangeNotifier {
   final PrayerRepository _repository;
   late final RecordsRepository _recordsRepository;
   late final QadaRepository _qadaRepository;
+  late final WorshipRepository _worshipRepository;
 
   /// خدمة إشعارات الصلاة (تُحقن في الاختبارات عند الحاجة).
   final NotificationService notifications;
@@ -56,9 +67,13 @@ class AppState extends ChangeNotifier {
   /// يزداد عند لمس إشعار لتنتقل الواجهة إلى شاشة اليوم.
   final ValueNotifier<int> todayTabRequests = ValueNotifier(0);
 
+  /// يزداد عند لمس إشعار عبادات لتنتقل الواجهة إلى شاشة العبادات.
+  final ValueNotifier<int> worshipTabRequests = ValueNotifier(0);
+
   Timer? _midnightTimer;
   List<PrayerRecord> _records = const [];
   List<QadaMovement> _qadaMovements = const [];
+  List<WorshipCheckIn> _worshipCheckIns = const [];
   AppSettings _settings;
   PrayerMonthResult? _month;
   PrayerMonthResult? _nextMonth;
@@ -135,6 +150,51 @@ class AppState extends ChangeNotifier {
   Future<void> deleteQadaMovement(int id) async {
     await _qadaRepository.deleteMovement(id);
     await loadQada();
+  }
+
+  /// تسجيلات العبادات المتكررة (صدقة وصيام)، الأحدث أولًا.
+  List<WorshipCheckIn> get worshipCheckIns => _worshipCheckIns;
+
+  Future<void> loadWorship() async {
+    try {
+      _worshipCheckIns = await _worshipRepository.checkIns();
+    } catch (_) {
+      _worshipCheckIns = const [];
+    }
+    notifyListeners();
+  }
+
+  bool charityDoneFor(DateTime date) => isDone(
+    _worshipCheckIns,
+    WorshipType.charity,
+    charityPeriodKey(date, _settings),
+  );
+
+  bool fastingDoneFor(DateTime date) =>
+      isDone(_worshipCheckIns, WorshipType.fasting, fastingDayKey(date));
+
+  /// تسجيل صدقة فترة [date] أو التراجع عنها.
+  Future<void> setCharityDone(DateTime date, bool done) async {
+    await _worshipRepository.setDone(
+      WorshipType.charity,
+      charityPeriodKey(date, _settings),
+      DateTime.now(),
+      done,
+    );
+    await loadWorship();
+    await rescheduleReminders();
+  }
+
+  /// تسجيل صيام يوم [date] أو التراجع عنه.
+  Future<void> setFastingDone(DateTime date, bool done) async {
+    await _worshipRepository.setDone(
+      WorshipType.fasting,
+      fastingDayKey(date),
+      date,
+      done,
+    );
+    await loadWorship();
+    await rescheduleReminders();
   }
 
   /// تسجيل صلاة مؤدّاة الآن (أو في [at] عند تعديل يوم سابق).
@@ -229,16 +289,21 @@ class AppState extends ChangeNotifier {
   /// النمط، ومنتصف الليل.
   Future<void> rescheduleReminders() async {
     final days = <DayPrayerTimes>[...?_month?.days, ...?_nextMonth?.days];
-    if (days.isEmpty) return;
+    final now = DateTime.now();
     final planned = planReminders(
       days: days,
       records: _records,
       pattern: _settings.reminderPattern,
       enabled: _settings.remindersEnabled,
-      now: DateTime.now(),
+      now: now,
       numerals: _settings.numerals,
     );
-    await notifications.scheduleAll(planned);
+    final worshipPlanned = planWorshipReminders(
+      settings: _settings,
+      checkIns: _worshipCheckIns,
+      now: now,
+    );
+    await notifications.scheduleAll(planned, worshipReminders: worshipPlanned);
   }
 
   Future<void> refresh() async {
@@ -255,6 +320,7 @@ class AppState extends ChangeNotifier {
     }
     await loadRecords();
     await loadQada();
+    await loadWorship();
     _loading = false;
     notifyListeners();
     await rescheduleReminders();

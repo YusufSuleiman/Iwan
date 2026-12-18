@@ -200,10 +200,10 @@ void main() {
       await rawDb.customStatement('PRAGMA user_version = 1');
       await rawDb.close();
 
-      // إعادة الفتح تُشغّل ترقية v1 -> v2.
+      // إعادة الفتح تُشغّل الترقية من v1 إلى الإصدار الحالي.
       final migrated = RecordsDatabase(NativeDatabase(file));
       addTearDown(migrated.close);
-      expect(migrated.schemaVersion, 2);
+      expect(migrated.schemaVersion, 3);
       final records = await migrated.select(migrated.prayerRecordRows).get();
       expect(records, hasLength(1));
       expect(records.single.prayer, 'fajr');

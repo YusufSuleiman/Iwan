@@ -820,6 +820,376 @@ class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
   }
 }
 
+class $WorshipCheckInRowsTable extends WorshipCheckInRows
+    with TableInfo<$WorshipCheckInRowsTable, WorshipCheckInRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WorshipCheckInRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _typeMeta = const VerificationMeta('type');
+  @override
+  late final GeneratedColumn<String> type = GeneratedColumn<String>(
+    'type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _periodKeyMeta = const VerificationMeta(
+    'periodKey',
+  );
+  @override
+  late final GeneratedColumn<String> periodKey = GeneratedColumn<String>(
+    'period_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateKeyMeta = const VerificationMeta(
+    'dateKey',
+  );
+  @override
+  late final GeneratedColumn<String> dateKey = GeneratedColumn<String>(
+    'date_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _doneMeta = const VerificationMeta('done');
+  @override
+  late final GeneratedColumn<bool> done = GeneratedColumn<bool>(
+    'done',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("done" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _recordedAtMsMeta = const VerificationMeta(
+    'recordedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> recordedAtMs = GeneratedColumn<int>(
+    'recorded_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    type,
+    periodKey,
+    dateKey,
+    done,
+    recordedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'worship_check_in_rows';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WorshipCheckInRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('type')) {
+      context.handle(
+        _typeMeta,
+        type.isAcceptableOrUnknown(data['type']!, _typeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_typeMeta);
+    }
+    if (data.containsKey('period_key')) {
+      context.handle(
+        _periodKeyMeta,
+        periodKey.isAcceptableOrUnknown(data['period_key']!, _periodKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_periodKeyMeta);
+    }
+    if (data.containsKey('date_key')) {
+      context.handle(
+        _dateKeyMeta,
+        dateKey.isAcceptableOrUnknown(data['date_key']!, _dateKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateKeyMeta);
+    }
+    if (data.containsKey('done')) {
+      context.handle(
+        _doneMeta,
+        done.isAcceptableOrUnknown(data['done']!, _doneMeta),
+      );
+    }
+    if (data.containsKey('recorded_at_ms')) {
+      context.handle(
+        _recordedAtMsMeta,
+        recordedAtMs.isAcceptableOrUnknown(
+          data['recorded_at_ms']!,
+          _recordedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_recordedAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {type, periodKey};
+  @override
+  WorshipCheckInRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WorshipCheckInRow(
+      type: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}type'],
+      )!,
+      periodKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}period_key'],
+      )!,
+      dateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date_key'],
+      )!,
+      done: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}done'],
+      )!,
+      recordedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recorded_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $WorshipCheckInRowsTable createAlias(String alias) {
+    return $WorshipCheckInRowsTable(attachedDatabase, alias);
+  }
+}
+
+class WorshipCheckInRow extends DataClass
+    implements Insertable<WorshipCheckInRow> {
+  final String type;
+  final String periodKey;
+  final String dateKey;
+  final bool done;
+  final int recordedAtMs;
+  const WorshipCheckInRow({
+    required this.type,
+    required this.periodKey,
+    required this.dateKey,
+    required this.done,
+    required this.recordedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['type'] = Variable<String>(type);
+    map['period_key'] = Variable<String>(periodKey);
+    map['date_key'] = Variable<String>(dateKey);
+    map['done'] = Variable<bool>(done);
+    map['recorded_at_ms'] = Variable<int>(recordedAtMs);
+    return map;
+  }
+
+  WorshipCheckInRowsCompanion toCompanion(bool nullToAbsent) {
+    return WorshipCheckInRowsCompanion(
+      type: Value(type),
+      periodKey: Value(periodKey),
+      dateKey: Value(dateKey),
+      done: Value(done),
+      recordedAtMs: Value(recordedAtMs),
+    );
+  }
+
+  factory WorshipCheckInRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WorshipCheckInRow(
+      type: serializer.fromJson<String>(json['type']),
+      periodKey: serializer.fromJson<String>(json['periodKey']),
+      dateKey: serializer.fromJson<String>(json['dateKey']),
+      done: serializer.fromJson<bool>(json['done']),
+      recordedAtMs: serializer.fromJson<int>(json['recordedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'type': serializer.toJson<String>(type),
+      'periodKey': serializer.toJson<String>(periodKey),
+      'dateKey': serializer.toJson<String>(dateKey),
+      'done': serializer.toJson<bool>(done),
+      'recordedAtMs': serializer.toJson<int>(recordedAtMs),
+    };
+  }
+
+  WorshipCheckInRow copyWith({
+    String? type,
+    String? periodKey,
+    String? dateKey,
+    bool? done,
+    int? recordedAtMs,
+  }) => WorshipCheckInRow(
+    type: type ?? this.type,
+    periodKey: periodKey ?? this.periodKey,
+    dateKey: dateKey ?? this.dateKey,
+    done: done ?? this.done,
+    recordedAtMs: recordedAtMs ?? this.recordedAtMs,
+  );
+  WorshipCheckInRow copyWithCompanion(WorshipCheckInRowsCompanion data) {
+    return WorshipCheckInRow(
+      type: data.type.present ? data.type.value : this.type,
+      periodKey: data.periodKey.present ? data.periodKey.value : this.periodKey,
+      dateKey: data.dateKey.present ? data.dateKey.value : this.dateKey,
+      done: data.done.present ? data.done.value : this.done,
+      recordedAtMs: data.recordedAtMs.present
+          ? data.recordedAtMs.value
+          : this.recordedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WorshipCheckInRow(')
+          ..write('type: $type, ')
+          ..write('periodKey: $periodKey, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('done: $done, ')
+          ..write('recordedAtMs: $recordedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(type, periodKey, dateKey, done, recordedAtMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WorshipCheckInRow &&
+          other.type == this.type &&
+          other.periodKey == this.periodKey &&
+          other.dateKey == this.dateKey &&
+          other.done == this.done &&
+          other.recordedAtMs == this.recordedAtMs);
+}
+
+class WorshipCheckInRowsCompanion extends UpdateCompanion<WorshipCheckInRow> {
+  final Value<String> type;
+  final Value<String> periodKey;
+  final Value<String> dateKey;
+  final Value<bool> done;
+  final Value<int> recordedAtMs;
+  final Value<int> rowid;
+  const WorshipCheckInRowsCompanion({
+    this.type = const Value.absent(),
+    this.periodKey = const Value.absent(),
+    this.dateKey = const Value.absent(),
+    this.done = const Value.absent(),
+    this.recordedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  WorshipCheckInRowsCompanion.insert({
+    required String type,
+    required String periodKey,
+    required String dateKey,
+    this.done = const Value.absent(),
+    required int recordedAtMs,
+    this.rowid = const Value.absent(),
+  }) : type = Value(type),
+       periodKey = Value(periodKey),
+       dateKey = Value(dateKey),
+       recordedAtMs = Value(recordedAtMs);
+  static Insertable<WorshipCheckInRow> custom({
+    Expression<String>? type,
+    Expression<String>? periodKey,
+    Expression<String>? dateKey,
+    Expression<bool>? done,
+    Expression<int>? recordedAtMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (type != null) 'type': type,
+      if (periodKey != null) 'period_key': periodKey,
+      if (dateKey != null) 'date_key': dateKey,
+      if (done != null) 'done': done,
+      if (recordedAtMs != null) 'recorded_at_ms': recordedAtMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  WorshipCheckInRowsCompanion copyWith({
+    Value<String>? type,
+    Value<String>? periodKey,
+    Value<String>? dateKey,
+    Value<bool>? done,
+    Value<int>? recordedAtMs,
+    Value<int>? rowid,
+  }) {
+    return WorshipCheckInRowsCompanion(
+      type: type ?? this.type,
+      periodKey: periodKey ?? this.periodKey,
+      dateKey: dateKey ?? this.dateKey,
+      done: done ?? this.done,
+      recordedAtMs: recordedAtMs ?? this.recordedAtMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (type.present) {
+      map['type'] = Variable<String>(type.value);
+    }
+    if (periodKey.present) {
+      map['period_key'] = Variable<String>(periodKey.value);
+    }
+    if (dateKey.present) {
+      map['date_key'] = Variable<String>(dateKey.value);
+    }
+    if (done.present) {
+      map['done'] = Variable<bool>(done.value);
+    }
+    if (recordedAtMs.present) {
+      map['recorded_at_ms'] = Variable<int>(recordedAtMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WorshipCheckInRowsCompanion(')
+          ..write('type: $type, ')
+          ..write('periodKey: $periodKey, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('done: $done, ')
+          ..write('recordedAtMs: $recordedAtMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$RecordsDatabase extends GeneratedDatabase {
   _$RecordsDatabase(QueryExecutor e) : super(e);
   $RecordsDatabaseManager get managers => $RecordsDatabaseManager(this);
@@ -829,6 +1199,8 @@ abstract class _$RecordsDatabase extends GeneratedDatabase {
   late final $QadaMovementRowsTable qadaMovementRows = $QadaMovementRowsTable(
     this,
   );
+  late final $WorshipCheckInRowsTable worshipCheckInRows =
+      $WorshipCheckInRowsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -836,6 +1208,7 @@ abstract class _$RecordsDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     prayerRecordRows,
     qadaMovementRows,
+    worshipCheckInRows,
   ];
 }
 
@@ -1315,6 +1688,232 @@ typedef $$QadaMovementRowsTableProcessedTableManager =
       QadaMovementRow,
       PrefetchHooks Function()
     >;
+typedef $$WorshipCheckInRowsTableCreateCompanionBuilder =
+    WorshipCheckInRowsCompanion Function({
+      required String type,
+      required String periodKey,
+      required String dateKey,
+      Value<bool> done,
+      required int recordedAtMs,
+      Value<int> rowid,
+    });
+typedef $$WorshipCheckInRowsTableUpdateCompanionBuilder =
+    WorshipCheckInRowsCompanion Function({
+      Value<String> type,
+      Value<String> periodKey,
+      Value<String> dateKey,
+      Value<bool> done,
+      Value<int> recordedAtMs,
+      Value<int> rowid,
+    });
+
+class $$WorshipCheckInRowsTableFilterComposer
+    extends Composer<_$RecordsDatabase, $WorshipCheckInRowsTable> {
+  $$WorshipCheckInRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get periodKey => $composableBuilder(
+    column: $table.periodKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get done => $composableBuilder(
+    column: $table.done,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get recordedAtMs => $composableBuilder(
+    column: $table.recordedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$WorshipCheckInRowsTableOrderingComposer
+    extends Composer<_$RecordsDatabase, $WorshipCheckInRowsTable> {
+  $$WorshipCheckInRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get periodKey => $composableBuilder(
+    column: $table.periodKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get done => $composableBuilder(
+    column: $table.done,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get recordedAtMs => $composableBuilder(
+    column: $table.recordedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$WorshipCheckInRowsTableAnnotationComposer
+    extends Composer<_$RecordsDatabase, $WorshipCheckInRowsTable> {
+  $$WorshipCheckInRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumn<String> get periodKey =>
+      $composableBuilder(column: $table.periodKey, builder: (column) => column);
+
+  GeneratedColumn<String> get dateKey =>
+      $composableBuilder(column: $table.dateKey, builder: (column) => column);
+
+  GeneratedColumn<bool> get done =>
+      $composableBuilder(column: $table.done, builder: (column) => column);
+
+  GeneratedColumn<int> get recordedAtMs => $composableBuilder(
+    column: $table.recordedAtMs,
+    builder: (column) => column,
+  );
+}
+
+class $$WorshipCheckInRowsTableTableManager
+    extends
+        RootTableManager<
+          _$RecordsDatabase,
+          $WorshipCheckInRowsTable,
+          WorshipCheckInRow,
+          $$WorshipCheckInRowsTableFilterComposer,
+          $$WorshipCheckInRowsTableOrderingComposer,
+          $$WorshipCheckInRowsTableAnnotationComposer,
+          $$WorshipCheckInRowsTableCreateCompanionBuilder,
+          $$WorshipCheckInRowsTableUpdateCompanionBuilder,
+          (
+            WorshipCheckInRow,
+            BaseReferences<
+              _$RecordsDatabase,
+              $WorshipCheckInRowsTable,
+              WorshipCheckInRow
+            >,
+          ),
+          WorshipCheckInRow,
+          PrefetchHooks Function()
+        > {
+  $$WorshipCheckInRowsTableTableManager(
+    _$RecordsDatabase db,
+    $WorshipCheckInRowsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WorshipCheckInRowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WorshipCheckInRowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WorshipCheckInRowsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> type = const Value.absent(),
+                Value<String> periodKey = const Value.absent(),
+                Value<String> dateKey = const Value.absent(),
+                Value<bool> done = const Value.absent(),
+                Value<int> recordedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => WorshipCheckInRowsCompanion(
+                type: type,
+                periodKey: periodKey,
+                dateKey: dateKey,
+                done: done,
+                recordedAtMs: recordedAtMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String type,
+                required String periodKey,
+                required String dateKey,
+                Value<bool> done = const Value.absent(),
+                required int recordedAtMs,
+                Value<int> rowid = const Value.absent(),
+              }) => WorshipCheckInRowsCompanion.insert(
+                type: type,
+                periodKey: periodKey,
+                dateKey: dateKey,
+                done: done,
+                recordedAtMs: recordedAtMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WorshipCheckInRowsTable, WorshipCheckInRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$RecordsDatabase,
+                    $WorshipCheckInRowsTable,
+                    WorshipCheckInRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$WorshipCheckInRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecordsDatabase,
+      $WorshipCheckInRowsTable,
+      WorshipCheckInRow,
+      $$WorshipCheckInRowsTableFilterComposer,
+      $$WorshipCheckInRowsTableOrderingComposer,
+      $$WorshipCheckInRowsTableAnnotationComposer,
+      $$WorshipCheckInRowsTableCreateCompanionBuilder,
+      $$WorshipCheckInRowsTableUpdateCompanionBuilder,
+      (
+        WorshipCheckInRow,
+        BaseReferences<
+          _$RecordsDatabase,
+          $WorshipCheckInRowsTable,
+          WorshipCheckInRow
+        >,
+      ),
+      WorshipCheckInRow,
+      PrefetchHooks Function()
+    >;
 
 class $RecordsDatabaseManager {
   final _$RecordsDatabase _db;
@@ -1323,4 +1922,6 @@ class $RecordsDatabaseManager {
       $$PrayerRecordRowsTableTableManager(_db, _db.prayerRecordRows);
   $$QadaMovementRowsTableTableManager get qadaMovementRows =>
       $$QadaMovementRowsTableTableManager(_db, _db.qadaMovementRows);
+  $$WorshipCheckInRowsTableTableManager get worshipCheckInRows =>
+      $$WorshipCheckInRowsTableTableManager(_db, _db.worshipCheckInRows);
 }

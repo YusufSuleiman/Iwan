@@ -24,11 +24,13 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     // لمس إشعار صلاة يفتح شاشة اليوم.
     widget.state.todayTabRequests.addListener(_openToday);
+    widget.state.worshipTabRequests.addListener(_openWorship);
   }
 
   @override
   void dispose() {
     widget.state.todayTabRequests.removeListener(_openToday);
+    widget.state.worshipTabRequests.removeListener(_openWorship);
     super.dispose();
   }
 
@@ -36,10 +38,14 @@ class _HomeShellState extends State<HomeShell> {
     if (mounted) setState(() => _index = 0);
   }
 
+  void _openWorship() {
+    if (mounted) setState(() => _index = 2);
+  }
+
   late final _screens = <Widget>[
     TodayScreen(state: widget.state),
     QadaScreen(state: widget.state),
-    const WorshipScreen(),
+    WorshipScreen(state: widget.state),
     StatsScreen(state: widget.state),
     SettingsScreen(state: widget.state),
   ];

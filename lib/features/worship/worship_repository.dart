@@ -1,0 +1,105 @@
+// مستودع العبادات المتكررة: تسجيلات الصدقة والصيام في drift.
+// تسجيل واحد لكل (نوع، فترة)؛ التراجع يقلب done إلى false فيبقى
+// أثر هادئ دون حذف، والتاريخ يعرض المُتمّ فقط.
+import 'package:drift/drift.dart';
+
+import '../records/prayer_record.dart' show dateKeyOf;
+import '../records/records_database.dart';
+import 'worship_models.dart';
+
+abstract interface class WorshipRepository {
+  /// كل التسجيلات، الأحدث تسجيلًا أولًا.
+  Future<List<WorshipCheckIn>> checkIns();
+
+  /// يضبط حالة فترة (تم/تراجع) ويسجّل يوم التنفيذ.
+  Future<void> setDone(
+    WorshipType type,
+    String periodKey,
+    DateTime date,
+    bool done,
+  );
+}
+
+WorshipCheckIn _fromRow(WorshipCheckInRow row) => WorshipCheckIn(
+  type: WorshipType.values.firstWhere(
+    (t) => t.name == row.type,
+    orElse: () => WorshipType.charity,
+  ),
+  periodKey: row.periodKey,
+  dateKey: row.dateKey,
+  done: row.done,
+  recordedAt: DateTime.fromMillisecondsSinceEpoch(row.recordedAtMs),
+);
+
+class DriftWorshipRepository implements WorshipRepository {
+  DriftWorshipRepository([RecordsDatabase? database])
+    : _db = database ?? RecordsDatabase();
+
+  final RecordsDatabase _db;
+
+  @override
+  Future<List<WorshipCheckIn>> checkIns() async {
+    final query = _db.select(_db.worshipCheckInRows)
+      ..orderBy([(t) => OrderingTerm.desc(t.recordedAtMs)]);
+    return (await query.get()).map(_fromRow).toList();
+  }
+
+  @override
+  Future<void> setDone(
+    WorshipType type,
+    String periodKey,
+    DateTime date,
+    bool done,
+  ) async {
+    await _db
+        .into(_db.worshipCheckInRows)
+        .insertOnConflictUpdate(
+          WorshipCheckInRowsCompanion.insert(
+            type: type.name,
+            periodKey: periodKey,
+            dateKey: dateKeyOf(date),
+            done: Value(done),
+            recordedAtMs: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+  }
+}
+
+/// تنفيذ ذاكرة للاختبارات ولقطات الشاشة فقط.
+class InMemoryWorshipRepository implements WorshipRepository {
+  InMemoryWorshipRepository([Iterable<WorshipCheckIn> seed = const []])
+    : _checkIns = [...seed];
+
+  final List<WorshipCheckIn> _checkIns;
+
+  @override
+  Future<List<WorshipCheckIn>> checkIns() async {
+    final sorted = [..._checkIns]
+      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+    return sorted;
+  }
+
+  @override
+  Future<void> setDone(
+    WorshipType type,
+    String periodKey,
+    DateTime date,
+    bool done,
+  ) async {
+    final entry = WorshipCheckIn(
+      type: type,
+      periodKey: periodKey,
+      dateKey: dateKeyOf(date),
+      done: done,
+      recordedAt: DateTime.now(),
+    );
+    final index = _checkIns.indexWhere(
+      (c) => c.type == type && c.periodKey == periodKey,
+    );
+    if (index >= 0) {
+      _checkIns[index] = entry;
+    } else {
+      _checkIns.add(entry);
+    }
+  }
+}

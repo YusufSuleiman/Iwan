@@ -354,6 +354,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 24),
 
+              _SectionTitle('تعديل التاريخ الهجري'),
+              Text(
+                'التاريخ الهجري حسابي وقد يختلف يومًا عن رؤية بلدك؛ '
+                'يؤثر في الأيام البيض للصيام.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<int>(
+                segments: [
+                  ButtonSegment(
+                    value: -1,
+                    label: Text(formatNumber(-1, settings.numerals)),
+                  ),
+                  ButtonSegment(
+                    value: 0,
+                    label: Text(formatNumber(0, settings.numerals)),
+                  ),
+                  ButtonSegment(
+                    value: 1,
+                    label: Text('+${formatNumber(1, settings.numerals)}'),
+                  ),
+                ],
+                selected: {settings.hijriAdjustment},
+                onSelectionChanged: (selection) => state.updateSettings(
+                  settings.copyWith(hijriAdjustment: selection.first),
+                ),
+              ),
+              const SizedBox(height: 24),
+
               _SectionTitle('تعديل المواقيت بالدقائق'),
               Text(
                 'لمطابقة مسجدك المحلي إن اختلف بدقيقة أو أكثر. '

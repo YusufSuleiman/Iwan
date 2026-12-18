@@ -29,13 +29,27 @@ class QadaMovementRows extends Table {
   TextColumn get note => text().nullable()();
 }
 
-@DriftDatabase(tables: [PrayerRecordRows, QadaMovementRows])
+/// تسجيل عبادة متكررة في فترة واحدة (صدقة أسبوعية/شهرية أو يوم
+/// صيام). المفتاح (النوع، مفتاح الفترة) يضمن تسجيلًا واحدًا للفترة.
+/// لا مبالغ صدقة إطلاقًا.
+class WorshipCheckInRows extends Table {
+  TextColumn get type => text()();
+  TextColumn get periodKey => text()();
+  TextColumn get dateKey => text()();
+  BoolColumn get done => boolean().withDefault(const Constant(false))();
+  IntColumn get recordedAtMs => integer()();
+
+  @override
+  Set<Column> get primaryKey => {type, periodKey};
+}
+
+@DriftDatabase(tables: [PrayerRecordRows, QadaMovementRows, WorshipCheckInRows])
 class RecordsDatabase extends _$RecordsDatabase {
   RecordsDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'iwan_records'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -44,6 +58,10 @@ class RecordsDatabase extends _$RecordsDatabase {
       if (from < 2) {
         // الإصدار ٢: جدول سجل حركات القضاء.
         await m.createTable(qadaMovementRows);
+      }
+      if (from < 3) {
+        // الإصدار ٣: جدول تسجيلات العبادات المتكررة.
+        await m.createTable(worshipCheckInRows);
       }
     },
   );

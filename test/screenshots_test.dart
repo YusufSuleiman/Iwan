@@ -20,6 +20,8 @@ import 'package:iwan/features/records/prayer_record.dart';
 import 'package:iwan/features/qada/qada_models.dart';
 import 'package:iwan/features/qada/qada_repository.dart';
 import 'package:iwan/features/records/records_repository.dart';
+import 'package:iwan/features/worship/worship_models.dart';
+import 'package:iwan/features/worship/worship_repository.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -144,6 +146,7 @@ void main() {
         repository: PrayerRepository(apiSource: FakePrayerSource()),
         recordsRepository: InMemoryRecordsRepository(_sampleRecords()),
         qadaRepository: InMemoryQadaRepository(_sampleQadaMovements()),
+        worshipRepository: InMemoryWorshipRepository(_sampleWorshipCheckIns()),
       );
       await state.refresh();
       await tester.pumpWidget(_harness(mode, boundaryKey, state));
@@ -243,4 +246,45 @@ List<QadaMovement> _sampleQadaMovements() {
     }
   });
   return movements;
+}
+
+/// تسجيلات عبادات عيّنة للقطات فقط: صدقة أسابيع متفرقة وصيام
+/// اثنين/خميس قريب، حتى تظهر بطاقتا العبادات بحالة واقعية.
+List<WorshipCheckIn> _sampleWorshipCheckIns() {
+  final now = DateTime.now();
+  const settings = AppSettings();
+  final checkIns = <WorshipCheckIn>[];
+  // صدقة: هذا الأسبوع والأسبوعان قبل الماضي.
+  for (final weeksAgo in [0, 1, 3, 4, 6]) {
+    final day = now.subtract(Duration(days: weeksAgo * 7));
+    checkIns.add(
+      WorshipCheckIn(
+        type: WorshipType.charity,
+        periodKey: charityPeriodKey(day, settings),
+        dateKey: dateKeyOf(day),
+        done: true,
+        recordedAt: day,
+      ),
+    );
+  }
+  // صيام: آخر أيام اثنين/خميس/بيض خلال ٣ أسابيع.
+  for (var offset = 21; offset >= 1; offset--) {
+    final day = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: offset));
+    if (!isFastingDay(day, settings)) continue;
+    if (offset % 5 == 2) continue; // تفويت متفرق واقعي
+    checkIns.add(
+      WorshipCheckIn(
+        type: WorshipType.fasting,
+        periodKey: fastingDayKey(day),
+        dateKey: dateKeyOf(day),
+        done: true,
+        recordedAt: day.add(const Duration(hours: 19)),
+      ),
+    );
+  }
+  return checkIns;
 }

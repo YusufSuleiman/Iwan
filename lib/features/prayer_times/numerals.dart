@@ -101,3 +101,9 @@ const _months = [
 String formatDayLabel(DateTime date, NumeralSystem system) =>
     '${_weekdays[date.weekday - 1]} ${formatNumber(date.day, system)} '
     '${_months[date.month - 1]}';
+
+/// اسم يوم الأسبوع بالعربية (الاثنين = ١ كما في DateTime.weekday).
+String weekdayName(int weekday) => _weekdays[weekday - 1];
+
+/// اسم الشهر الميلادي بالعربية.
+String monthName(int month) => _months[month - 1];

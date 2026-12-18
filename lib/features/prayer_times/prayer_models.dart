@@ -45,6 +45,15 @@ enum NumeralSystem {
 
 enum LocationMode { gps, manual }
 
+/// إيقاع الصدقة: أسبوعي في يوم مختار، أو شهري.
+enum CharityCadence {
+  weekly('أسبوعيًا'),
+  monthly('شهريًا');
+
+  const CharityCadence(this.arabicName);
+  final String arabicName;
+}
+
 /// نمط تذكيرات الصلاة. المتوازن هو الافتراضي المحسوم في الخطة.
 enum ReminderPattern {
   balanced('المتوازن'),
@@ -205,6 +214,17 @@ class AppSettings {
     this.adjustments = const {},
     this.remindersEnabled = true,
     this.reminderPattern = ReminderPattern.balanced,
+    this.charityCadence = CharityCadence.weekly,
+    this.charityWeekday = DateTime.friday,
+    this.charityMonthDay = 1,
+    this.fastingMonThu = true,
+    this.fastingWhiteDays = true,
+    this.fastingWeekly = false,
+    this.fastingWeekday = DateTime.monday,
+    this.fastingMonthly = false,
+    this.fastingMonthlyTarget = 3,
+    this.hijriAdjustment = 0,
+    this.worshipRemindersEnabled = false,
   });
 
   final PrayerTimesSourceKind source;
@@ -226,6 +246,29 @@ class AppSettings {
   /// تذكيرات الصلاة: مفتاح عام ونمط (المتوازن افتراضيًا).
   final bool remindersEnabled;
   final ReminderPattern reminderPattern;
+
+  /// الصدقة: إيقاع أسبوعي (يوم مختار، الجمعة افتراضيًا) أو شهري
+  /// (يوم من الشهر). لا تُسجَّل مبالغ إطلاقًا.
+  final CharityCadence charityCadence;
+  final int charityWeekday;
+  final int charityMonthDay;
+
+  /// أنماط الصيام المفعّلة؛ يمكن الجمع بينها.
+  final bool fastingMonThu;
+  final bool fastingWhiteDays;
+  final bool fastingWeekly;
+  final int fastingWeekday;
+
+  /// هدف شهري: عدد أيام صيام في الشهر الميلادي.
+  final bool fastingMonthly;
+  final int fastingMonthlyTarget;
+
+  /// تعديل التاريخ الهجري الحسابي ±١ يوم لمطابقة رؤية البلد.
+  final int hijriAdjustment;
+
+  /// تذكيرات العبادات (صباح يوم الصيام ويوم الصدقة).
+  /// مغلقة افتراضيًا حتى لا تفاجئ المستخدم؛ تُفعَّل من شاشة العبادات.
+  final bool worshipRemindersEnabled;
 
   bool get hasCoordinates => latitude != null && longitude != null;
 
@@ -252,6 +295,17 @@ class AppSettings {
     Map<PrayerId, int>? adjustments,
     bool? remindersEnabled,
     ReminderPattern? reminderPattern,
+    CharityCadence? charityCadence,
+    int? charityWeekday,
+    int? charityMonthDay,
+    bool? fastingMonThu,
+    bool? fastingWhiteDays,
+    bool? fastingWeekly,
+    int? fastingWeekday,
+    bool? fastingMonthly,
+    int? fastingMonthlyTarget,
+    int? hijriAdjustment,
+    bool? worshipRemindersEnabled,
   }) {
     return AppSettings(
       source: source ?? this.source,
@@ -266,6 +320,18 @@ class AppSettings {
       adjustments: adjustments ?? this.adjustments,
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       reminderPattern: reminderPattern ?? this.reminderPattern,
+      charityCadence: charityCadence ?? this.charityCadence,
+      charityWeekday: charityWeekday ?? this.charityWeekday,
+      charityMonthDay: charityMonthDay ?? this.charityMonthDay,
+      fastingMonThu: fastingMonThu ?? this.fastingMonThu,
+      fastingWhiteDays: fastingWhiteDays ?? this.fastingWhiteDays,
+      fastingWeekly: fastingWeekly ?? this.fastingWeekly,
+      fastingWeekday: fastingWeekday ?? this.fastingWeekday,
+      fastingMonthly: fastingMonthly ?? this.fastingMonthly,
+      fastingMonthlyTarget: fastingMonthlyTarget ?? this.fastingMonthlyTarget,
+      hijriAdjustment: hijriAdjustment ?? this.hijriAdjustment,
+      worshipRemindersEnabled:
+          worshipRemindersEnabled ?? this.worshipRemindersEnabled,
     );
   }
 
@@ -296,6 +362,17 @@ class AppSettings {
     },
     'remindersEnabled': remindersEnabled,
     'reminderPattern': reminderPattern.name,
+    'charityCadence': charityCadence.name,
+    'charityWeekday': charityWeekday,
+    'charityMonthDay': charityMonthDay,
+    'fastingMonThu': fastingMonThu,
+    'fastingWhiteDays': fastingWhiteDays,
+    'fastingWeekly': fastingWeekly,
+    'fastingWeekday': fastingWeekday,
+    'fastingMonthly': fastingMonthly,
+    'fastingMonthlyTarget': fastingMonthlyTarget,
+    'hijriAdjustment': hijriAdjustment,
+    'worshipRemindersEnabled': worshipRemindersEnabled,
   };
 
   static AppSettings fromJson(Map<String, dynamic> json) {
@@ -344,6 +421,27 @@ class AppSettings {
         json['reminderPattern'] as String?,
         ReminderPattern.balanced,
       ),
+      charityCadence: enumByName(
+        CharityCadence.values,
+        json['charityCadence'] as String?,
+        CharityCadence.weekly,
+      ),
+      charityWeekday: _clampInt(json['charityWeekday'], 1, 7, DateTime.friday),
+      charityMonthDay: _clampInt(json['charityMonthDay'], 1, 31, 1),
+      fastingMonThu: json['fastingMonThu'] as bool? ?? true,
+      fastingWhiteDays: json['fastingWhiteDays'] as bool? ?? true,
+      fastingWeekly: json['fastingWeekly'] as bool? ?? false,
+      fastingWeekday: _clampInt(json['fastingWeekday'], 1, 7, DateTime.monday),
+      fastingMonthly: json['fastingMonthly'] as bool? ?? false,
+      fastingMonthlyTarget: _clampInt(json['fastingMonthlyTarget'], 1, 30, 3),
+      hijriAdjustment: _clampInt(json['hijriAdjustment'], -1, 1, 0),
+      worshipRemindersEnabled:
+          json['worshipRemindersEnabled'] as bool? ?? false,
     );
   }
+}
+
+int _clampInt(Object? value, int min, int max, int fallback) {
+  if (value is! num) return fallback;
+  return value.toInt().clamp(min, max);
 }
