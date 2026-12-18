@@ -6,6 +6,12 @@ abstract final class IwanColors {
   static const deepTeal = Color(0xFF083F3A);
   static const gold = Color(0xFFC2A15C);
   static const sand = Color(0xFFE8DCC3);
+
+  /// بطاقة القوس: زمردي عميق ثابت في الوضعين، حتى لا تظهر
+  /// فاتحة جدًا في الوضع الداكن (لون primary الداكن نعناعي فاتح).
+  static const heroBackground = emerald;
+  static const heroBackgroundDark = Color(0xFF0A4A3A);
+  static const heroForeground = Colors.white;
 }
 
 ThemeData iwanLightTheme() {

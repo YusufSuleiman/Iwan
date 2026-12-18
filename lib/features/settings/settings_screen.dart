@@ -1,18 +1,371 @@
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../shared/widgets/placeholder_screen.dart';
+import '../../app/app_state.dart';
+import '../prayer_times/numerals.dart';
+import '../prayer_times/prayer_models.dart';
 
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late final TextEditingController _city;
+  late final TextEditingController _country;
+  String? _locationMessage;
+  bool _locating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _city = TextEditingController(text: widget.state.settings.city);
+    _country = TextEditingController(text: widget.state.settings.country);
+  }
+
+  @override
+  void dispose() {
+    _city.dispose();
+    _country.dispose();
+    super.dispose();
+  }
+
+  Future<void> _useGps() async {
+    setState(() {
+      _locating = true;
+      _locationMessage = null;
+    });
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        setState(() {
+          _locationMessage =
+              'لم يُمنح إذن الموقع، فسنستخدم المدينة اليدوية. '
+              'يمكنك منحه لاحقًا من إعدادات الهاتف.';
+        });
+        return;
+      }
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        setState(() {
+          _locationMessage =
+              'خدمة الموقع متوقفة على الهاتف، فسنستخدم المدينة اليدوية.';
+        });
+        return;
+      }
+      final position = await Geolocator.getCurrentPosition();
+      await widget.state.updateSettings(
+        widget.state.settings.copyWith(
+          locationMode: LocationMode.gps,
+          latitude: position.latitude,
+          longitude: position.longitude,
+        ),
+      );
+      setState(() => _locationMessage = 'تم تحديث موقعك بنجاح.');
+    } catch (_) {
+      setState(() {
+        _locationMessage = 'تعذّر تحديد الموقع الآن، فسنستخدم المدينة اليدوية.';
+      });
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<void> _saveManualCity() async {
+    await widget.state.updateSettings(
+      widget.state.settings.copyWith(
+        locationMode: LocationMode.manual,
+        city: _city.text.trim().isEmpty ? 'Cairo' : _city.text.trim(),
+        country: _country.text.trim().isEmpty ? 'Egypt' : _country.text.trim(),
+      ),
+    );
+    setState(() => _locationMessage = 'تم حفظ المدينة.');
+  }
 
   @override
   Widget build(BuildContext context) {
-    return const PlaceholderScreen(
-      title: 'الإعدادات',
-      icon: Icons.settings_outlined,
-      message:
-          'هنا ستختار مصدر المواقيت والموقع وطريقة الحساب '
-          'ومذهب العصر، وتضبط التذكيرات.',
+    final theme = Theme.of(context);
+    final state = widget.state;
+
+    return SafeArea(
+      child: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) {
+          final settings = state.settings;
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            children: [
+              Text('الإعدادات', style: theme.textTheme.headlineMedium),
+              const SizedBox(height: 20),
+
+              _SectionTitle('مصدر المواقيت'),
+              SegmentedButton<PrayerTimesSourceKind>(
+                segments: const [
+                  ButtonSegment(
+                    value: PrayerTimesSourceKind.api,
+                    label: Text('API'),
+                    icon: Icon(Icons.cloud_outlined),
+                  ),
+                  ButtonSegment(
+                    value: PrayerTimesSourceKind.local,
+                    label: Text('حساب على الجهاز'),
+                    icon: Icon(Icons.phone_android_outlined),
+                  ),
+                ],
+                selected: {settings.source},
+                onSelectionChanged: (selection) => state.updateSettings(
+                  settings.copyWith(source: selection.first),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                settings.source == PrayerTimesSourceKind.api
+                    ? 'تُجلب المواقيت من خدمة AlAdhan المجانية وتُخزَّن '
+                          'على جهازك شهرًا كاملًا. يُرسَل للخدمة اسم '
+                          'المدينة والدولة أو إحداثياتك فقط، وفقط في '
+                          'هذا الوضع.'
+                    : 'تُحسب المواقيت فلكيًا على جهازك، دون إنترنت '
+                          'ودون إرسال موقعك لأي جهة.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.6,
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              _SectionTitle('الموقع'),
+              SegmentedButton<LocationMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: LocationMode.gps,
+                    label: Text('GPS'),
+                    icon: Icon(Icons.my_location_outlined),
+                  ),
+                  ButtonSegment(
+                    value: LocationMode.manual,
+                    label: Text('مدينة يدوية'),
+                    icon: Icon(Icons.location_city_outlined),
+                  ),
+                ],
+                selected: {settings.locationMode},
+                onSelectionChanged: (selection) => state.updateSettings(
+                  settings.copyWith(locationMode: selection.first),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (settings.locationMode == LocationMode.gps) ...[
+                FilledButton.tonalIcon(
+                  onPressed: _locating ? null : _useGps,
+                  icon: _locating
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location),
+                  label: Text(
+                    settings.hasCoordinates
+                        ? 'تحديث موقعي الآن'
+                        : 'تحديد موقعي الآن',
+                  ),
+                ),
+                if (!settings.hasCoordinates)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'لم يُحدَّد موقعك بعد، فتُستخدم القاهرة مؤقتًا.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ] else ...[
+                TextField(
+                  controller: _city,
+                  decoration: const InputDecoration(
+                    labelText: 'المدينة (بالإنجليزية)',
+                    hintText: 'Cairo',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _country,
+                  decoration: const InputDecoration(
+                    labelText: 'الدولة (بالإنجليزية)',
+                    hintText: 'Egypt',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.tonal(
+                  onPressed: _saveManualCity,
+                  child: const Text('حفظ المدينة'),
+                ),
+              ],
+              if (_locationMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _locationMessage!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
+
+              _SectionTitle('طريقة الحساب'),
+              DropdownButtonFormField<String>(
+                initialValue: settings.method.id,
+                decoration: const InputDecoration(border: OutlineInputBorder()),
+                items: [
+                  for (final method in CalculationMethodOption.all)
+                    DropdownMenuItem(
+                      value: method.id,
+                      child: Text(method.arabicName),
+                    ),
+                ],
+                onChanged: (id) => state.updateSettings(
+                  settings.copyWith(method: CalculationMethodOption.byId(id)),
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              _SectionTitle('مذهب العصر'),
+              SegmentedButton<AsrMadhab>(
+                segments: const [
+                  ButtonSegment(
+                    value: AsrMadhab.majority,
+                    label: Text('الجمهور'),
+                  ),
+                  ButtonSegment(
+                    value: AsrMadhab.hanafi,
+                    label: Text('الحنفية'),
+                  ),
+                ],
+                selected: {settings.madhab},
+                onSelectionChanged: (selection) => state.updateSettings(
+                  settings.copyWith(madhab: selection.first),
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              _SectionTitle('الأرقام'),
+              SegmentedButton<NumeralSystem>(
+                segments: const [
+                  ButtonSegment(
+                    value: NumeralSystem.arabicIndic,
+                    label: Text('عربية ٠١٢٣'),
+                  ),
+                  ButtonSegment(
+                    value: NumeralSystem.western,
+                    label: Text('غربية 0123'),
+                  ),
+                ],
+                selected: {settings.numerals},
+                onSelectionChanged: (selection) => state.updateSettings(
+                  settings.copyWith(numerals: selection.first),
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              _SectionTitle('تعديل المواقيت بالدقائق'),
+              Text(
+                'لمطابقة مسجدك المحلي إن اختلف بدقيقة أو أكثر. '
+                'يُطبَّق على المصدرين.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final prayer in PrayerId.values)
+                _AdjustmentRow(
+                  prayer: prayer,
+                  value: settings.adjustmentFor(prayer),
+                  numerals: settings.numerals,
+                  onChanged: (value) {
+                    final adjustments = {...settings.adjustments};
+                    if (value == 0) {
+                      adjustments.remove(prayer);
+                    } else {
+                      adjustments[prayer] = value;
+                    }
+                    state.updateSettings(
+                      settings.copyWith(adjustments: adjustments),
+                    );
+                  },
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+    );
+  }
+}
+
+class _AdjustmentRow extends StatelessWidget {
+  const _AdjustmentRow({
+    required this.prayer,
+    required this.value,
+    required this.numerals,
+    required this.onChanged,
+  });
+
+  final PrayerId prayer;
+  final int value;
+  final NumeralSystem numerals;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final label = value == 0
+        ? formatNumber(0, numerals)
+        : '${value > 0 ? '+' : '−'}${formatNumber(value.abs(), numerals)}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(child: Text(prayer.arabicName)),
+          IconButton(
+            icon: const Icon(Icons.remove_circle_outline),
+            onPressed: value > -30 ? () => onChanged(value - 1) : null,
+          ),
+          SizedBox(
+            width: 52,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.add_circle_outline),
+            onPressed: value < 30 ? () => onChanged(value + 1) : null,
+          ),
+        ],
+      ),
     );
   }
 }

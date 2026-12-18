@@ -1,0 +1,158 @@
+// أداة لقطات شاشة لمراجعة التصميم: تصوّر تبويبات التطبيق الخمسة
+// في الوضعين الفاتح والداكن وتكتب PNGs إلى مجلد الإخراج أدناه.
+//
+// التشغيل: flutter test test/screenshots_test.dart
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    hide GlobalCupertinoLocalizations, GlobalMaterialLocalizations;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iwan/app/app_state.dart';
+import 'package:iwan/app/home_shell.dart';
+import 'package:iwan/features/prayer_times/prayer_repository.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_prayer_source.dart';
+
+import 'package:iwan/app/theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+const _outputDir = '/home/hatch/workspace/your_files/iwan-screenshots';
+const _fontFamily = 'NotoSansArabic';
+
+const _tabs = <(String slug, String label)>[
+  ('today', 'اليوم'),
+  ('qada', 'القضاء'),
+  ('worship', 'عبادات'),
+  ('stats', 'إحصائيات'),
+  ('settings', 'الإعدادات'),
+];
+
+Future<void> _loadFonts() async {
+  final arabic = FontLoader(_fontFamily);
+  for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    final file = File(
+      '/usr/share/fonts/truetype/noto/NotoSansArabic-$weight.ttf',
+    );
+    arabic.addFont(
+      file.readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+    );
+  }
+  await arabic.load();
+
+  // خط لاتيني احتياطي حتى لا تظهر كلمات مثل API كمربعات في اللقطات.
+  final latin = FontLoader('NotoSansLatin');
+  for (final name in ['NotoSans-Regular', 'NotoSans-Bold']) {
+    final file = File('/usr/share/fonts/truetype/noto/$name.ttf');
+    if (file.existsSync()) {
+      latin.addFont(
+        file.readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+      );
+    }
+  }
+  await latin.load();
+
+  final icons = FontLoader('MaterialIcons');
+  icons.addFont(
+    File(
+      '/home/hatch/workspace/tools/flutter/bin/cache/artifacts/'
+      'material_fonts/MaterialIcons-Regular.otf',
+    ).readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+  );
+  await icons.load();
+}
+
+ThemeData _withFont(ThemeData theme) => theme.copyWith(
+  textTheme: theme.textTheme.apply(
+    fontFamily: _fontFamily,
+    fontFamilyFallback: const ['NotoSansLatin'],
+  ),
+  primaryTextTheme: theme.primaryTextTheme.apply(
+    fontFamily: _fontFamily,
+    fontFamilyFallback: const ['NotoSansLatin'],
+  ),
+);
+
+Widget _harness(ThemeMode mode, GlobalKey boundaryKey, AppState state) {
+  return MaterialApp(
+    title: 'إيوان',
+    debugShowCheckedModeBanner: false,
+    locale: const Locale('ar'),
+    supportedLocales: const [Locale('ar'), Locale('en')],
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    theme: _withFont(iwanLightTheme()),
+    darkTheme: _withFont(iwanDarkTheme()),
+    themeMode: mode,
+    home: RepaintBoundary(
+      key: boundaryKey,
+      child: HomeShell(state: state),
+    ),
+  );
+}
+
+Future<void> _capture(
+  WidgetTester tester,
+  GlobalKey boundaryKey,
+  String fileName,
+) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 120));
+  final boundary =
+      boundaryKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 3);
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    final dir = Directory(_outputDir);
+    await dir.create(recursive: true);
+    await File('${dir.path}/$fileName')
+        .writeAsBytes(byteData!.buffer.asUint8List());
+    image.dispose();
+  });
+}
+
+void main() {
+  SharedPreferences.setMockInitialValues({});
+  setUpAll(_loadFonts);
+
+  for (final (mode, suffix) in [
+    (ThemeMode.light, 'light'),
+    (ThemeMode.dark, 'dark'),
+  ]) {
+    testWidgets('screenshots $suffix', (tester) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+
+      final boundaryKey = GlobalKey();
+      // مواقيت ثابتة (قيم القاهرة الفعلية) حتى لا تعتمد اللقطات على الشبكة.
+      final state = AppState(
+        repository: PrayerRepository(apiSource: FakePrayerSource()),
+      );
+      await state.refresh();
+      await tester.pumpWidget(_harness(mode, boundaryKey, state));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+
+      for (final (slug, label) in _tabs) {
+        final destination = find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(label),
+        );
+        await tester.tap(destination);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        await _capture(tester, boundaryKey, '$slug-$suffix.png');
+      }
+    });
+  }
+}

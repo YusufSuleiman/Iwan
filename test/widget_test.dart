@@ -1,17 +1,37 @@
+import 'dart:ui' show Size;
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iwan/app/app_state.dart';
 import 'package:iwan/app/iwan_app.dart';
+import 'package:iwan/features/prayer_times/prayer_repository.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_prayer_source.dart';
 
 void main() {
+  SharedPreferences.setMockInitialValues({});
   testWidgets('Iwan app shell shows today screen and navigation', (
     tester,
   ) async {
-    await tester.pumpWidget(const IwanApp());
-    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final state = AppState(
+      repository: PrayerRepository(apiSource: FakePrayerSource()),
+    );
+    await state.refresh();
+    await tester.pumpWidget(IwanApp(state: state));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('إيوان'), findsWidgets);
     expect(find.text('اليوم'), findsWidgets);
     expect(find.text('القضاء'), findsWidgets);
     expect(find.text('الصلاة التالية'), findsOneWidget);
     expect(find.text('صلّيت'), findsWidgets);
+    // مواقيت حقيقية بأرقام عربية مشرقية.
+    expect(find.text('٠٥:١٢'), findsOneWidget);
+    expect(find.text('١٨:٢١'), findsOneWidget);
   });
 }

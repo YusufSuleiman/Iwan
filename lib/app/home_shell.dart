@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_state.dart';
 import '../features/qada/qada_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/stats/stats_screen.dart';
@@ -7,7 +8,9 @@ import '../features/today/today_screen.dart';
 import '../features/worship/worship_screen.dart';
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  const HomeShell({super.key, required this.state});
+
+  final AppState state;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -16,12 +19,12 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   var _index = 0;
 
-  static const _screens = <Widget>[
-    TodayScreen(),
-    QadaScreen(),
-    WorshipScreen(),
-    StatsScreen(),
-    SettingsScreen(),
+  late final _screens = <Widget>[
+    TodayScreen(state: widget.state),
+    const QadaScreen(),
+    const WorshipScreen(),
+    const StatsScreen(),
+    SettingsScreen(state: widget.state),
   ];
 
   @override
