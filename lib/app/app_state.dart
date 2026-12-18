@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../features/notifications/notification_actions.dart';
+import '../features/notifications/notification_service.dart';
+import '../features/notifications/reminder_planner.dart';
 import '../features/prayer_times/prayer_models.dart';
 import '../features/prayer_times/prayer_repository.dart';
 import '../features/records/prayer_record.dart';
@@ -15,12 +19,29 @@ class AppState extends ChangeNotifier {
     PrayerRepository? repository,
     RecordsRepository? recordsRepository,
     AppSettings? initialSettings,
+    NotificationService? notificationService,
   }) : _repository = repository ?? PrayerRepository(),
        _recordsRepository = recordsRepository ?? DriftRecordsRepository(),
-       _settings = initialSettings ?? const AppSettings();
+       _settings = initialSettings ?? const AppSettings(),
+       notifications = notificationService ?? NotificationService() {
+    notifications.onNotificationTap = () => todayTabRequests.value++;
+    notifications.onPrayerAction = (action) async {
+      await applyPrayerAction(_recordsRepository, action);
+      await loadRecords();
+      await rescheduleReminders();
+    };
+  }
 
   final PrayerRepository _repository;
   final RecordsRepository _recordsRepository;
+
+  /// خدمة إشعارات الصلاة (تُحقن في الاختبارات عند الحاجة).
+  final NotificationService notifications;
+
+  /// يزداد عند لمس إشعار لتنتقل الواجهة إلى شاشة اليوم.
+  final ValueNotifier<int> todayTabRequests = ValueNotifier(0);
+
+  Timer? _midnightTimer;
   List<PrayerRecord> _records = const [];
   AppSettings _settings;
   PrayerMonthResult? _month;
@@ -44,8 +65,11 @@ class AppState extends ChangeNotifier {
   Future<void> loadRecords() async {
     try {
       final now = DateTime.now();
-      final from = DateTime(now.year, now.month, now.day)
-          .subtract(const Duration(days: 59));
+      final from = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).subtract(const Duration(days: 59));
       _records = await _recordsRepository.recordsBetween(
         dateKeyOf(from),
         dateKeyOf(now),
@@ -76,11 +100,13 @@ class AppState extends ChangeNotifier {
       ),
     );
     await loadRecords();
+    await rescheduleReminders();
   }
 
   Future<void> unmarkPrayed(DateTime date, PrayerId prayer) async {
     await _recordsRepository.delete(dateKeyOf(date), prayer);
     await loadRecords();
+    await rescheduleReminders();
   }
 
   Future<void> setMosque(DateTime date, PrayerId prayer, bool mosque) async {
@@ -102,6 +128,7 @@ class AppState extends ChangeNotifier {
     );
     await loadRecords();
   }
+
   bool get loading => _loading;
   String? get error => _error;
 
@@ -121,7 +148,40 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       // إعدادات تالفة: نكمل بالافتراضيات.
     }
+    await notifications.initialize();
+    // إجراءات إشعارات لم تُطبَّق في الخلفية تُطبَّق الآن.
+    await drainPendingPrayerActions(_recordsRepository);
+    _armMidnightTimer();
     await refresh();
+  }
+
+  /// عند منتصف الليل: مواقيت يوم جديد وإعادة جدولة التذكيرات.
+  void _armMidnightTimer() {
+    _midnightTimer?.cancel();
+    final now = DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1, 0, 1);
+    _midnightTimer = Timer(nextMidnight.difference(now), () async {
+      await refresh();
+      _armMidnightTimer();
+    });
+  }
+
+  /// يعيد تخطيط تذكيرات الأيام القادمة وجدولتها من المواقيت
+  /// والسجلات والإعدادات الحالية. يُستدعى بعد كل تغيير مؤثر:
+  /// تشغيل التطبيق، تسجيل صلاة أو إلغاؤه، تغيير المصدر/الموقع/
+  /// النمط، ومنتصف الليل.
+  Future<void> rescheduleReminders() async {
+    final days = <DayPrayerTimes>[...?_month?.days, ...?_nextMonth?.days];
+    if (days.isEmpty) return;
+    final planned = planReminders(
+      days: days,
+      records: _records,
+      pattern: _settings.reminderPattern,
+      enabled: _settings.remindersEnabled,
+      now: DateTime.now(),
+      numerals: _settings.numerals,
+    );
+    await notifications.scheduleAll(planned);
   }
 
   Future<void> refresh() async {
@@ -139,6 +199,7 @@ class AppState extends ChangeNotifier {
     await loadRecords();
     _loading = false;
     notifyListeners();
+    await rescheduleReminders();
   }
 
   Future<void> updateSettings(AppSettings settings) async {
@@ -154,7 +215,12 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       // الحفظ فشل؛ الإعداد يعمل في هذه الجلسة على الأقل.
     }
-    if (needsRefetch) await refresh();
+    if (needsRefetch) {
+      await refresh();
+    } else {
+      // تغيير النمط/المفتاح/الأرقام لا يحتاج جلبًا، لكنه يحتاج إعادة جدولة.
+      await rescheduleReminders();
+    }
   }
 
   /// مواقيت يوم بعينه إن كانت ضمن الشهر الحالي أو التالي المحمّلين.

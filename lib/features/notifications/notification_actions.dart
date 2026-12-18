@@ -1,0 +1,176 @@
+// إجراءات إشعارات الصلاة: «صلّيت» و«صلّيت في المسجد».
+//
+// الإجراء دون واجهة يعمل في isolate خلفية منفصلة (حتى والتطبيق
+// مغلق): نسجّل الصلاة مباشرة في قاعدة drift ونلغي بقية تذكيراتها.
+// إن فشل أي شيء في الخلفية يُحفظ الإجراء في قائمة انتظار
+// (SharedPreferences) ويطبّقه التطبيق عند أول تشغيل، فلا يضيع تسجيل.
+import 'dart:convert';
+import 'dart:ui' show DartPluginRegistrant;
+
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../prayer_times/prayer_models.dart';
+import '../records/prayer_record.dart';
+import '../records/records_repository.dart';
+import 'reminder_planner.dart';
+
+const prayedActionId = 'prayed';
+const prayedMosqueActionId = 'prayed_mosque';
+
+const _pendingActionsKey = 'pending_notification_actions_v1';
+
+/// إجراء مُفكَّك من حمولة إشعار.
+class NotificationPrayerAction {
+  const NotificationPrayerAction({
+    required this.dateKey,
+    required this.prayer,
+    required this.scheduledAt,
+    required this.mosque,
+    required this.at,
+  });
+
+  final String dateKey;
+  final PrayerId prayer;
+  final DateTime scheduledAt;
+  final bool mosque;
+  final DateTime at;
+
+  Map<String, dynamic> toJson() => {
+    'dateKey': dateKey,
+    'prayer': prayer.name,
+    'scheduledAtMs': scheduledAt.millisecondsSinceEpoch,
+    'mosque': mosque,
+    'atMs': at.millisecondsSinceEpoch,
+  };
+
+  static NotificationPrayerAction? fromJson(Map<String, dynamic> json) {
+    final prayer = PrayerId.values
+        .where((p) => p.name == json['prayer'])
+        .firstOrNull;
+    if (prayer == null || json['dateKey'] is! String) return null;
+    return NotificationPrayerAction(
+      dateKey: json['dateKey'] as String,
+      prayer: prayer,
+      scheduledAt: DateTime.fromMillisecondsSinceEpoch(
+        (json['scheduledAtMs'] as num).toInt(),
+      ),
+      mosque: json['mosque'] as bool? ?? false,
+      at: DateTime.fromMillisecondsSinceEpoch((json['atMs'] as num).toInt()),
+    );
+  }
+
+  /// يفكّ استجابة إشعار؛ يعيد null إن لم تكن إجراء تسجيل صلاة.
+  static NotificationPrayerAction? fromResponse(
+    NotificationResponse response, {
+    DateTime? at,
+  }) {
+    final actionId = response.actionId;
+    if (actionId != prayedActionId && actionId != prayedMosqueActionId) {
+      return null;
+    }
+    final parts = (response.payload ?? '').split('|');
+    if (parts.length != 3) return null;
+    final prayer = PrayerId.values.where((p) => p.name == parts[1]).firstOrNull;
+    final scheduledMs = int.tryParse(parts[2]);
+    if (prayer == null || scheduledMs == null) return null;
+    return NotificationPrayerAction(
+      dateKey: parts[0],
+      prayer: prayer,
+      scheduledAt: DateTime.fromMillisecondsSinceEpoch(scheduledMs),
+      mosque: actionId == prayedMosqueActionId,
+      at: at ?? DateTime.now(),
+    );
+  }
+}
+
+/// يطبّق إجراء تسجيل على مستودع السجلات (يحافظ على علامة مسجد سابقة).
+Future<void> applyPrayerAction(
+  RecordsRepository repository,
+  NotificationPrayerAction action,
+) async {
+  final existing = await repository.recordsBetween(
+    action.dateKey,
+    action.dateKey,
+  );
+  final previous = existing.where((r) => r.prayer == action.prayer).firstOrNull;
+  await repository.upsert(
+    PrayerRecord(
+      dateKey: action.dateKey,
+      prayer: action.prayer,
+      prayed: true,
+      scheduledAt: action.scheduledAt,
+      prayedAt: action.at,
+      mosque: action.mosque || (previous?.mosque ?? false),
+    ),
+  );
+}
+
+/// يحفظ إجراءً ليتطبّق عند تشغيل التطبيق (مسار احتياطي).
+Future<void> queuePrayerAction(NotificationPrayerAction action) async {
+  final prefs = await SharedPreferences.getInstance();
+  final pending = prefs.getStringList(_pendingActionsKey) ?? [];
+  pending.add(jsonEncode(action.toJson()));
+  await prefs.setStringList(_pendingActionsKey, pending);
+}
+
+/// يطبّق الإجراءات المنتظرة ويمسحها؛ يعيد عدد ما طُبّق.
+Future<int> drainPendingPrayerActions(RecordsRepository repository) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final pending = prefs.getStringList(_pendingActionsKey) ?? const [];
+    if (pending.isEmpty) return 0;
+    var applied = 0;
+    for (final raw in pending) {
+      try {
+        final action = NotificationPrayerAction.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>,
+        );
+        if (action != null) {
+          await applyPrayerAction(repository, action);
+          applied++;
+        }
+      } catch (_) {
+        // إجراء تالف واحد لا يمنع الباقي.
+      }
+    }
+    await prefs.remove(_pendingActionsKey);
+    return applied;
+  } catch (_) {
+    return 0;
+  }
+}
+
+/// معالج إجراءات الإشعارات في الخلفية (نقطة دخول isolate منفصلة).
+///
+/// ملحوظة أمانة: هذا المسار لا يمكن التحقق منه هنا دون جهاز أندرويد؛
+/// لذلك كل خطوة محمية، وأي فشل يحوّل الإجراء إلى قائمة الانتظار
+/// التي يطبّقها التطبيق عند التشغيل.
+@pragma('vm:entry-point')
+void notificationBackgroundHandler(NotificationResponse response) async {
+  final action = NotificationPrayerAction.fromResponse(response);
+  if (action == null) return;
+  try {
+    DartPluginRegistrant.ensureInitialized();
+  } catch (_) {
+    // بعض البيئات تسجّل الإضافات تلقائيًا.
+  }
+  try {
+    await applyPrayerAction(DriftRecordsRepository(), action);
+  } catch (_) {
+    try {
+      await queuePrayerAction(action);
+    } catch (_) {
+      // لا شيء آخر يمكن فعله من الخلفية.
+    }
+  }
+  // إلغاء بقية تذكيرات هذه الصلاة حتى لا تصل بعد تسجيلها.
+  try {
+    final plugin = FlutterLocalNotificationsPlugin();
+    for (var slot = 0; slot < maxReminderSlots; slot++) {
+      await plugin.cancel(id: reminderId(action.dateKey, action.prayer, slot));
+    }
+  } catch (_) {
+    // إعادة الجدولة عند تشغيل التطبيق ستلغيها على أي حال.
+  }
+}

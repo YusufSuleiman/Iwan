@@ -45,6 +45,23 @@ enum NumeralSystem {
 
 enum LocationMode { gps, manual }
 
+/// نمط تذكيرات الصلاة. المتوازن هو الافتراضي المحسوم في الخطة.
+enum ReminderPattern {
+  balanced('المتوازن'),
+  gentle('الهادئ'),
+  intensive('المكثّف');
+
+  const ReminderPattern(this.arabicName);
+  final String arabicName;
+
+  String get description => switch (this) {
+    ReminderPattern.balanced =>
+      'عند الأذان، وبعد ٣٠ دقيقة، وقبل نهاية الوقت بـ٣٠ و١٥ دقيقة',
+    ReminderPattern.gentle => 'عند الأذان، وقبل نهاية الوقت بـ٣٠ دقيقة',
+    ReminderPattern.intensive => 'عند الأذان، ثم كل ٣٠ دقيقة حتى نهاية الوقت',
+  };
+}
+
 /// طريقة حساب: رقمها في AlAdhan ومفتاحها في مكتبة الحساب المحلي.
 class CalculationMethodOption {
   const CalculationMethodOption({
@@ -186,6 +203,8 @@ class AppSettings {
     this.latitude,
     this.longitude,
     this.adjustments = const {},
+    this.remindersEnabled = true,
+    this.reminderPattern = ReminderPattern.balanced,
   });
 
   final PrayerTimesSourceKind source;
@@ -203,6 +222,10 @@ class AppSettings {
 
   /// تعديل يدوي بالدقائق لكل صلاة، يُطبَّق على المصدرين.
   final Map<PrayerId, int> adjustments;
+
+  /// تذكيرات الصلاة: مفتاح عام ونمط (المتوازن افتراضيًا).
+  final bool remindersEnabled;
+  final ReminderPattern reminderPattern;
 
   bool get hasCoordinates => latitude != null && longitude != null;
 
@@ -227,6 +250,8 @@ class AppSettings {
     double? latitude,
     double? longitude,
     Map<PrayerId, int>? adjustments,
+    bool? remindersEnabled,
+    ReminderPattern? reminderPattern,
   }) {
     return AppSettings(
       source: source ?? this.source,
@@ -239,6 +264,8 @@ class AppSettings {
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       adjustments: adjustments ?? this.adjustments,
+      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+      reminderPattern: reminderPattern ?? this.reminderPattern,
     );
   }
 
@@ -267,6 +294,8 @@ class AppSettings {
     'adjustments': {
       for (final entry in adjustments.entries) entry.key.name: entry.value,
     },
+    'remindersEnabled': remindersEnabled,
+    'reminderPattern': reminderPattern.name,
   };
 
   static AppSettings fromJson(Map<String, dynamic> json) {
@@ -309,6 +338,12 @@ class AppSettings {
           if (rawAdjustments[prayer.name] is num)
             prayer: (rawAdjustments[prayer.name] as num).toInt(),
       },
+      remindersEnabled: json['remindersEnabled'] as bool? ?? true,
+      reminderPattern: enumByName(
+        ReminderPattern.values,
+        json['reminderPattern'] as String?,
+        ReminderPattern.balanced,
+      ),
     );
   }
 }

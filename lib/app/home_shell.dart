@@ -19,6 +19,23 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   var _index = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    // لمس إشعار صلاة يفتح شاشة اليوم.
+    widget.state.todayTabRequests.addListener(_openToday);
+  }
+
+  @override
+  void dispose() {
+    widget.state.todayTabRequests.removeListener(_openToday);
+    super.dispose();
+  }
+
+  void _openToday() {
+    if (mounted) setState(() => _index = 0);
+  }
+
   late final _screens = <Widget>[
     TodayScreen(state: widget.state),
     const QadaScreen(),
