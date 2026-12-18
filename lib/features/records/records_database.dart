@@ -1,5 +1,7 @@
-// قاعدة بيانات سجلات الصلاة المحلية (drift/SQLite).
+// قاعدة بيانات إيوان المحلية (drift/SQLite):
+// سجلات الصلاة اليومية وسجل حركات القضاء.
 // المفتاح الأساسي (اليوم، الصلاة) يضمن سجلًا واحدًا لكل صلاة في اليوم.
+// أرصدة القضاء مشتقة من سجل الحركة، فلا جدول أرصدة منفصل.
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
@@ -17,11 +19,32 @@ class PrayerRecordRows extends Table {
   Set<Column> get primaryKey => {dateKey, prayer};
 }
 
-@DriftDatabase(tables: [PrayerRecordRows])
+/// حركة قضاء واحدة: إضافة/خصم/تعديل بمقدار موقّع وملحوظة اختيارية.
+class QadaMovementRows extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get type => text()();
+  TextColumn get prayer => text()();
+  IntColumn get delta => integer()();
+  IntColumn get createdAtMs => integer()();
+  TextColumn get note => text().nullable()();
+}
+
+@DriftDatabase(tables: [PrayerRecordRows, QadaMovementRows])
 class RecordsDatabase extends _$RecordsDatabase {
   RecordsDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'iwan_records'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        // الإصدار ٢: جدول سجل حركات القضاء.
+        await m.createTable(qadaMovementRows);
+      }
+    },
+  );
 }

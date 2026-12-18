@@ -17,6 +17,8 @@ import 'package:iwan/app/home_shell.dart';
 import 'package:iwan/features/prayer_times/prayer_models.dart';
 import 'package:iwan/features/prayer_times/prayer_repository.dart';
 import 'package:iwan/features/records/prayer_record.dart';
+import 'package:iwan/features/qada/qada_models.dart';
+import 'package:iwan/features/qada/qada_repository.dart';
 import 'package:iwan/features/records/records_repository.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -141,6 +143,7 @@ void main() {
       final state = AppState(
         repository: PrayerRepository(apiSource: FakePrayerSource()),
         recordsRepository: InMemoryRecordsRepository(_sampleRecords()),
+        qadaRepository: InMemoryQadaRepository(_sampleQadaMovements()),
       );
       await state.refresh();
       await tester.pumpWidget(_harness(mode, boundaryKey, state));
@@ -161,7 +164,6 @@ void main() {
   }
 }
 
-
 /// سجلات عيّنة للقطات فقط (لا تدخل بيانات التطبيق الحقيقية):
 /// أسبوعان بنمط واقعي، واليوم فيه فجر وظهر مؤدّيان.
 List<PrayerRecord> _sampleRecords() {
@@ -175,12 +177,13 @@ List<PrayerRecord> _sampleRecords() {
   };
   final records = <PrayerRecord>[];
   for (var offset = 13; offset >= 0; offset--) {
-    final day = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: offset));
+    final day = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: offset));
     for (final prayer in PrayerId.obligatory) {
-      if (offset == 0 &&
-          prayer != PrayerId.fajr &&
-          prayer != PrayerId.dhuhr) {
+      if (offset == 0 && prayer != PrayerId.fajr && prayer != PrayerId.dhuhr) {
         continue;
       }
       // نمط: تفويت متفرق حتى تبدو الإحصائيات واقعية.
@@ -203,4 +206,41 @@ List<PrayerRecord> _sampleRecords() {
     }
   }
   return records;
+}
+
+/// حركات قضاء عيّنة للقطات فقط: إضافة شهرين ثم قضاء متفرق.
+List<QadaMovement> _sampleQadaMovements() {
+  final now = DateTime.now();
+  final movements = <QadaMovement>[];
+  for (final prayer in PrayerId.obligatory) {
+    movements.add(
+      QadaMovement(
+        type: QadaMovementType.add,
+        prayer: prayer,
+        delta: 60,
+        createdAt: now.subtract(const Duration(days: 20)),
+        note: 'تقدير شهرين',
+      ),
+    );
+  }
+  final paid = <PrayerId, int>{
+    PrayerId.fajr: 12,
+    PrayerId.dhuhr: 9,
+    PrayerId.asr: 9,
+    PrayerId.maghrib: 7,
+    PrayerId.isha: 5,
+  };
+  paid.forEach((prayer, count) {
+    for (var i = 0; i < count; i++) {
+      movements.add(
+        QadaMovement(
+          type: QadaMovementType.deduct,
+          prayer: prayer,
+          delta: -1,
+          createdAt: now.subtract(Duration(days: 18 - i, hours: 2)),
+        ),
+      );
+    }
+  });
+  return movements;
 }

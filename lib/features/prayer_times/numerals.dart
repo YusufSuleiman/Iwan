@@ -14,6 +14,24 @@ String formatDigits(String input, NumeralSystem system) {
 String formatNumber(int value, NumeralSystem system, {int pad = 0}) =>
     formatDigits(value.toString().padLeft(pad, '0'), system);
 
+/// يقرأ عددًا صحيحًا من إدخال المستخدم بأي نظام أرقام
+/// (عربية مشرقية ٠١٢٣ أو غربية 0123)، ويتجاهل ما عداها.
+/// يعيد null إن لم يحتوِ النص على رقم.
+int? parseLocalizedInt(String input) {
+  final buffer = StringBuffer();
+  for (final rune in input.runes) {
+    if (rune >= 0x30 && rune <= 0x39) {
+      buffer.writeCharCode(rune);
+    } else if (rune >= 0x660 && rune <= 0x669) {
+      buffer.write(rune - 0x660);
+    } else if (rune >= 0x6F0 && rune <= 0x6F9) {
+      buffer.write(rune - 0x6F0);
+    }
+  }
+  if (buffer.isEmpty) return null;
+  return int.tryParse(buffer.toString());
+}
+
 /// وقت بصيغة ٢٤ ساعة: «١٤:٤٠» أو «14:40».
 String formatTime(DateTime time, NumeralSystem system) {
   final hh = time.hour.toString().padLeft(2, '0');

@@ -425,17 +425,418 @@ class PrayerRecordRowsCompanion extends UpdateCompanion<PrayerRecordRow> {
   }
 }
 
+class $QadaMovementRowsTable extends QadaMovementRows
+    with TableInfo<$QadaMovementRowsTable, QadaMovementRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $QadaMovementRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _typeMeta = const VerificationMeta('type');
+  @override
+  late final GeneratedColumn<String> type = GeneratedColumn<String>(
+    'type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _prayerMeta = const VerificationMeta('prayer');
+  @override
+  late final GeneratedColumn<String> prayer = GeneratedColumn<String>(
+    'prayer',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deltaMeta = const VerificationMeta('delta');
+  @override
+  late final GeneratedColumn<int> delta = GeneratedColumn<int>(
+    'delta',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    type,
+    prayer,
+    delta,
+    createdAtMs,
+    note,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'qada_movement_rows';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<QadaMovementRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('type')) {
+      context.handle(
+        _typeMeta,
+        type.isAcceptableOrUnknown(data['type']!, _typeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_typeMeta);
+    }
+    if (data.containsKey('prayer')) {
+      context.handle(
+        _prayerMeta,
+        prayer.isAcceptableOrUnknown(data['prayer']!, _prayerMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_prayerMeta);
+    }
+    if (data.containsKey('delta')) {
+      context.handle(
+        _deltaMeta,
+        delta.isAcceptableOrUnknown(data['delta']!, _deltaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deltaMeta);
+    }
+    if (data.containsKey('created_at_ms')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at_ms']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  QadaMovementRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return QadaMovementRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      type: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}type'],
+      )!,
+      prayer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}prayer'],
+      )!,
+      delta: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}delta'],
+      )!,
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_ms'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      ),
+    );
+  }
+
+  @override
+  $QadaMovementRowsTable createAlias(String alias) {
+    return $QadaMovementRowsTable(attachedDatabase, alias);
+  }
+}
+
+class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
+  final int id;
+  final String type;
+  final String prayer;
+  final int delta;
+  final int createdAtMs;
+  final String? note;
+  const QadaMovementRow({
+    required this.id,
+    required this.type,
+    required this.prayer,
+    required this.delta,
+    required this.createdAtMs,
+    this.note,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['type'] = Variable<String>(type);
+    map['prayer'] = Variable<String>(prayer);
+    map['delta'] = Variable<int>(delta);
+    map['created_at_ms'] = Variable<int>(createdAtMs);
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    return map;
+  }
+
+  QadaMovementRowsCompanion toCompanion(bool nullToAbsent) {
+    return QadaMovementRowsCompanion(
+      id: Value(id),
+      type: Value(type),
+      prayer: Value(prayer),
+      delta: Value(delta),
+      createdAtMs: Value(createdAtMs),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+    );
+  }
+
+  factory QadaMovementRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return QadaMovementRow(
+      id: serializer.fromJson<int>(json['id']),
+      type: serializer.fromJson<String>(json['type']),
+      prayer: serializer.fromJson<String>(json['prayer']),
+      delta: serializer.fromJson<int>(json['delta']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+      note: serializer.fromJson<String?>(json['note']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'type': serializer.toJson<String>(type),
+      'prayer': serializer.toJson<String>(prayer),
+      'delta': serializer.toJson<int>(delta),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+      'note': serializer.toJson<String?>(note),
+    };
+  }
+
+  QadaMovementRow copyWith({
+    int? id,
+    String? type,
+    String? prayer,
+    int? delta,
+    int? createdAtMs,
+    Value<String?> note = const Value.absent(),
+  }) => QadaMovementRow(
+    id: id ?? this.id,
+    type: type ?? this.type,
+    prayer: prayer ?? this.prayer,
+    delta: delta ?? this.delta,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+    note: note.present ? note.value : this.note,
+  );
+  QadaMovementRow copyWithCompanion(QadaMovementRowsCompanion data) {
+    return QadaMovementRow(
+      id: data.id.present ? data.id.value : this.id,
+      type: data.type.present ? data.type.value : this.type,
+      prayer: data.prayer.present ? data.prayer.value : this.prayer,
+      delta: data.delta.present ? data.delta.value : this.delta,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+      note: data.note.present ? data.note.value : this.note,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('QadaMovementRow(')
+          ..write('id: $id, ')
+          ..write('type: $type, ')
+          ..write('prayer: $prayer, ')
+          ..write('delta: $delta, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('note: $note')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, type, prayer, delta, createdAtMs, note);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is QadaMovementRow &&
+          other.id == this.id &&
+          other.type == this.type &&
+          other.prayer == this.prayer &&
+          other.delta == this.delta &&
+          other.createdAtMs == this.createdAtMs &&
+          other.note == this.note);
+}
+
+class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
+  final Value<int> id;
+  final Value<String> type;
+  final Value<String> prayer;
+  final Value<int> delta;
+  final Value<int> createdAtMs;
+  final Value<String?> note;
+  const QadaMovementRowsCompanion({
+    this.id = const Value.absent(),
+    this.type = const Value.absent(),
+    this.prayer = const Value.absent(),
+    this.delta = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+    this.note = const Value.absent(),
+  });
+  QadaMovementRowsCompanion.insert({
+    this.id = const Value.absent(),
+    required String type,
+    required String prayer,
+    required int delta,
+    required int createdAtMs,
+    this.note = const Value.absent(),
+  }) : type = Value(type),
+       prayer = Value(prayer),
+       delta = Value(delta),
+       createdAtMs = Value(createdAtMs);
+  static Insertable<QadaMovementRow> custom({
+    Expression<int>? id,
+    Expression<String>? type,
+    Expression<String>? prayer,
+    Expression<int>? delta,
+    Expression<int>? createdAtMs,
+    Expression<String>? note,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (type != null) 'type': type,
+      if (prayer != null) 'prayer': prayer,
+      if (delta != null) 'delta': delta,
+      if (createdAtMs != null) 'created_at_ms': createdAtMs,
+      if (note != null) 'note': note,
+    });
+  }
+
+  QadaMovementRowsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? type,
+    Value<String>? prayer,
+    Value<int>? delta,
+    Value<int>? createdAtMs,
+    Value<String?>? note,
+  }) {
+    return QadaMovementRowsCompanion(
+      id: id ?? this.id,
+      type: type ?? this.type,
+      prayer: prayer ?? this.prayer,
+      delta: delta ?? this.delta,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+      note: note ?? this.note,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<String>(type.value);
+    }
+    if (prayer.present) {
+      map['prayer'] = Variable<String>(prayer.value);
+    }
+    if (delta.present) {
+      map['delta'] = Variable<int>(delta.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at_ms'] = Variable<int>(createdAtMs.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('QadaMovementRowsCompanion(')
+          ..write('id: $id, ')
+          ..write('type: $type, ')
+          ..write('prayer: $prayer, ')
+          ..write('delta: $delta, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('note: $note')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$RecordsDatabase extends GeneratedDatabase {
   _$RecordsDatabase(QueryExecutor e) : super(e);
   $RecordsDatabaseManager get managers => $RecordsDatabaseManager(this);
   late final $PrayerRecordRowsTable prayerRecordRows = $PrayerRecordRowsTable(
     this,
   );
+  late final $QadaMovementRowsTable qadaMovementRows = $QadaMovementRowsTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [prayerRecordRows];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    prayerRecordRows,
+    qadaMovementRows,
+  ];
 }
 
 typedef $$PrayerRecordRowsTableCreateCompanionBuilder =
@@ -680,10 +1081,246 @@ typedef $$PrayerRecordRowsTableProcessedTableManager =
       PrayerRecordRow,
       PrefetchHooks Function()
     >;
+typedef $$QadaMovementRowsTableCreateCompanionBuilder =
+    QadaMovementRowsCompanion Function({
+      Value<int> id,
+      required String type,
+      required String prayer,
+      required int delta,
+      required int createdAtMs,
+      Value<String?> note,
+    });
+typedef $$QadaMovementRowsTableUpdateCompanionBuilder =
+    QadaMovementRowsCompanion Function({
+      Value<int> id,
+      Value<String> type,
+      Value<String> prayer,
+      Value<int> delta,
+      Value<int> createdAtMs,
+      Value<String?> note,
+    });
+
+class $$QadaMovementRowsTableFilterComposer
+    extends Composer<_$RecordsDatabase, $QadaMovementRowsTable> {
+  $$QadaMovementRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get prayer => $composableBuilder(
+    column: $table.prayer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get delta => $composableBuilder(
+    column: $table.delta,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$QadaMovementRowsTableOrderingComposer
+    extends Composer<_$RecordsDatabase, $QadaMovementRowsTable> {
+  $$QadaMovementRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get prayer => $composableBuilder(
+    column: $table.prayer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get delta => $composableBuilder(
+    column: $table.delta,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$QadaMovementRowsTableAnnotationComposer
+    extends Composer<_$RecordsDatabase, $QadaMovementRowsTable> {
+  $$QadaMovementRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumn<String> get prayer =>
+      $composableBuilder(column: $table.prayer, builder: (column) => column);
+
+  GeneratedColumn<int> get delta =>
+      $composableBuilder(column: $table.delta, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+}
+
+class $$QadaMovementRowsTableTableManager
+    extends
+        RootTableManager<
+          _$RecordsDatabase,
+          $QadaMovementRowsTable,
+          QadaMovementRow,
+          $$QadaMovementRowsTableFilterComposer,
+          $$QadaMovementRowsTableOrderingComposer,
+          $$QadaMovementRowsTableAnnotationComposer,
+          $$QadaMovementRowsTableCreateCompanionBuilder,
+          $$QadaMovementRowsTableUpdateCompanionBuilder,
+          (
+            QadaMovementRow,
+            BaseReferences<
+              _$RecordsDatabase,
+              $QadaMovementRowsTable,
+              QadaMovementRow
+            >,
+          ),
+          QadaMovementRow,
+          PrefetchHooks Function()
+        > {
+  $$QadaMovementRowsTableTableManager(
+    _$RecordsDatabase db,
+    $QadaMovementRowsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$QadaMovementRowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$QadaMovementRowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$QadaMovementRowsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> type = const Value.absent(),
+                Value<String> prayer = const Value.absent(),
+                Value<int> delta = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+              }) => QadaMovementRowsCompanion(
+                id: id,
+                type: type,
+                prayer: prayer,
+                delta: delta,
+                createdAtMs: createdAtMs,
+                note: note,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String type,
+                required String prayer,
+                required int delta,
+                required int createdAtMs,
+                Value<String?> note = const Value.absent(),
+              }) => QadaMovementRowsCompanion.insert(
+                id: id,
+                type: type,
+                prayer: prayer,
+                delta: delta,
+                createdAtMs: createdAtMs,
+                note: note,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$QadaMovementRowsTable, QadaMovementRow>(table),
+                  BaseReferences<
+                    _$RecordsDatabase,
+                    $QadaMovementRowsTable,
+                    QadaMovementRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$QadaMovementRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecordsDatabase,
+      $QadaMovementRowsTable,
+      QadaMovementRow,
+      $$QadaMovementRowsTableFilterComposer,
+      $$QadaMovementRowsTableOrderingComposer,
+      $$QadaMovementRowsTableAnnotationComposer,
+      $$QadaMovementRowsTableCreateCompanionBuilder,
+      $$QadaMovementRowsTableUpdateCompanionBuilder,
+      (
+        QadaMovementRow,
+        BaseReferences<
+          _$RecordsDatabase,
+          $QadaMovementRowsTable,
+          QadaMovementRow
+        >,
+      ),
+      QadaMovementRow,
+      PrefetchHooks Function()
+    >;
 
 class $RecordsDatabaseManager {
   final _$RecordsDatabase _db;
   $RecordsDatabaseManager(this._db);
   $$PrayerRecordRowsTableTableManager get prayerRecordRows =>
       $$PrayerRecordRowsTableTableManager(_db, _db.prayerRecordRows);
+  $$QadaMovementRowsTableTableManager get qadaMovementRows =>
+      $$QadaMovementRowsTableTableManager(_db, _db.qadaMovementRows);
 }

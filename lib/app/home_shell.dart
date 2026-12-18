@@ -38,7 +38,7 @@ class _HomeShellState extends State<HomeShell> {
 
   late final _screens = <Widget>[
     TodayScreen(state: widget.state),
-    const QadaScreen(),
+    QadaScreen(state: widget.state),
     const WorshipScreen(),
     StatsScreen(state: widget.state),
     SettingsScreen(state: widget.state),

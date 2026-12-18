@@ -9,7 +9,10 @@ import '../features/notifications/notification_service.dart';
 import '../features/notifications/reminder_planner.dart';
 import '../features/prayer_times/prayer_models.dart';
 import '../features/prayer_times/prayer_repository.dart';
+import '../features/qada/qada_models.dart';
+import '../features/qada/qada_repository.dart';
 import '../features/records/prayer_record.dart';
+import '../features/records/records_database.dart';
 import '../features/records/records_repository.dart';
 
 /// حالة التطبيق: الإعدادات المحفوظة ومواقيت الشهر الحالي.
@@ -18,12 +21,23 @@ class AppState extends ChangeNotifier {
   AppState({
     PrayerRepository? repository,
     RecordsRepository? recordsRepository,
+    QadaRepository? qadaRepository,
     AppSettings? initialSettings,
     NotificationService? notificationService,
   }) : _repository = repository ?? PrayerRepository(),
-       _recordsRepository = recordsRepository ?? DriftRecordsRepository(),
        _settings = initialSettings ?? const AppSettings(),
        notifications = notificationService ?? NotificationService() {
+    // قاعدة بيانات واحدة مشتركة بين السجلات والقضاء في التشغيل الحقيقي.
+    if (recordsRepository == null && qadaRepository == null) {
+      final database = RecordsDatabase();
+      _recordsRepository = DriftRecordsRepository(database);
+      _qadaRepository = DriftQadaRepository(database);
+    } else {
+      // حقن جزئي (اختبارات ولقطات): غير المحقون ذاكرة، حتى لا
+      // تفتح بيئة الاختبار قاعدة بيانات حقيقية على القرص.
+      _recordsRepository = recordsRepository ?? InMemoryRecordsRepository();
+      _qadaRepository = qadaRepository ?? InMemoryQadaRepository();
+    }
     notifications.onNotificationTap = () => todayTabRequests.value++;
     notifications.onPrayerAction = (action) async {
       await applyPrayerAction(_recordsRepository, action);
@@ -33,7 +47,8 @@ class AppState extends ChangeNotifier {
   }
 
   final PrayerRepository _repository;
-  final RecordsRepository _recordsRepository;
+  late final RecordsRepository _recordsRepository;
+  late final QadaRepository _qadaRepository;
 
   /// خدمة إشعارات الصلاة (تُحقن في الاختبارات عند الحاجة).
   final NotificationService notifications;
@@ -43,6 +58,7 @@ class AppState extends ChangeNotifier {
 
   Timer? _midnightTimer;
   List<PrayerRecord> _records = const [];
+  List<QadaMovement> _qadaMovements = const [];
   AppSettings _settings;
   PrayerMonthResult? _month;
   PrayerMonthResult? _nextMonth;
@@ -78,6 +94,47 @@ class AppState extends ChangeNotifier {
       _records = const [];
     }
     notifyListeners();
+  }
+
+  /// حركات القضاء، الأحدث أولًا.
+  List<QadaMovement> get qadaMovements => _qadaMovements;
+
+  /// أرصدة القضاء المشتقة من سجل الحركة.
+  QadaBalances get qadaBalances => QadaBalances.fromMovements(_qadaMovements);
+
+  Future<void> loadQada() async {
+    try {
+      _qadaMovements = await _qadaRepository.movements();
+    } catch (_) {
+      _qadaMovements = const [];
+    }
+    notifyListeners();
+  }
+
+  Future<void> addQadaBalances(
+    Map<PrayerId, int> amounts, {
+    String? note,
+  }) async {
+    await _qadaRepository.addBalances(amounts, note: note);
+    await loadQada();
+  }
+
+  /// خصم صلاة قضاء؛ يعيد الحركة للتراجع.
+  /// يرمي [QadaBalanceException] إن كان الرصيد صفرًا.
+  Future<QadaMovement> deductQada(PrayerId prayer) async {
+    final movement = await _qadaRepository.deduct(prayer);
+    await loadQada();
+    return movement;
+  }
+
+  Future<void> adjustQada(PrayerId prayer, int delta, {String? note}) async {
+    await _qadaRepository.adjust(prayer, delta, note: note);
+    await loadQada();
+  }
+
+  Future<void> deleteQadaMovement(int id) async {
+    await _qadaRepository.deleteMovement(id);
+    await loadQada();
   }
 
   /// تسجيل صلاة مؤدّاة الآن (أو في [at] عند تعديل يوم سابق).
@@ -197,6 +254,7 @@ class AppState extends ChangeNotifier {
       _error = 'تعذّر تحميل المواقيت الآن. حاول مرة أخرى بعد قليل.';
     }
     await loadRecords();
+    await loadQada();
     _loading = false;
     notifyListeners();
     await rescheduleReminders();
