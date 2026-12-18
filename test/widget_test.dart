@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iwan/app/app_state.dart';
 import 'package:iwan/app/iwan_app.dart';
 import 'package:iwan/features/prayer_times/prayer_repository.dart';
+import 'package:iwan/features/records/records_repository.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -19,6 +20,7 @@ void main() {
     addTearDown(tester.view.reset);
     final state = AppState(
       repository: PrayerRepository(apiSource: FakePrayerSource()),
+      recordsRepository: InMemoryRecordsRepository(),
     );
     await state.refresh();
     await tester.pumpWidget(IwanApp(state: state));

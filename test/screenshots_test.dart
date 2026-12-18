@@ -14,7 +14,10 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iwan/app/app_state.dart';
 import 'package:iwan/app/home_shell.dart';
+import 'package:iwan/features/prayer_times/prayer_models.dart';
 import 'package:iwan/features/prayer_times/prayer_repository.dart';
+import 'package:iwan/features/records/prayer_record.dart';
+import 'package:iwan/features/records/records_repository.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -137,6 +140,7 @@ void main() {
       // مواقيت ثابتة (قيم القاهرة الفعلية) حتى لا تعتمد اللقطات على الشبكة.
       final state = AppState(
         repository: PrayerRepository(apiSource: FakePrayerSource()),
+        recordsRepository: InMemoryRecordsRepository(_sampleRecords()),
       );
       await state.refresh();
       await tester.pumpWidget(_harness(mode, boundaryKey, state));
@@ -155,4 +159,48 @@ void main() {
       }
     });
   }
+}
+
+
+/// سجلات عيّنة للقطات فقط (لا تدخل بيانات التطبيق الحقيقية):
+/// أسبوعان بنمط واقعي، واليوم فيه فجر وظهر مؤدّيان.
+List<PrayerRecord> _sampleRecords() {
+  final now = DateTime.now();
+  final times = <PrayerId, (int, int)>{
+    PrayerId.fajr: (5, 12),
+    PrayerId.dhuhr: (11, 52),
+    PrayerId.asr: (14, 40),
+    PrayerId.maghrib: (16, 58),
+    PrayerId.isha: (18, 21),
+  };
+  final records = <PrayerRecord>[];
+  for (var offset = 13; offset >= 0; offset--) {
+    final day = DateTime(now.year, now.month, now.day)
+        .subtract(Duration(days: offset));
+    for (final prayer in PrayerId.obligatory) {
+      if (offset == 0 &&
+          prayer != PrayerId.fajr &&
+          prayer != PrayerId.dhuhr) {
+        continue;
+      }
+      // نمط: تفويت متفرق حتى تبدو الإحصائيات واقعية.
+      if ((offset + prayer.index) % 9 == 4) continue;
+      final (hour, minute) = times[prayer]!;
+      final scheduled = DateTime(day.year, day.month, day.day, hour, minute);
+      final delay = prayer == PrayerId.fajr
+          ? 25 + (offset % 3) * 10
+          : 5 + (offset + prayer.index) % 4 * 5;
+      records.add(
+        PrayerRecord(
+          dateKey: dateKeyOf(day),
+          prayer: prayer,
+          prayed: true,
+          scheduledAt: scheduled,
+          prayedAt: scheduled.add(Duration(minutes: delay)),
+          mosque: prayer == PrayerId.fajr || prayer == PrayerId.maghrib,
+        ),
+      );
+    }
+  }
+  return records;
 }

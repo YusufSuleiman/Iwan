@@ -7,6 +7,7 @@ import '../../app/theme.dart';
 import '../../shared/widgets/arch_card.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
+import '../records/prayer_record.dart';
 
 class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key, required this.state});
@@ -18,7 +19,6 @@ class TodayScreen extends StatefulWidget {
 }
 
 class _TodayScreenState extends State<TodayScreen> {
-  final _prayed = <PrayerId>{};
   Timer? _ticker;
   DateTime _now = DateTime.now();
 
@@ -118,12 +118,24 @@ class _TodayScreenState extends State<TodayScreen> {
                     numerals: settings.numerals,
                     isCurrent: _isCurrent(today, prayer),
                     isNext: next?.id == prayer && next?.isTomorrow == false,
-                    prayed: _prayed.contains(prayer),
-                    onToggle: () => setState(() {
-                      _prayed.contains(prayer)
-                          ? _prayed.remove(prayer)
-                          : _prayed.add(prayer);
-                    }),
+                    record: state.recordFor(_now, prayer),
+                    entered: !_now.isBefore(today[prayer]),
+                    onMark: () =>
+                        state.markPrayed(_now, prayer, today[prayer]),
+                    onUnmark: () => state.unmarkPrayed(_now, prayer),
+                    onMosque: (mosque) {
+                      final record = state.recordFor(_now, prayer);
+                      if (record == null) {
+                        state.markPrayed(
+                          _now,
+                          prayer,
+                          today[prayer],
+                          mosque: true,
+                        );
+                      } else {
+                        state.setMosque(_now, prayer, mosque);
+                      }
+                    },
                   ),
                   const SizedBox(height: 6),
                 ],
@@ -225,8 +237,11 @@ class _PrayerTile extends StatelessWidget {
     required this.numerals,
     required this.isCurrent,
     required this.isNext,
-    required this.prayed,
-    required this.onToggle,
+    required this.record,
+    required this.entered,
+    required this.onMark,
+    required this.onUnmark,
+    required this.onMosque,
   });
 
   final PrayerId prayer;
@@ -234,57 +249,70 @@ class _PrayerTile extends StatelessWidget {
   final NumeralSystem numerals;
   final bool isCurrent;
   final bool isNext;
-  final bool prayed;
-  final VoidCallback onToggle;
+  final PrayerRecord? record;
+
+  /// هل دخل وقت الصلاة؟ قبل دخوله لا يمكن تسجيلها.
+  final bool entered;
+  final VoidCallback onMark;
+  final VoidCallback onUnmark;
+  final ValueChanged<bool> onMosque;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final prayed = record?.prayed ?? false;
     return Card(
       margin: EdgeInsets.zero,
       color: isCurrent ? scheme.primaryContainer : theme.cardTheme.color,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: Row(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              prayed ? Icons.check_circle : Icons.circle_outlined,
-              color: prayed ? scheme.primary : scheme.outline,
-              size: 22,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      prayer.arabicName,
-                      style: theme.textTheme.titleMedium,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+            Row(
+              children: [
+                Icon(
+                  prayed ? Icons.check_circle : Icons.circle_outlined,
+                  color: prayed ? scheme.primary : scheme.outline,
+                  size: 22,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          prayer.arabicName,
+                          style: theme.textTheme.titleMedium,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (isCurrent) ...[
+                        const SizedBox(width: 8),
+                        _Chip(label: 'وقتها الآن', color: scheme.primary),
+                      ] else if (isNext) ...[
+                        const SizedBox(width: 8),
+                        _Chip(label: 'التالية', color: scheme.secondary),
+                      ],
+                    ],
                   ),
-                  if (isCurrent) ...[
-                    const SizedBox(width: 8),
-                    _Chip(label: 'وقتها الآن', color: scheme.primary),
-                  ] else if (isNext) ...[
-                    const SizedBox(width: 8),
-                    _Chip(label: 'التالية', color: scheme.secondary),
-                  ],
-                ],
-              ),
-            ),
-            Text(
-              formatTime(time, numerals),
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: 12),
-            prayed
-                ? TextButton(onPressed: onToggle, child: const Text('تمت ✓'))
-                : FilledButton.tonal(
-                    onPressed: onToggle,
+                ),
+                Text(
+                  formatTime(time, numerals),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                if (prayed)
+                  TextButton(
+                    onPressed: onUnmark,
+                    child: const Text('تراجع'),
+                  )
+                else
+                  FilledButton.tonal(
+                    onPressed: entered ? onMark : null,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -294,6 +322,43 @@ class _PrayerTile extends StatelessWidget {
                     ),
                     child: const Text('صلّيت'),
                   ),
+              ],
+            ),
+            if (prayed && record?.prayedAt != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 34, bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'صُلّيت ${formatTime(record!.prayedAt!, numerals)}'
+                        '${record!.delayMinutes == null ? '' : ' • ${formatDelay(record!.delayMinutes!, numerals)}'}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    FilterChip(
+                      label: const Text('في المسجد'),
+                      avatar: const Icon(Icons.mosque_outlined, size: 16),
+                      selected: record!.mosque,
+                      showCheckmark: false,
+                      onSelected: onMosque,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+              )
+            else if (!entered && isNext)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 34, bottom: 4),
+                child: Text(
+                  'لم يدخل وقتها بعد',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

@@ -23,7 +23,7 @@ class _HomeShellState extends State<HomeShell> {
     TodayScreen(state: widget.state),
     const QadaScreen(),
     const WorshipScreen(),
-    const StatsScreen(),
+    StatsScreen(state: widget.state),
     SettingsScreen(state: widget.state),
   ];
 
