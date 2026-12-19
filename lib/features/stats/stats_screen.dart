@@ -506,11 +506,7 @@ class _TrendCard extends StatelessWidget {
               children: [
                 _LegendDot(color: scheme.primary, label: 'مسجلة'),
                 const SizedBox(width: 14),
-                _LegendDot(
-                  color: scheme.surfaceContainerHighest,
-                  label: 'دخل وقتها ولم تُسجَّل',
-                  bordered: true,
-                ),
+                _LegendDot(color: scheme.secondary, label: 'يوم مكتمل'),
               ],
             ),
           ],
@@ -594,15 +590,10 @@ class _TrendBar extends StatelessWidget {
 }
 
 class _LegendDot extends StatelessWidget {
-  const _LegendDot({
-    required this.color,
-    required this.label,
-    this.bordered = false,
-  });
+  const _LegendDot({required this.color, required this.label});
 
   final Color color;
   final String label;
-  final bool bordered;
 
   @override
   Widget build(BuildContext context) {
@@ -613,13 +604,7 @@ class _LegendDot extends StatelessWidget {
         Container(
           width: 10,
           height: 10,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: bordered
-                ? Border.all(color: theme.colorScheme.outlineVariant)
-                : null,
-          ),
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 5),
         Text(
@@ -807,9 +792,9 @@ class _QadaWorshipCard extends StatelessWidget {
                       '${formatNumber(worship.charityDue, numerals)} فترات',
             detail: worship.charityDue == 0
                 ? 'ستظهر الاستمرارية بعد أول تسجيل وفترة مستحقة.'
-                : 'آخر فترات مستحقة منذ بدء التتبع، حتى '
-                      '${formatNumber(8, numerals)} فترات'
-                      '${worship.charityPercent == null ? '' : ' • ${formatPercent(worship.charityPercent!, numerals)}'}',
+                : '${worship.charityPercent == null ? '' : '${formatPercent(worship.charityPercent!, numerals)} • '}'
+                      'آخر حتى ${formatNumber(8, numerals)} فترات مستحقة '
+                      'منذ بدء التتبع',
             progress: worship.charityPercent == null
                 ? null
                 : worship.charityPercent! / 100,
