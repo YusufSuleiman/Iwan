@@ -84,32 +84,63 @@ class _TodayScreenState extends State<TodayScreen> {
               // السطر (يمين في RTL) والهجري في نهايته (يسار).
               // الميلادي من تاريخ الجهاز مباشرة فيظهر حتى لو لم
               // تصل المواقيت أو غاب التسمية الهجرية (الحساب المحلي).
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      formatGregorianLabel(_now, settings.numerals),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.secondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  if (today?.hijriLabel != null) ...[
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Text(
-                        formatDigits(today!.hijriLabel!, settings.numerals),
-                        textAlign: TextAlign.end,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.secondary,
-                          fontWeight: FontWeight.w600,
+              // كل تاريخ في ركنه على سطر واحد: عند ضيق الشاشة أو
+              // تكبير الخط يُحذف اسم اليوم من الميلادي بدل أن
+              // يلتفّ «٢٠٢٦ م» لسطر ثانٍ ويكسر توازن الركنين،
+              // وFittedBox حارس أخير لأطول الشهور.
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final tight =
+                      constraints.maxWidth /
+                          MediaQuery.textScalerOf(context).scale(1) <
+                      330;
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            formatGregorianLabel(
+                              _now,
+                              settings.numerals,
+                              includeWeekday: !tight,
+                            ),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.secondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ],
+                      if (today?.hijriLabel != null) ...[
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Text(
+                              formatDigits(
+                                today!.hijriLabel!,
+                                settings.numerals,
+                              ),
+                              textAlign: TextAlign.end,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: scheme.secondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 14),
               if (state.loading && today == null)
