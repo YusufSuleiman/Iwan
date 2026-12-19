@@ -1,17 +1,28 @@
-// الإحصائيات وسجل الأيام: مشتقة من سجلات الصلاة الحقيقية،
-// بلغة هادئة دون تأنيب.
+// الإحصائيات وسجل الأيام: صورة هادئة وصادقة المقام من
+// السجلات الحقيقية، بلا لغة تأنيب. «غير مسجلة» وصف للسجل،
+// لا حكم على الأداء.
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
+import '../../app/theme.dart';
+import '../../shared/widgets/arch_card.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
 import '../records/day_detail_screen.dart';
 import '../records/prayer_record.dart';
+import 'stats_models.dart';
 
-class StatsScreen extends StatelessWidget {
+class StatsScreen extends StatefulWidget {
   const StatsScreen({super.key, required this.state});
 
   final AppState state;
+
+  @override
+  State<StatsScreen> createState() => _StatsScreenState();
+}
+
+class _StatsScreenState extends State<StatsScreen> {
+  StatsPeriod _period = StatsPeriod.month;
 
   @override
   Widget build(BuildContext context) {
@@ -20,141 +31,97 @@ class StatsScreen extends StatelessWidget {
 
     return SafeArea(
       child: ListenableBuilder(
-        listenable: state,
+        listenable: widget.state,
         builder: (context, _) {
+          final state = widget.state;
           final numerals = state.settings.numerals;
           final now = DateTime.now();
-          final stats = computeStats(state.records, now);
+          final stats = computePrayerStats(
+            state.records,
+            now,
+            period: _period,
+            todaySchedule: state.dayFor(now)?.times,
+          );
+          final worship = computeWorshipStats(
+            state.worshipCheckIns,
+            state.settings,
+            now,
+          );
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             children: [
               Text('إحصائيات', style: theme.textTheme.headlineMedium),
+              const SizedBox(height: 4),
+              Text(
+                'صورة هادئة لثباتك، من الصلوات التي دخل وقتها وسجّلتها.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  height: 1.6,
+                ),
+              ),
               const SizedBox(height: 14),
-              if (!stats.hasData)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.bar_chart_outlined,
-                          size: 44,
-                          color: scheme.secondary,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'ستظهر إحصائياتك هنا بعد أن تسجّل أول صلاة. '
-                          'كل صلاة تسجّلها تقرّب الصورة أكثر.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            height: 1.7,
-                          ),
-                        ),
-                      ],
+              SegmentedButton<StatsPeriod>(
+                segments: [
+                  for (final period in StatsPeriod.values)
+                    ButtonSegment(
+                      value: period,
+                      label: Text(
+                        'آخر ${formatDigits(period.arabicLabel, numerals)}',
+                      ),
                     ),
-                  ),
-                )
+                ],
+                selected: {_period},
+                onSelectionChanged: (selection) {
+                  setState(() => _period = selection.first);
+                },
+              ),
+              const SizedBox(height: 14),
+              if (!stats.hasPrayerData)
+                const _EmptyPrayerStats()
               else ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatCard(
-                        label: 'إتمام آخر ٧ أيام',
-                        value: stats.completion7 == null
-                            ? '—'
-                            : formatPercent(stats.completion7!, numerals),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _StatCard(
-                        label: 'إتمام آخر ٣٠ يومًا',
-                        value: stats.completion30 == null
-                            ? '—'
-                            : formatPercent(stats.completion30!, numerals),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatCard(
-                        label: 'في المسجد',
-                        value: stats.mosquePercent == null
-                            ? '—'
-                            : formatPercent(stats.mosquePercent!, numerals),
-                        icon: Icons.mosque_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _StatCard(
-                        label: 'أكثر صلاة تتأخر',
-                        value: stats.mostDelayed?.arabicName ?? '—',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Text('كل صلاة على حدة', style: theme.textTheme.titleLarge),
-                const SizedBox(height: 8),
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: Column(
-                      children: [
-                        for (final prayer in PrayerId.obligatory)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 64,
-                                  child: Text(
-                                    prayer.arabicName,
-                                    style: theme.textTheme.titleSmall,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    stats.averageDelay[prayer] == null
-                                        ? 'لا سجلات بعد'
-                                        : 'متوسط التأخير '
-                                              '${formatNumber(stats.averageDelay[prayer]!.round(), numerals)} دقيقة',
-                                    style: theme.textTheme.bodyMedium
-                                        ?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ),
-                                Text(
-                                  stats.completionByPrayer[prayer] == null
-                                      ? '—'
-                                      : formatPercent(
-                                          stats.completionByPrayer[prayer]!,
-                                          numerals,
-                                        ),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    color: scheme.primary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
+                _HeroStats(stats: stats, numerals: numerals),
+                const SizedBox(height: 12),
+                _InsightCard(stats: stats, numerals: numerals),
+                const SizedBox(height: 12),
+                _SummaryGrid(stats: stats, numerals: numerals),
+                const SizedBox(height: 20),
+                Text('الاتجاه', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  _period == StatsPeriod.twoMonths
+                      ? 'كل عمود أسبوع، وارتفاعه نسبة الصلوات المسجلة '
+                            'مما دخل وقته.'
+                      : 'كل عمود يوم، وارتفاعه نسبة الصلوات المسجلة '
+                            'مما دخل وقته.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.6,
                   ),
                 ),
+                const SizedBox(height: 8),
+                _TrendCard(stats: stats, numerals: numerals),
+                const SizedBox(height: 20),
+                Text('كل صلاة على حدة', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  'النسبة والوسيط والمسجد داخل الفترة المختارة نفسها.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _BreakdownCard(stats: stats, numerals: numerals),
               ],
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
+              Text('القضاء والعبادات', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 8),
+              _QadaWorshipCard(
+                state: state,
+                worship: worship,
+                numerals: numerals,
+              ),
+              const SizedBox(height: 20),
               Text('سجل الأيام', style: theme.textTheme.titleLarge),
               const SizedBox(height: 4),
               Text(
@@ -164,19 +131,19 @@ class StatsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              for (var offset = 0; offset < 14; offset++) ...[
-                _DayRow(
-                  date: DateTime(
-                    now.year,
-                    now.month,
-                    now.day,
-                  ).subtract(Duration(days: offset)),
-                  state: state,
-                  numerals: numerals,
-                  isToday: offset == 0,
+              _DayLog(state: state, now: now, numerals: numerals),
+              const SizedBox(height: 12),
+              Text(
+                'كيف تُحسب؟ المقام هو الصلوات التي دخل وقتها منذ أول '
+                'سجل معروف داخل الفترة، فلا تُحتسب صلوات اليوم القادمة '
+                'ولا أيام ما قبل بدء التتبع. «غير مسجلة» قد تعني أنها '
+                'صُلّيت ولم تُسجَّل. السجلات المعروضة هنا آخر '
+                '${formatNumber(60, numerals)} يومًا.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  height: 1.7,
                 ),
-                const SizedBox(height: 6),
-              ],
+              ),
             ],
           );
         },
@@ -185,12 +152,272 @@ class StatsScreen extends StatelessWidget {
   }
 }
 
+class _EmptyPrayerStats extends StatelessWidget {
+  const _EmptyPrayerStats();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          children: [
+            Icon(Icons.bar_chart_outlined, size: 44, color: scheme.secondary),
+            const SizedBox(height: 16),
+            Text(
+              'ستظهر إحصائيات الصلاة هنا بعد أن تسجّل أول صلاة. '
+              'كل صلاة تسجّلها تقرّب الصورة أكثر.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.7,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroStats extends StatelessWidget {
+  const _HeroStats({required this.stats, required this.numerals});
+
+  final PrayerStatsSummary stats;
+  final NumeralSystem numerals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const fg = IwanColors.heroForeground;
+    final adherence = stats.adherence ?? 0;
+    final delta = stats.adherenceDelta;
+    return ArchCard(
+      padding: const EdgeInsets.fromLTRB(28, 66, 28, 22),
+      child: Column(
+        children: [
+          Text(
+            'تسجيل الصلوات في آخر '
+            '${formatDigits(stats.period.arabicLabel, numerals)}',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: fg.withValues(alpha: 0.88),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            formatPercent(adherence, numerals),
+            style: theme.textTheme.displayLarge?.copyWith(
+              color: fg,
+              fontWeight: FontWeight.bold,
+              height: 1.05,
+            ),
+          ),
+          Text(
+            'سجّلت ${formatNumber(stats.prayed, numerals)} من '
+            '${formatNumber(stats.due, numerals)} صلاة دخل وقتها',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: fg.withValues(alpha: 0.92),
+            ),
+          ),
+          if (stats.unrecorded > 0 || stats.explicitNotPrayed > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              [
+                if (stats.unrecorded > 0)
+                  '${formatNumber(stats.unrecorded, numerals)} غير مسجلة',
+                if (stats.explicitNotPrayed > 0)
+                  '${formatNumber(stats.explicitNotPrayed, numerals)} '
+                      'مسجلة غير مؤدّاة',
+              ].join(' • '),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: fg.withValues(alpha: 0.82),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: (adherence / 100).clamp(0.0, 1.0),
+              minHeight: 10,
+              color: IwanColors.goldDark,
+              backgroundColor: fg.withValues(alpha: 0.25),
+            ),
+          ),
+          if (delta != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              delta.abs() < 0.5
+                  ? 'ثبات قريب من الفترة السابقة.'
+                  : delta > 0
+                  ? 'أعلى بـ${formatNumber(delta.round(), numerals)} '
+                        'نقطة مئوية من الفترة السابقة.'
+                  : 'أقل بـ${formatNumber(delta.abs().round(), numerals)} '
+                        'نقطة مئوية من الفترة السابقة؛ '
+                        'العودة تبدأ بصلاة واحدة.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: fg.withValues(alpha: 0.9),
+                height: 1.6,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InsightCard extends StatelessWidget {
+  const _InsightCard({required this.stats, required this.numerals});
+
+  final PrayerStatsSummary stats;
+  final NumeralSystem numerals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final weakest = stats.weakestPrayer;
+    final breakdown = weakest == null
+        ? null
+        : stats.breakdown.firstWhere((item) => item.prayer == weakest);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              backgroundColor: scheme.primaryContainer,
+              child: Icon(
+                weakest == null ? Icons.eco_outlined : Icons.lightbulb_outline,
+                color: scheme.onPrimaryContainer,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    weakest == null
+                        ? 'ثبات جميل في هذه الفترة'
+                        : 'أقرب فرصة للتحسين: ${weakest.arabicName}',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    weakest == null
+                        ? 'لا تبرز صلاة بعينها كأقل تسجيلًا الآن. '
+                              'حافظ على الإيقاع نفسه بهدوء.'
+                        : 'نسبة تسجيلها '
+                              '${formatPercent(breakdown!.adherence!, numerals)} '
+                              'في الفترة المختارة. ربطها بعادة ثابتة '
+                              'أو تذكير أقرب قد يجعل تسجيلها أسهل.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      height: 1.65,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryGrid extends StatelessWidget {
+  const _SummaryGrid({required this.stats, required this.numerals});
+
+  final PrayerStatsSummary stats;
+  final NumeralSystem numerals;
+
+  @override
+  Widget build(BuildContext context) {
+    final median = stats.medianDelayMinutes;
+    final mostDelayed = stats.mostDelayedPrayer;
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _StatCard(
+                label: 'في المسجد',
+                value: stats.mosquePercent == null
+                    ? '—'
+                    : formatPercent(stats.mosquePercent!, numerals),
+                detail:
+                    '${formatNumber(stats.mosqueCount, numerals)} من '
+                    '${formatNumber(stats.prayed, numerals)} مسجلة',
+                icon: Icons.mosque_outlined,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _StatCard(
+                label: 'وسيط التأخير',
+                value: median == null
+                    ? '—'
+                    : '${formatNumber(median.round(), numerals)} دقيقة',
+                detail: mostDelayed == null
+                    ? 'بعد الأذان'
+                    : 'الأكبر وسيطًا: ${mostDelayed.arabicName}',
+                icon: Icons.schedule_outlined,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _StatCard(
+                label: 'أيام مكتملة',
+                value: formatNumber(stats.completeDays, numerals),
+                detail: 'في آخر ${formatNumber(60, numerals)} يومًا',
+                icon: Icons.calendar_month_outlined,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _StatCard(
+                label: 'سلسلة أيام مكتملة',
+                value: formatNumber(stats.currentCompleteStreak, numerals),
+                detail:
+                    'الأطول ${formatNumber(stats.bestCompleteStreak, numerals)}',
+                icon: Icons.local_fire_department_outlined,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _StatCard extends StatelessWidget {
-  const _StatCard({required this.label, required this.value, this.icon});
+  const _StatCard({
+    required this.label,
+    required this.value,
+    required this.detail,
+    required this.icon,
+  });
 
   final String label;
   final String value;
-  final IconData? icon;
+  final String detail;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -205,10 +432,8 @@ class _StatCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 16, color: scheme.secondary),
-                  const SizedBox(width: 6),
-                ],
+                Icon(icon, size: 17, color: scheme.secondary),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     label,
@@ -227,8 +452,509 @@ class _StatCard extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
+            const SizedBox(height: 2),
+            Text(
+              detail,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _TrendCard extends StatelessWidget {
+  const _TrendCard({required this.stats, required this.numerals});
+
+  final PrayerStatsSummary stats;
+  final NumeralSystem numerals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final buckets = stats.trend;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+        child: Column(
+          children: [
+            SizedBox(
+              height: 104,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < buckets.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 3),
+                    Expanded(
+                      child: _TrendBar(
+                        bucket: buckets[i],
+                        numerals: numerals,
+                        showLabel: _showLabel(i, buckets.length),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                _LegendDot(color: scheme.primary, label: 'مسجلة'),
+                const SizedBox(width: 14),
+                _LegendDot(
+                  color: scheme.surfaceContainerHighest,
+                  label: 'دخل وقتها ولم تُسجَّل',
+                  bordered: true,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  bool _showLabel(int index, int length) {
+    if (length <= 9) return true;
+    if (length <= 14) return index.isEven || index == length - 1;
+    return index % 5 == 0 || index == length - 1;
+  }
+}
+
+class _TrendBar extends StatelessWidget {
+  const _TrendBar({
+    required this.bucket,
+    required this.numerals,
+    required this.showLabel,
+  });
+
+  final TrendBucket bucket;
+  final NumeralSystem numerals;
+  final bool showLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final adherence = bucket.adherence;
+    final fraction = ((adherence ?? 0) / 100).clamp(0.0, 1.0);
+    final complete = bucket.due > 0 && bucket.prayed == bucket.due;
+    final label = bucket.start == bucket.end
+        ? formatDayLabel(bucket.start, numerals)
+        : '${formatDayLabel(bucket.start, numerals)} إلى '
+              '${formatDayLabel(bucket.end, numerals)}';
+    return Semantics(
+      label:
+          '$label: ${formatNumber(bucket.prayed, numerals)} من '
+          '${formatNumber(bucket.due, numerals)}',
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: FractionallySizedBox(
+                heightFactor: fraction == 0 ? 0.04 : fraction,
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: complete ? scheme.secondary : scheme.primary,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(5),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 16,
+            child: showLabel
+                ? FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      formatNumber(bucket.start.day, numerals),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({
+    required this.color,
+    required this.label,
+    this.bordered = false,
+  });
+
+  final Color color;
+  final String label;
+  final bool bordered;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: bordered
+                ? Border.all(color: theme.colorScheme.outlineVariant)
+                : null,
+          ),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BreakdownCard extends StatelessWidget {
+  const _BreakdownCard({required this.stats, required this.numerals});
+
+  final PrayerStatsSummary stats;
+  final NumeralSystem numerals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < stats.breakdown.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: 16,
+                color: theme.colorScheme.outlineVariant,
+              ),
+            _BreakdownRow(
+              item: stats.breakdown[i],
+              numerals: numerals,
+              highlighted: stats.breakdown[i].prayer == stats.weakestPrayer,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BreakdownRow extends StatelessWidget {
+  const _BreakdownRow({
+    required this.item,
+    required this.numerals,
+    required this.highlighted,
+  });
+
+  final PrayerBreakdown item;
+  final NumeralSystem numerals;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final adherence = item.adherence;
+    final median = item.medianDelayMinutes;
+    final details = <String>[
+      '${formatNumber(item.prayed, numerals)}/'
+          '${formatNumber(item.due, numerals)} مسجلة',
+      if (median != null)
+        'وسيط التأخير ${formatNumber(median.round(), numerals)} دقيقة',
+      if (item.mosquePercent != null)
+        'مسجد ${formatPercent(item.mosquePercent!, numerals)}',
+      if (item.unrecorded > 0)
+        '${formatNumber(item.unrecorded, numerals)} غير مسجلة',
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Text(
+                      item.prayer.arabicName,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    if (highlighted) ...[
+                      const SizedBox(width: 8),
+                      Chip(
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('فرصة للتحسين'),
+                        labelStyle: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Text(
+                adherence == null ? '—' : formatPercent(adherence, numerals),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: ((adherence ?? 0) / 100).clamp(0.0, 1.0),
+              minHeight: 7,
+              color: highlighted ? scheme.secondary : scheme.primary,
+              backgroundColor: scheme.surfaceContainerHighest,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            details.join(' • '),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+              height: 1.55,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QadaWorshipCard extends StatelessWidget {
+  const _QadaWorshipCard({
+    required this.state,
+    required this.worship,
+    required this.numerals,
+  });
+
+  final AppState state;
+  final WorshipStatsSummary worship;
+  final NumeralSystem numerals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final balances = state.qadaBalances;
+    final qadaProgress = balances.progress;
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          _ProgressRow(
+            icon: Icons.history_outlined,
+            title: 'القضاء',
+            value: balances.totalAdded == 0 && balances.isEmpty
+                ? 'لا رصيد مضاف بعد'
+                : 'المتبقي ${formatNumber(balances.totalRemaining, numerals)}',
+            detail: balances.totalAdded == 0
+                ? 'عند إضافة رصيد سيظهر تقدمك هنا.'
+                : 'قضيتَ ${formatNumber(balances.totalPaid, numerals)} من '
+                      '${formatNumber(balances.totalAdded, numerals)} أُضيفت'
+                      '${qadaProgress == null ? '' : ' • ${formatPercent(qadaProgress * 100, numerals)}'}',
+            progress: qadaProgress,
+          ),
+          Divider(
+            height: 1,
+            indent: 16,
+            color: theme.colorScheme.outlineVariant,
+          ),
+          _ProgressRow(
+            icon: Icons.volunteer_activism_outlined,
+            title: 'الصدقة',
+            value: worship.charityDue == 0
+                ? 'لا فترات مستحقة بعد'
+                : '${formatNumber(worship.charityDone, numerals)}/'
+                      '${formatNumber(worship.charityDue, numerals)} فترات',
+            detail: worship.charityDue == 0
+                ? 'ستظهر الاستمرارية بعد أول تسجيل وفترة مستحقة.'
+                : 'آخر فترات مستحقة منذ بدء التتبع، حتى '
+                      '${formatNumber(8, numerals)} فترات'
+                      '${worship.charityPercent == null ? '' : ' • ${formatPercent(worship.charityPercent!, numerals)}'}',
+            progress: worship.charityPercent == null
+                ? null
+                : worship.charityPercent! / 100,
+          ),
+          Divider(
+            height: 1,
+            indent: 16,
+            color: theme.colorScheme.outlineVariant,
+          ),
+          _ProgressRow(
+            icon: Icons.nightlight_outlined,
+            title: 'الصيام',
+            value:
+                '${formatNumber(worship.fastingDone, numerals)} أيام '
+                'آخر ${formatNumber(30, numerals)} يومًا',
+            detail: worship.fastingScheduledDue == 0
+                ? 'هذا الشهر ${formatNumber(worship.fastingThisMonth, numerals)} أيام. '
+                      'لا أيام مجدولة مستحقة بعد بأنماطك الحالية.'
+                : 'المجدول بأنماطك الحالية: '
+                      '${formatNumber(worship.fastingScheduledDone, numerals)}/'
+                      '${formatNumber(worship.fastingScheduledDue, numerals)}'
+                      '${worship.fastingPercent == null ? '' : ' • ${formatPercent(worship.fastingPercent!, numerals)}'}'
+                      ' • هذا الشهر ${formatNumber(worship.fastingThisMonth, numerals)}',
+            progress: worship.fastingPercent == null
+                ? null
+                : worship.fastingPercent! / 100,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressRow extends StatelessWidget {
+  const _ProgressRow({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.detail,
+    required this.progress,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final String detail;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: scheme.secondary),
+              const SizedBox(width: 10),
+              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+              Flexible(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 34),
+            child: Text(
+              detail,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.6,
+              ),
+            ),
+          ),
+          if (progress != null) ...[
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 34),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: progress!.clamp(0.0, 1.0),
+                  minHeight: 7,
+                  color: scheme.secondary,
+                  backgroundColor: scheme.surfaceContainerHighest,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DayLog extends StatelessWidget {
+  const _DayLog({
+    required this.state,
+    required this.now,
+    required this.numerals,
+  });
+
+  final AppState state;
+  final DateTime now;
+  final NumeralSystem numerals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var offset = 0; offset < 14; offset++) ...[
+            if (offset > 0)
+              Divider(
+                height: 1,
+                indent: 16,
+                color: theme.colorScheme.outlineVariant,
+              ),
+            _DayRow(
+              date: DateTime(now.year, now.month, now.day - offset),
+              state: state,
+              numerals: numerals,
+              isToday: offset == 0,
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -251,34 +977,30 @@ class _DayRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Card(
-      margin: EdgeInsets.zero,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => DayDetailScreen(state: state, date: date),
-          ),
+    return InkWell(
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => DayDetailScreen(state: state, date: date),
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  isToday
-                      ? 'اليوم • ${formatDayLabel(date, numerals)}'
-                      : formatDayLabel(date, numerals),
-                  style: theme.textTheme.titleSmall,
-                ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                isToday
+                    ? 'اليوم • ${formatDayLabel(date, numerals)}'
+                    : formatDayLabel(date, numerals),
+                style: theme.textTheme.titleSmall,
               ),
-              for (final prayer in PrayerId.obligatory) ...[
-                _StatusDot(record: state.recordFor(date, prayer)),
-                const SizedBox(width: 6),
-              ],
-              Icon(Icons.chevron_left, color: scheme.outline, size: 20),
+            ),
+            for (final prayer in PrayerId.obligatory) ...[
+              _StatusDot(prayer: prayer, record: state.recordFor(date, prayer)),
+              const SizedBox(width: 6),
             ],
-          ),
+            Icon(Icons.chevron_left, color: scheme.outline, size: 20),
+          ],
         ),
       ),
     );
@@ -286,25 +1008,42 @@ class _DayRow extends StatelessWidget {
 }
 
 class _StatusDot extends StatelessWidget {
-  const _StatusDot({required this.record});
+  const _StatusDot({required this.prayer, required this.record});
 
+  final PrayerId prayer;
   final PrayerRecord? record;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final prayed = record?.prayed ?? false;
-    return Container(
-      width: 14,
-      height: 14,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: prayed
-            ? (record!.mosque ? scheme.secondary : scheme.primary)
-            : Colors.transparent,
-        border: Border.all(
-          color: prayed ? Colors.transparent : scheme.outlineVariant,
-          width: 1.5,
+    final explicitNotPrayed = record != null && !record!.prayed;
+    return Semantics(
+      label:
+          '${prayer.arabicName}: '
+          '${prayed
+              ? (record!.mosque ? 'مؤدّاة في المسجد' : 'مؤدّاة')
+              : explicitNotPrayed
+              ? 'مسجلة غير مؤدّاة'
+              : 'غير مسجلة'}',
+      child: Container(
+        width: 14,
+        height: 14,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: prayed
+              ? (record!.mosque ? scheme.secondary : scheme.primary)
+              : explicitNotPrayed
+              ? scheme.errorContainer
+              : Colors.transparent,
+          border: Border.all(
+            color: prayed
+                ? Colors.transparent
+                : explicitNotPrayed
+                ? scheme.error
+                : scheme.outlineVariant,
+            width: 1.5,
+          ),
         ),
       ),
     );

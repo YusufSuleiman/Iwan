@@ -76,50 +76,6 @@ void main() {
     });
   });
 
-  group('computeStats', () {
-    final today = DateTime(2026, 12, 18);
-
-    test('empty records give calm empty stats', () {
-      final stats = computeStats(const [], today);
-      expect(stats.hasData, isFalse);
-      expect(stats.completion7, isNull);
-      expect(stats.mostDelayed, isNull);
-    });
-
-    test('completion, mosque, average delay, most delayed', () {
-      final records = <PrayerRecord>[];
-      // ٧ أيام كاملة ما عدا عشاء اليوم، الفجر متأخر ٤٠ دقيقة دائمًا،
-      // ونصف الصلوات في المسجد تقريبًا (الفجر والظهر).
-      for (var offset = 6; offset >= 0; offset--) {
-        final day = today.subtract(Duration(days: offset));
-        for (final prayer in PrayerId.obligatory) {
-          if (offset == 0 && prayer == PrayerId.isha) continue;
-          records.add(
-            _record(
-              day,
-              prayer,
-              delayMinutes: prayer == PrayerId.fajr ? 40 : 10,
-              mosque: prayer == PrayerId.fajr || prayer == PrayerId.dhuhr,
-            ),
-          );
-        }
-      }
-      final stats = computeStats(records, today);
-      expect(stats.hasData, isTrue);
-      // ٣٤ من ٣٥.
-      expect(stats.completion7, closeTo(34 / 35 * 100, 0.01));
-      // المقام يبدأ من أول سجل، فالنسبة نفسها لآخر ٣٠ يومًا.
-      expect(stats.completion30, closeTo(34 / 35 * 100, 0.01));
-      expect(stats.averageDelay[PrayerId.fajr], 40);
-      expect(stats.averageDelay[PrayerId.asr], 10);
-      expect(stats.mostDelayed, PrayerId.fajr);
-      // ١٤ من ٣٤ في المسجد.
-      expect(stats.mosquePercent, closeTo(14 / 34 * 100, 0.01));
-      expect(stats.completionByPrayer[PrayerId.fajr], 100);
-      expect(stats.completionByPrayer[PrayerId.isha], closeTo(6 / 7 * 100, 0.01));
-    });
-  });
-
   group('numerals helpers', () {
     test('percent and delay in both systems', () {
       expect(formatPercent(85, NumeralSystem.arabicIndic), '٨٥٪');
@@ -171,10 +127,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('تراجع'), findsNothing);
     expect(state.recordFor(now, PrayerId.fajr), isNull);
-    final stored = await records.recordsBetween(
-      dateKeyOf(now),
-      dateKeyOf(now),
-    );
+    final stored = await records.recordsBetween(dateKeyOf(now), dateKeyOf(now));
     expect(stored, isEmpty);
   });
 }

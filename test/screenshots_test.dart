@@ -162,6 +162,18 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 120));
         await _capture(tester, boundaryKey, '$slug-$suffix.png');
+        if (slug == 'stats') {
+          // شاشة الإحصائيات طويلة: لقطتان إضافيتان للاتجاه والتفصيل
+          // ثم القضاء والعبادات وسجل الأيام.
+          await tester.drag(find.byType(ListView), const Offset(0, -760));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 120));
+          await _capture(tester, boundaryKey, 'stats-trend-$suffix.png');
+          await tester.drag(find.byType(ListView), const Offset(0, -900));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 120));
+          await _capture(tester, boundaryKey, 'stats-lower-$suffix.png');
+        }
       }
     });
   }
