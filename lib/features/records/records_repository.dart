@@ -15,6 +15,9 @@ abstract interface class RecordsRepository {
 
   /// حذف سجل (إلغاء التسجيل).
   Future<void> delete(String dateKey, PrayerId prayer);
+
+  /// استبدال كل السجلات دفعة واحدة (استيراد نسخة احتياطية).
+  Future<void> replaceAll(List<PrayerRecord> records);
 }
 
 class DriftRecordsRepository implements RecordsRepository {
@@ -61,6 +64,26 @@ class DriftRecordsRepository implements RecordsRepository {
           (t) => t.dateKey.equals(dateKey) & t.prayer.equals(prayer.name),
         ))
         .go();
+  }
+
+  @override
+  Future<void> replaceAll(List<PrayerRecord> records) {
+    return _db.transaction(() async {
+      await _db.delete(_db.prayerRecordRows).go();
+      await _db.batch((batch) {
+        batch.insertAll(_db.prayerRecordRows, [
+          for (final record in records)
+            PrayerRecordRowsCompanion.insert(
+              dateKey: record.dateKey,
+              prayer: record.prayer.name,
+              prayed: Value(record.prayed),
+              scheduledAtMs: record.scheduledAt.millisecondsSinceEpoch,
+              prayedAtMs: Value(record.prayedAt?.millisecondsSinceEpoch),
+              mosque: Value(record.mosque),
+            ),
+        ]);
+      });
+    });
   }
 
   PrayerRecord _fromRow(PrayerRecordRow row) {
@@ -115,5 +138,12 @@ class InMemoryRecordsRepository implements RecordsRepository {
   @override
   Future<void> delete(String dateKey, PrayerId prayer) async {
     _records.remove(_key(dateKey, prayer));
+  }
+
+  @override
+  Future<void> replaceAll(List<PrayerRecord> records) async {
+    _records
+      ..clear()
+      ..addEntries(records.map((r) => MapEntry(_key(r.dateKey, r.prayer), r)));
   }
 }

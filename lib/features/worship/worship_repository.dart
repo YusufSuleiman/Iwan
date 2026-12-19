@@ -18,6 +18,9 @@ abstract interface class WorshipRepository {
     DateTime date,
     bool done,
   );
+
+  /// استبدال كل التسجيلات دفعة واحدة (استيراد نسخة احتياطية).
+  Future<void> replaceAll(List<WorshipCheckIn> checkIns);
 }
 
 WorshipCheckIn _fromRow(WorshipCheckInRow row) => WorshipCheckIn(
@@ -63,6 +66,25 @@ class DriftWorshipRepository implements WorshipRepository {
           ),
         );
   }
+
+  @override
+  Future<void> replaceAll(List<WorshipCheckIn> checkIns) {
+    return _db.transaction(() async {
+      await _db.delete(_db.worshipCheckInRows).go();
+      await _db.batch((batch) {
+        batch.insertAll(_db.worshipCheckInRows, [
+          for (final c in checkIns)
+            WorshipCheckInRowsCompanion.insert(
+              type: c.type.name,
+              periodKey: c.periodKey,
+              dateKey: c.dateKey,
+              done: Value(c.done),
+              recordedAtMs: c.recordedAt.millisecondsSinceEpoch,
+            ),
+        ]);
+      });
+    });
+  }
 }
 
 /// تنفيذ ذاكرة للاختبارات ولقطات الشاشة فقط.
@@ -101,5 +123,12 @@ class InMemoryWorshipRepository implements WorshipRepository {
     } else {
       _checkIns.add(entry);
     }
+  }
+
+  @override
+  Future<void> replaceAll(List<WorshipCheckIn> checkIns) async {
+    _checkIns
+      ..clear()
+      ..addAll(checkIns);
   }
 }

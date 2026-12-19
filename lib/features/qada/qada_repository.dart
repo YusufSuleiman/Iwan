@@ -37,6 +37,10 @@ abstract interface class QadaRepository {
 
   /// حذف حركة (التراجع عن خصم مثلًا). يرمي إن صار الرصيد سالبًا.
   Future<void> deleteMovement(int id);
+
+  /// استبدال سجل الحركات كله دفعة واحدة (استيراد نسخة احتياطية)،
+  /// مع الحفاظ على المعرفات إن وُجدت.
+  Future<void> replaceAll(List<QadaMovement> movements);
 }
 
 QadaMovement _fromRow(QadaMovementRow row) {
@@ -164,6 +168,26 @@ class DriftQadaRepository implements QadaRepository {
       _db.qadaMovementRows,
     )..where((t) => t.id.equals(id))).go();
   }
+
+  @override
+  Future<void> replaceAll(List<QadaMovement> movements) {
+    return _db.transaction(() async {
+      await _db.delete(_db.qadaMovementRows).go();
+      await _db.batch((batch) {
+        batch.insertAll(_db.qadaMovementRows, [
+          for (final m in movements)
+            QadaMovementRowsCompanion.insert(
+              id: Value.absentIfNull(m.id),
+              type: m.type.name,
+              prayer: m.prayer.name,
+              delta: m.delta,
+              createdAtMs: m.createdAt.millisecondsSinceEpoch,
+              note: Value(m.note),
+            ),
+        ]);
+      });
+    });
+  }
 }
 
 /// تنفيذ ذاكرة: للاختبارات ولقطات الشاشة فقط، لا يلمس قرصًا.
@@ -278,5 +302,26 @@ class InMemoryQadaRepository implements QadaRepository {
       );
     }
     _movements.removeWhere((m) => m.id == id);
+  }
+
+  @override
+  Future<void> replaceAll(List<QadaMovement> movements) async {
+    _movements.clear();
+    var next = 1;
+    for (final m in movements) {
+      final id = m.id ?? next;
+      if (id >= next) next = id + 1;
+      _movements.add(
+        QadaMovement(
+          id: id,
+          type: m.type,
+          prayer: m.prayer,
+          delta: m.delta,
+          createdAt: m.createdAt,
+          note: m.note,
+        ),
+      );
+    }
+    _nextId = next;
   }
 }

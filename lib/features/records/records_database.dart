@@ -5,6 +5,10 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../qada/qada_models.dart';
+import '../worship/worship_models.dart';
+import 'prayer_record.dart';
+
 part 'records_database.g.dart';
 
 class PrayerRecordRows extends Table {
@@ -50,6 +54,55 @@ class RecordsDatabase extends _$RecordsDatabase {
 
   @override
   int get schemaVersion => 3;
+
+  /// استبدال كل بيانات المستخدم في معاملة واحدة (استيراد نسخة
+  /// احتياطية): إما تُستبدل الجداول الثلاثة كلها أو لا يتغير
+  /// شيء، فلا توجد حالة نصف مستوردة عند أي فشل.
+  Future<void> replaceAllData({
+    required List<PrayerRecord> records,
+    required List<QadaMovement> qadaMovements,
+    required List<WorshipCheckIn> worshipCheckIns,
+  }) {
+    return transaction(() async {
+      await delete(prayerRecordRows).go();
+      await delete(qadaMovementRows).go();
+      await delete(worshipCheckInRows).go();
+      await batch((batch) {
+        batch.insertAll(prayerRecordRows, [
+          for (final r in records)
+            PrayerRecordRowsCompanion.insert(
+              dateKey: r.dateKey,
+              prayer: r.prayer.name,
+              prayed: Value(r.prayed),
+              scheduledAtMs: r.scheduledAt.millisecondsSinceEpoch,
+              prayedAtMs: Value(r.prayedAt?.millisecondsSinceEpoch),
+              mosque: Value(r.mosque),
+            ),
+        ]);
+        batch.insertAll(qadaMovementRows, [
+          for (final m in qadaMovements)
+            QadaMovementRowsCompanion.insert(
+              id: Value.absentIfNull(m.id),
+              type: m.type.name,
+              prayer: m.prayer.name,
+              delta: m.delta,
+              createdAtMs: m.createdAt.millisecondsSinceEpoch,
+              note: Value(m.note),
+            ),
+        ]);
+        batch.insertAll(worshipCheckInRows, [
+          for (final c in worshipCheckIns)
+            WorshipCheckInRowsCompanion.insert(
+              type: c.type.name,
+              periodKey: c.periodKey,
+              dateKey: c.dateKey,
+              done: Value(c.done),
+              recordedAtMs: c.recordedAt.millisecondsSinceEpoch,
+            ),
+        ]);
+      });
+    });
+  }
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

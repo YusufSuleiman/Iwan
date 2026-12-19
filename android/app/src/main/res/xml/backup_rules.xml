@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- النسخ الاحتياطي التلقائي (أندرويد ١١ فأقل): بيانات المستخدم
+     فقط — قاعدة السجلات في مجلد مستندات التطبيق، والإعدادات،
+     وملفات تفضيلات الإشعارات المجدولة. -->
+<full-backup-content>
+    <include domain="file" path="app_flutter/" />
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml" />
+    <include domain="sharedpref" path="scheduled_notifications.xml" />
+    <include domain="sharedpref" path="notification_plugin_cache.xml" />
+    <include domain="sharedpref" path="flutter_local_notifications_plugin.xml" />
+</full-backup-content>

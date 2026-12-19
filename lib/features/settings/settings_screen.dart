@@ -2,6 +2,10 @@ import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
+import '../backup/backup.dart';
+import '../backup/backup_crypto.dart';
+import '../backup/backup_dialogs.dart';
+import '../backup/backup_file.dart';
 import '../notifications/notification_service.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
@@ -21,6 +25,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   late final TextEditingController _country;
   String? _locationMessage;
   bool _locating = false;
+  bool _backupBusy = false;
   NotificationPermissionStatus _permissionStatus =
       NotificationPermissionStatus.unknown;
 
@@ -105,6 +110,126 @@ class _SettingsScreenState extends State<SettingsScreen>
       ),
     );
     setState(() => _locationMessage = 'تم حفظ المدينة.');
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _exportBackup() async {
+    final protection = await showExportProtectionDialog(context);
+    if (protection == null || !mounted) return; // ألغى المستخدم.
+    setState(() => _backupBusy = true);
+    try {
+      final backup = await widget.state.buildBackup();
+      final content = protection.encrypted
+          ? await encryptBackup(backup.encode(), protection.password!)
+          : backup.encode();
+      final saved = await saveBackupFile(
+        backupFileName(DateTime.now()),
+        content,
+      );
+      if (saved) {
+        _showMessage(
+          protection.encrypted
+              ? 'تم حفظ النسخة الاحتياطية المحمية بكلمة مرور.'
+              : 'تم حفظ النسخة الاحتياطية.',
+        );
+      }
+    } on BackupException catch (e) {
+      _showMessage(e.message);
+    } catch (_) {
+      _showMessage('تعذّر إنشاء النسخة الاحتياطية. حاول مرة أخرى.');
+    } finally {
+      if (mounted) setState(() => _backupBusy = false);
+    }
+  }
+
+  Future<void> _importBackup() async {
+    setState(() => _backupBusy = true);
+    try {
+      final raw = await openBackupFile();
+      if (raw == null || !mounted) return; // ألغى المستخدم الاختيار.
+      // نسخة محمية: مطالبة بكلمة المرور مع إعادة المحاولة عند
+      // الخطأ، وفك التشفير قبل أي تحقق أو تغيير في البيانات.
+      String? plain = raw;
+      if (backupNeedsPassword(raw)) {
+        plain = await _decryptWithPrompt(raw);
+        if (plain == null || !mounted) return; // ألغى المستخدم.
+      }
+      // التحقق الكامل قبل أي تغيير في البيانات الحالية.
+      final backup = IwanBackup.decode(plain);
+      if (!mounted) return;
+      final confirmed = await _confirmRestore(backup);
+      if (confirmed != true) return;
+      await widget.state.restoreBackup(backup);
+      // حقول المدينة اليدوية تتبع الإعدادات المستوردة.
+      _city.text = widget.state.settings.city;
+      _country.text = widget.state.settings.country;
+      _showMessage('تم استيراد النسخة الاحتياطية.');
+    } on BackupException catch (e) {
+      _showMessage(e.message);
+    } catch (_) {
+      _showMessage('تعذّر استيراد النسخة. لم تتغير بياناتك.');
+    } finally {
+      if (mounted) setState(() => _backupBusy = false);
+    }
+  }
+
+  /// يطالب بكلمة مرور النسخة المحمية ويفك تشفيرها، مع إعادة
+  /// المطالبة عند كلمة خاطئة. يعيد null عند الإلغاء.
+  Future<String?> _decryptWithPrompt(String raw) async {
+    var wrongPassword = false;
+    while (true) {
+      final password = await showImportPasswordDialog(
+        context,
+        wrongPassword: wrongPassword,
+      );
+      if (password == null || !mounted) return null;
+      try {
+        return await decryptBackup(raw, password);
+      } on BackupException catch (e) {
+        // كلمة خاطئة أو ملف معبث به: إعادة المطالبة؛ غير ذلك
+        // (ملف تالف البنية) يُعرض كما هو.
+        if (!e.message.contains('كلمة المرور غير صحيحة')) rethrow;
+        wrongPassword = true;
+      }
+    }
+  }
+
+  Future<bool?> _confirmRestore(IwanBackup backup) {
+    final numerals = widget.state.settings.numerals;
+    String count(int value) => formatNumber(value, numerals);
+    final exported = backup.exportedAt.toLocal();
+    final exportedLabel =
+        '${count(exported.year)}/${count(exported.month)}/${count(exported.day)}';
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('استيراد نسخة احتياطية؟'),
+        content: Text(
+          'نسخة بتاريخ $exportedLabel فيها '
+          '${count(backup.records.length)} سجل صلاة، و'
+          '${count(backup.qadaMovements.length)} حركة قضاء، و'
+          '${count(backup.worshipCheckIns.length)} تسجيل عبادة، '
+          'وإعدادات التطبيق.\n\n'
+          'الاستيراد يستبدل كل بياناتك الحالية ولا يدمجها. '
+          'إن أردت الاحتفاظ بها، صدّر نسخة منها أولًا.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('استبدال واستيراد'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -419,6 +544,44 @@ class _SettingsScreenState extends State<SettingsScreen>
                       settings.copyWith(adjustments: adjustments),
                     );
                   },
+                ),
+              const SizedBox(height: 24),
+
+              _SectionTitle('النسخ الاحتياطي'),
+              Text(
+                'ملف واحد فيه سجلات الصلاة والقضاء والعبادات '
+                'والإعدادات، تنقله لهاتف جديد أو تحفظه خارج '
+                'التطبيق. يمكنك حمايته بكلمة مرور، وإلا فهو '
+                'نصي مقروء وقد يشمل موقعك، فاحفظه في مكان خاص.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.6,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: _backupBusy ? null : _exportBackup,
+                      icon: const Icon(Icons.upload_file_outlined),
+                      label: const Text('تصدير نسخة'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _backupBusy ? null : _importBackup,
+                      icon: const Icon(Icons.download_outlined),
+                      label: const Text('استيراد نسخة'),
+                    ),
+                  ),
+                ],
+              ),
+              if (_backupBusy)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: LinearProgressIndicator(),
                 ),
             ],
           );

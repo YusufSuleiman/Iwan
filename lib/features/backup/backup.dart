@@ -1,0 +1,317 @@
+// النسخ الاحتياطي لبيانات إيوان: ملف JSON واحد فيه كل بيانات
+// المستخدم (سجلات الصلاة، سجل حركات القضاء، تسجيلات العبادات،
+// والإعدادات) لينقله بين الهواتف أو يحفظه خارج التطبيق.
+//
+// الصيغة مُصدَّرة برقم إصدار، والتحقق عند الاستيراد صارم وكامل
+// قبل لمس أي بيانات حالية: ملف تالف أو من إصدار أحدث يُرفض
+// برسالة عربية واضحة ولا يضيع شيء. الأوقات لحظات epoch
+// بالمللي ثانية (لا تتأثر بالمنطقة الزمنية)، ومفاتيح الأيام
+// تبقى كما سُجّلت محليًا.
+//
+// التصدير اختياريًا مشفّر بكلمة مرور (انظر backup_crypto.dart)؛
+// النسخة العادية نصية وفيها إحداثيات الموقع إن وُجدت، فالواجهة
+// تنبّه المستخدم لحفظها في مكان خاص.
+import 'dart:convert';
+
+import '../prayer_times/prayer_models.dart';
+import '../qada/qada_models.dart';
+import '../records/prayer_record.dart';
+import '../worship/worship_models.dart';
+
+/// إصدار صيغة النسخة الحالي. يُزاد عند أي تغيير غير متوافق،
+/// ويُرفض استيراد ما هو أحدث منه بدل تخمين معناه.
+const backupFormatVersion = 1;
+
+/// علامة صيغة ملف النسخة (العادية والمشفرة على حد سواء).
+const backupFormatMarker = 'iwan-backup';
+
+/// حد أقصى لحجم ملف الاستيراد (بيانات سنوات طويلة أصغر بكثير).
+const maxBackupBytes = 20 * 1024 * 1024;
+
+class BackupException implements Exception {
+  const BackupException(this.message);
+
+  /// رسالة عربية جاهزة للعرض على المستخدم.
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// نسخة احتياطية كاملة مُتحقق منها.
+class IwanBackup {
+  const IwanBackup({
+    required this.exportedAt,
+    required this.settings,
+    required this.records,
+    required this.qadaMovements,
+    required this.worshipCheckIns,
+  });
+
+  final DateTime exportedAt;
+  final AppSettings settings;
+  final List<PrayerRecord> records;
+  final List<QadaMovement> qadaMovements;
+  final List<WorshipCheckIn> worshipCheckIns;
+
+  String encode() {
+    final json = {
+      'format': backupFormatMarker,
+      'version': backupFormatVersion,
+      'exportedAt': exportedAt.toUtc().toIso8601String(),
+      'settings': settings.toJson(),
+      'prayerRecords': [
+        for (final r in records)
+          {
+            'dateKey': r.dateKey,
+            'prayer': r.prayer.name,
+            'prayed': r.prayed,
+            'scheduledAtMs': r.scheduledAt.millisecondsSinceEpoch,
+            'prayedAtMs': r.prayedAt?.millisecondsSinceEpoch,
+            'mosque': r.mosque,
+          },
+      ],
+      'qadaMovements': [
+        for (final m in qadaMovements)
+          {
+            'id': m.id,
+            'type': m.type.name,
+            'prayer': m.prayer.name,
+            'delta': m.delta,
+            'createdAtMs': m.createdAt.millisecondsSinceEpoch,
+            'note': m.note,
+          },
+      ],
+      'worshipCheckIns': [
+        for (final c in worshipCheckIns)
+          {
+            'type': c.type.name,
+            'periodKey': c.periodKey,
+            'dateKey': c.dateKey,
+            'done': c.done,
+            'recordedAtMs': c.recordedAt.millisecondsSinceEpoch,
+          },
+      ],
+    };
+    return const JsonEncoder.withIndent('  ').convert(json);
+  }
+
+  /// يفكّ ملف نسخة ويتحقق منه بالكامل؛ يرمي [BackupException]
+  /// برسالة عربية عند أي خلل، دون أي أثر جانبي.
+  static IwanBackup decode(String raw) {
+    if (raw.length > maxBackupBytes) {
+      throw const BackupException('ملف النسخة كبير جدًا، فلم نستورده.');
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      throw const BackupException(
+        'هذا الملف ليس نسخة احتياطية صالحة من إيوان.',
+      );
+    }
+    if (decoded is! Map<String, dynamic> ||
+        decoded['format'] != backupFormatMarker) {
+      throw const BackupException(
+        'هذا الملف ليس نسخة احتياطية صالحة من إيوان.',
+      );
+    }
+    if (decoded['encrypted'] == true) {
+      throw const BackupException(
+        'هذه النسخة محمية بكلمة مرور؛ استوردها من داخل التطبيق '
+        'وأدخل كلمة المرور.',
+      );
+    }
+    final version = decoded['version'];
+    if (version is! int || version < 1) {
+      throw const BackupException('ملف النسخة تالف، فلم نستورده.');
+    }
+    if (version > backupFormatVersion) {
+      throw const BackupException(
+        'هذه النسخة من إصدار أحدث من إيوان؛ حدّث التطبيق أولًا '
+        'ثم استوردها.',
+      );
+    }
+    try {
+      return _decodeV1(decoded);
+    } on BackupException {
+      rethrow;
+    } catch (_) {
+      throw const BackupException('ملف النسخة تالف، فلم نستورده.');
+    }
+  }
+
+  static IwanBackup _decodeV1(Map<String, dynamic> json) {
+    final exportedAt = DateTime.tryParse(json['exportedAt'] as String? ?? '');
+    if (exportedAt == null) throw const _Corrupt();
+
+    final rawSettings = json['settings'];
+    if (rawSettings is! Map<String, dynamic>) throw const _Corrupt();
+    final settings = AppSettings.fromJson(rawSettings);
+    final lat = settings.latitude;
+    final lng = settings.longitude;
+    if ((lat != null && (lat < -90 || lat > 90)) ||
+        (lng != null && (lng < -180 || lng > 180))) {
+      throw const _Corrupt();
+    }
+
+    final records = <PrayerRecord>[];
+    final seenRecords = <String>{};
+    for (final entry in _list(json, 'prayerRecords')) {
+      final dateKey = _dateKey(entry['dateKey']);
+      final prayer = _obligatoryPrayer(entry['prayer']);
+      if (!seenRecords.add('$dateKey/${prayer.name}')) throw const _Corrupt();
+      records.add(
+        PrayerRecord(
+          dateKey: dateKey,
+          prayer: prayer,
+          prayed: _bool(entry['prayed']),
+          scheduledAt: _moment(entry['scheduledAtMs']),
+          prayedAt: entry['prayedAtMs'] == null
+              ? null
+              : _moment(entry['prayedAtMs']),
+          mosque: _bool(entry['mosque']),
+        ),
+      );
+    }
+
+    final movements = <QadaMovement>[];
+    final seenIds = <int>{};
+    for (final entry in _list(json, 'qadaMovements')) {
+      final type = QadaMovementType.values
+          .where((t) => t.name == entry['type'])
+          .firstOrNull;
+      final delta = entry['delta'];
+      if (type == null || delta is! int || delta == 0) {
+        throw const _Corrupt();
+      }
+      // اتساق الإشارة مع النوع كما ينتجه التطبيق دائمًا.
+      if ((type == QadaMovementType.add && delta < 0) ||
+          (type == QadaMovementType.deduct && delta > 0)) {
+        throw const _Corrupt();
+      }
+      final id = entry['id'];
+      if (id != null && (id is! int || id < 1 || !seenIds.add(id))) {
+        throw const _Corrupt();
+      }
+      final note = entry['note'];
+      if (note != null && note is! String) throw const _Corrupt();
+      movements.add(
+        QadaMovement(
+          id: id as int?,
+          type: type,
+          prayer: _obligatoryPrayer(entry['prayer']),
+          delta: delta,
+          createdAt: _moment(entry['createdAtMs']),
+          note: note as String?,
+        ),
+      );
+    }
+    // رصيد سالب لا ينتجه التطبيق؛ وجوده يعني ملفًا معبثًا به.
+    final balances = QadaBalances.fromMovements(movements);
+    if (PrayerId.obligatory.any((p) => balances[p] < 0)) {
+      throw const _Corrupt();
+    }
+
+    final checkIns = <WorshipCheckIn>[];
+    final seenCheckIns = <String>{};
+    for (final entry in _list(json, 'worshipCheckIns')) {
+      final type = WorshipType.values
+          .where((t) => t.name == entry['type'])
+          .firstOrNull;
+      final periodKey = entry['periodKey'];
+      if (type == null || periodKey is! String) throw const _Corrupt();
+      _validatePeriodKey(type, periodKey);
+      if (!seenCheckIns.add('${type.name}/$periodKey')) {
+        throw const _Corrupt();
+      }
+      checkIns.add(
+        WorshipCheckIn(
+          type: type,
+          periodKey: periodKey,
+          dateKey: _dateKey(entry['dateKey']),
+          done: _bool(entry['done']),
+          recordedAt: _moment(entry['recordedAtMs']),
+        ),
+      );
+    }
+
+    return IwanBackup(
+      exportedAt: exportedAt,
+      settings: settings,
+      records: records,
+      qadaMovements: movements,
+      worshipCheckIns: checkIns,
+    );
+  }
+
+  static List<Map<String, dynamic>> _list(
+    Map<String, dynamic> json,
+    String key,
+  ) {
+    final value = json[key];
+    if (value is! List || value.length > 500000) throw const _Corrupt();
+    return [
+      for (final entry in value)
+        if (entry is Map<String, dynamic>) entry else throw const _Corrupt(),
+    ];
+  }
+
+  static bool _bool(Object? value) =>
+      value is bool ? value : throw const _Corrupt();
+
+  static PrayerId _obligatoryPrayer(Object? name) {
+    final prayer = PrayerId.obligatory.where((p) => p.name == name).firstOrNull;
+    if (prayer == null) throw const _Corrupt();
+    return prayer;
+  }
+
+  /// مفتاح يوم «2026-12-19» حقيقي (لا ٢٩ فبراير في سنة بسيطة).
+  static String _dateKey(Object? value) {
+    if (value is! String) throw const _Corrupt();
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
+    if (match == null) throw const _Corrupt();
+    final year = int.parse(match[1]!);
+    final month = int.parse(match[2]!);
+    final day = int.parse(match[3]!);
+    final date = DateTime(year, month, day);
+    if (date.year != year || date.month != month || date.day != day) {
+      throw const _Corrupt();
+    }
+    return value;
+  }
+
+  /// لحظة epoch معقولة (٢٠٠٠–٢١٠٠)؛ خارجها ملف معبث به.
+  static DateTime _moment(Object? value) {
+    if (value is! int) throw const _Corrupt();
+    final moment = DateTime.fromMillisecondsSinceEpoch(value);
+    if (moment.year < 2000 || moment.year > 2100) throw const _Corrupt();
+    return moment;
+  }
+
+  static void _validatePeriodKey(WorshipType type, String periodKey) {
+    switch (type) {
+      case WorshipType.charity:
+        if (periodKey.startsWith('charity:week:')) {
+          _dateKey(periodKey.substring('charity:week:'.length));
+        } else if (periodKey.startsWith('charity:month:')) {
+          final rest = periodKey.substring('charity:month:'.length);
+          if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(rest)) {
+            throw const _Corrupt();
+          }
+        } else {
+          throw const _Corrupt();
+        }
+      case WorshipType.fasting:
+        if (!periodKey.startsWith('fasting:day:')) throw const _Corrupt();
+        _dateKey(periodKey.substring('fasting:day:'.length));
+    }
+  }
+}
+
+class _Corrupt extends BackupException {
+  const _Corrupt() : super('ملف النسخة تالف، فلم نستورده.');
+}
+
+/// اسم ملف النسخة المقترح عند الحفظ، بتاريخ اليوم.
+String backupFileName(DateTime now) => 'iwan-backup-${dateKeyOf(now)}.json';

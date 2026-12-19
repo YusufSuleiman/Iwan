@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../features/backup/backup.dart';
 import '../features/notifications/notification_actions.dart';
 import '../features/notifications/notification_service.dart';
 import '../features/notifications/reminder_planner.dart';
@@ -38,6 +39,7 @@ class AppState extends ChangeNotifier {
         qadaRepository == null &&
         worshipRepository == null) {
       final database = RecordsDatabase();
+      _database = database;
       _recordsRepository = DriftRecordsRepository(database);
       _qadaRepository = DriftQadaRepository(database);
       _worshipRepository = DriftWorshipRepository(database);
@@ -60,6 +62,10 @@ class AppState extends ChangeNotifier {
   }
 
   final PrayerRepository _repository;
+
+  /// قاعدة البيانات المشتركة في التشغيل الحقيقي (لاستيراد ذري
+  /// في معاملة واحدة)؛ null مع حقن المستودعات في الاختبارات.
+  RecordsDatabase? _database;
   late final RecordsRepository _recordsRepository;
   late final QadaRepository _qadaRepository;
   late final WorshipRepository _worshipRepository;
@@ -408,6 +414,60 @@ class AppState extends ChangeNotifier {
       return result.dayFor(date);
     } catch (_) {
       return null;
+    }
+  }
+
+  /// بناء نسخة احتياطية كاملة من كل بيانات المستخدم الحالية.
+  /// إجراءات الإشعارات المنتظرة تُطبَّق أولًا حتى لا تضيع من النسخة.
+  Future<IwanBackup> buildBackup() async {
+    await drainPendingPrayerActions(_recordsRepository);
+    final records = await _recordsRepository.recordsBetween(
+      '0000-01-01',
+      '9999-12-31',
+    );
+    return IwanBackup(
+      exportedAt: DateTime.now(),
+      settings: _settings,
+      records: records,
+      qadaMovements: await _qadaRepository.movements(),
+      worshipCheckIns: await _worshipRepository.checkIns(),
+    );
+  }
+
+  /// استيراد نسخة مُتحقق منها: استبدال كامل لبيانات المستخدم
+  /// الحالية (لا دمج). التحقق الكامل يحدث في [IwanBackup.decode]
+  /// قبل الوصول هنا، والاستبدال في معاملة واحدة، فلا حالة
+  /// نصف مستوردة. الإعدادات تُطبَّق بعد البيانات وتعيد الجدولة
+  /// والودجت من الحالة الجديدة.
+  Future<void> restoreBackup(IwanBackup backup) async {
+    // إجراءات منتظرة من إشعارات قديمة لا يجب أن تُبعث فوق
+    // البيانات المستوردة؛ تُطبَّق الآن على البيانات الحالية
+    // التي وافق المستخدم على استبدالها ثم تُمسح.
+    await drainPendingPrayerActions(_recordsRepository);
+    final database = _database;
+    if (database != null) {
+      await database.replaceAllData(
+        records: backup.records,
+        qadaMovements: backup.qadaMovements,
+        worshipCheckIns: backup.worshipCheckIns,
+      );
+    } else {
+      await _recordsRepository.replaceAll(backup.records);
+      await _qadaRepository.replaceAll(backup.qadaMovements);
+      await _worshipRepository.replaceAll(backup.worshipCheckIns);
+    }
+    await loadRecords();
+    await loadQada();
+    await loadWorship();
+    await updateSettings(backup.settings);
+    // إشعارات معروضة لصلوات صارت مسجلة في النسخة المستوردة.
+    final now = DateTime.now();
+    for (final day in [now, now.subtract(const Duration(days: 1))]) {
+      for (final prayer in PrayerId.obligatory) {
+        if (recordFor(day, prayer)?.prayed ?? false) {
+          await notifications.cancelPrayer(dateKeyOf(day), prayer);
+        }
+      }
     }
   }
 
