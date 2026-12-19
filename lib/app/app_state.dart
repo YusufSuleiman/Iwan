@@ -20,6 +20,14 @@ import '../features/widget/home_widget_data.dart';
 import '../features/worship/worship_models.dart';
 import '../features/worship/worship_repository.dart';
 
+/// حسم ظهور إعداد أول تشغيل: يظهر فقط لمستخدم جديد فعلًا —
+/// لا علم محفوظ، ولا إعدادات سابقة، ولا بيانات قائمة.
+bool shouldShowOnboarding({
+  required bool? completedFlag,
+  required bool hadSavedSettings,
+  required bool hasExistingData,
+}) => completedFlag == null && !hadSavedSettings && !hasExistingData;
+
 /// حالة التطبيق: الإعدادات المحفوظة ومواقيت الشهر الحالي.
 /// إطار خفيف مقصودًا (ChangeNotifier) بدل مكتبة إدارة حالة ثقيلة.
 class AppState extends ChangeNotifier {
@@ -30,6 +38,7 @@ class AppState extends ChangeNotifier {
     WorshipRepository? worshipRepository,
     AppSettings? initialSettings,
     NotificationService? notificationService,
+    this._onboardingCompleted = true,
   }) : _repository = repository ?? PrayerRepository(),
        _settings = initialSettings ?? const AppSettings(),
        notifications = notificationService ?? NotificationService() {
@@ -89,12 +98,34 @@ class AppState extends ChangeNotifier {
   List<QadaMovement> _qadaMovements = const [];
   List<WorshipCheckIn> _worshipCheckIns = const [];
   AppSettings _settings;
+  bool _onboardingCompleted;
   PrayerMonthResult? _month;
   PrayerMonthResult? _nextMonth;
   bool _loading = true;
   String? _error;
 
   AppSettings get settings => _settings;
+
+  /// هل انتهى إعداد أول تشغيل (أو تخطّاه)؟ في التشغيل الحقيقي
+  /// يُحسم في [load]؛ الافتراضي true حتى لا تظهر شاشة الإعداد
+  /// في الاختبارات واللقطات المحقونة.
+  bool get onboardingCompleted => _onboardingCompleted;
+
+  static const _onboardingKey = 'onboarding_completed_v1';
+
+  /// إنهاء إعداد أول تشغيل (إتمامًا أو تخطيًا) مع تطبيق
+  /// الإعدادات المختارة إن وُجدت. لا يظهر بعدها أبدًا.
+  Future<void> completeOnboarding([AppSettings? settings]) async {
+    _onboardingCompleted = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_onboardingKey, true);
+    } catch (_) {
+      // الحفظ فشل؛ لن تظهر في هذه الجلسة على الأقل.
+    }
+    if (settings != null) await updateSettings(settings);
+  }
 
   /// سجلات آخر ٦٠ يومًا المحمّلة (لليوم والتاريخ والإحصائيات).
   List<PrayerRecord> get records => _records;
@@ -262,6 +293,42 @@ class AppState extends ChangeNotifier {
     await loadRecords();
   }
 
+  /// حفظ سجل معدَّل كما هو (تحرير يوم سابق): حالة ومسجد ووقت أداء.
+  Future<void> saveRecord(PrayerRecord record) async {
+    await _recordsRepository.upsert(record);
+    await loadRecords();
+    await rescheduleReminders();
+    if (record.prayed) {
+      await notifications.cancelPrayer(record.dateKey, record.prayer);
+    }
+  }
+
+  /// تسجيل صلاة «غير مؤدّاة» صراحة (يبقى سجل يميّزها عن
+  /// غير المسجلة في الإحصائيات).
+  Future<void> markNotPrayed(
+    DateTime date,
+    PrayerId prayer,
+    DateTime scheduledAt,
+  ) async {
+    await _recordsRepository.upsert(
+      PrayerRecord(
+        dateKey: dateKeyOf(date),
+        prayer: prayer,
+        prayed: false,
+        scheduledAt: scheduledAt,
+      ),
+    );
+    await loadRecords();
+    await rescheduleReminders();
+  }
+
+  /// حذف سجل صلاة نهائيًا (تعود «غير مسجلة»).
+  Future<void> deleteRecord(DateTime date, PrayerId prayer) async {
+    await _recordsRepository.delete(dateKeyOf(date), prayer);
+    await loadRecords();
+    await rescheduleReminders();
+  }
+
   bool get loading => _loading;
   String? get error => _error;
 
@@ -270,17 +337,35 @@ class AppState extends ChangeNotifier {
   /// تحميل الإعدادات المحفوظة ثم مواقيت الشهر الحالي والتالي
   /// (التالي لازم لعدّ الفجر بعد العشاء ولأواخر الشهر).
   Future<void> load() async {
+    var hadSavedSettings = false;
+    bool? onboardingFlag;
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_settingsKey);
       if (raw != null) {
+        hadSavedSettings = true;
         _settings = AppSettings.fromJson(
           jsonDecode(raw) as Map<String, dynamic>,
         );
       }
+      onboardingFlag = prefs.getBool(_onboardingKey);
     } catch (_) {
       // إعدادات تالفة: نكمل بالافتراضيات.
     }
+    if (onboardingFlag != null) {
+      _onboardingCompleted = onboardingFlag;
+    } else {
+      // مستخدم قائم من قبل وجود الإعداد الأول (إعدادات محفوظة
+      // أو بيانات موجودة) لا يُجبَر عليه أبدًا.
+      final hasData = hadSavedSettings ? true : await _hasExistingData();
+      _onboardingCompleted = !shouldShowOnboarding(
+        completedFlag: onboardingFlag,
+        hadSavedSettings: hadSavedSettings,
+        hasExistingData: hasData,
+      );
+      if (_onboardingCompleted) _persistOnboardingFlag();
+    }
+    notifyListeners();
     await notifications.initialize();
     // إجراءات إشعارات لم تُطبَّق في الخلفية تُطبَّق الآن.
     await drainPendingPrayerActions(_recordsRepository);
@@ -293,6 +378,27 @@ class AppState extends ChangeNotifier {
     _lastUtcOffset = DateTime.now().timeZoneOffset;
     _armMidnightTimer();
     await refresh();
+  }
+
+  void _persistOnboardingFlag() {
+    SharedPreferences.getInstance()
+        .then((prefs) => prefs.setBool(_onboardingKey, true))
+        .catchError((_) => false);
+  }
+
+  Future<bool> _hasExistingData() async {
+    try {
+      final records = await _recordsRepository.recordsBetween(
+        '0000-01-01',
+        '9999-12-31',
+      );
+      if (records.isNotEmpty) return true;
+      if ((await _qadaRepository.movements()).isNotEmpty) return true;
+      if ((await _worshipRepository.checkIns()).isNotEmpty) return true;
+    } catch (_) {
+      // تعذّر الفحص: الأقرب أنه تشغيل أول.
+    }
+    return false;
   }
 
   /// عند عودة التطبيق للمقدمة بعد بقائه في الخلفية.
@@ -459,6 +565,10 @@ class AppState extends ChangeNotifier {
     await loadRecords();
     await loadQada();
     await loadWorship();
+    if (!_onboardingCompleted) {
+      _onboardingCompleted = true;
+      _persistOnboardingFlag();
+    }
     await updateSettings(backup.settings);
     // إشعارات معروضة لصلوات صارت مسجلة في النسخة المستوردة.
     final now = DateTime.now();

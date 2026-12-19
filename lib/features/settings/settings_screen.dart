@@ -6,6 +6,8 @@ import '../backup/backup.dart';
 import '../backup/backup_crypto.dart';
 import '../backup/backup_dialogs.dart';
 import '../backup/backup_file.dart';
+import '../location/cities.dart';
+import '../location/city_search.dart';
 import '../notifications/notification_service.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
@@ -21,8 +23,6 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
-  late final TextEditingController _city;
-  late final TextEditingController _country;
   String? _locationMessage;
   bool _locating = false;
   bool _backupBusy = false;
@@ -38,16 +38,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _city = TextEditingController(text: widget.state.settings.city);
-    _country = TextEditingController(text: widget.state.settings.country);
     _loadPermissionStatus();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _city.dispose();
-    _country.dispose();
     super.dispose();
   }
 
@@ -101,14 +97,13 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
-  Future<void> _saveManualCity() async {
-    await widget.state.updateSettings(
-      widget.state.settings.copyWith(
-        locationMode: LocationMode.manual,
-        city: _city.text.trim().isEmpty ? 'Cairo' : _city.text.trim(),
-        country: _country.text.trim().isEmpty ? 'Egypt' : _country.text.trim(),
-      ),
+  Future<void> _pickCity() async {
+    final selection = await showCitySearch(
+      context,
+      current: widget.state.settings,
     );
+    if (selection == null || !mounted) return;
+    await widget.state.updateSettings(selection.applyTo(widget.state.settings));
     setState(() => _locationMessage = 'تم حفظ المدينة.');
   }
 
@@ -165,9 +160,6 @@ class _SettingsScreenState extends State<SettingsScreen>
       final confirmed = await _confirmRestore(backup);
       if (confirmed != true) return;
       await widget.state.restoreBackup(backup);
-      // حقول المدينة اليدوية تتبع الإعدادات المستوردة.
-      _city.text = widget.state.settings.city;
-      _country.text = widget.state.settings.country;
       _showMessage('تم استيراد النسخة الاحتياطية.');
     } on BackupException catch (e) {
       _showMessage(e.message);
@@ -399,27 +391,31 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ),
               ] else ...[
-                TextField(
-                  controller: _city,
-                  decoration: const InputDecoration(
-                    labelText: 'المدينة (بالإنجليزية)',
-                    hintText: 'Cairo',
-                    border: OutlineInputBorder(),
-                  ),
+                Builder(
+                  builder: (context) {
+                    final city = cityForSettings(settings);
+                    return FilledButton.tonalIcon(
+                      onPressed: _pickCity,
+                      icon: const Icon(Icons.search),
+                      label: Text(
+                        city != null
+                            ? '${city.label} — تغيير المدينة'
+                            : '${settings.city}، ${settings.country} '
+                                  '— اختيار مدينة بالعربية',
+                      ),
+                    );
+                  },
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _country,
-                  decoration: const InputDecoration(
-                    labelText: 'الدولة (بالإنجليزية)',
-                    hintText: 'Egypt',
-                    border: OutlineInputBorder(),
+                const SizedBox(height: 8),
+                Text(
+                  'ابحث بالعربية في قائمة مدن مضمّنة بإحداثياتها، '
+                  'فتعمل المواقيت بدقة مع مصدرَي الحساب والخدمة. '
+                  'ومدينة غير موجودة يمكن إدخالها يدويًا '
+                  'بالإنجليزية من داخل البحث.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.6,
                   ),
-                ),
-                const SizedBox(height: 12),
-                FilledButton.tonal(
-                  onPressed: _saveManualCity,
-                  child: const Text('حفظ المدينة'),
                 ),
               ],
               if (_locationMessage != null) ...[

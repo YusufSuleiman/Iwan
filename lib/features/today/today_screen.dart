@@ -7,6 +7,8 @@ import '../../app/theme.dart';
 import '../../shared/widgets/arch_card.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
+import '../qibla/qibla.dart';
+import '../records/day_detail_screen.dart';
 import '../records/prayer_record.dart';
 
 enum _PrayerState { prayed, current, next, missed, upcoming }
@@ -66,7 +68,15 @@ class _TodayScreenState extends State<TodayScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text('إيوان', style: theme.textTheme.headlineMedium),
-                  Icon(Icons.mosque_outlined, color: scheme.secondary),
+                  IconButton(
+                    tooltip: 'اتجاه القبلة',
+                    icon: Icon(Icons.explore_outlined, color: scheme.secondary),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => QiblaScreen(state: state),
+                      ),
+                    ),
+                  ),
                 ],
               ),
               if (today?.hijriLabel != null) ...[
@@ -125,7 +135,17 @@ class _TodayScreenState extends State<TodayScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    IconButton(
+                      tooltip: 'مراجعة سجل اليوم وتعديله',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.edit_calendar_outlined, size: 20),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              DayDetailScreen(state: state, date: _now),
+                        ),
+                      ),
+                    ),
                     _DayDots(prayedCount: prayedCount),
                     const SizedBox(width: 10),
                     Flexible(

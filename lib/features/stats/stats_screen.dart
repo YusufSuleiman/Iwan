@@ -84,6 +84,15 @@ class _StatsScreenState extends State<StatsScreen> {
                 const SizedBox(height: 12),
                 _InsightCard(stats: stats, numerals: numerals),
                 const SizedBox(height: 12),
+                _WeeklySummaryCard(
+                  summary: computeWeeklySummary(
+                    state.records,
+                    now,
+                    todaySchedule: state.dayFor(now)?.times,
+                  ),
+                  numerals: numerals,
+                ),
+                const SizedBox(height: 12),
                 _SummaryGrid(stats: stats, numerals: numerals),
                 const SizedBox(height: 20),
                 Text('الاتجاه', style: theme.textTheme.titleLarge),
@@ -337,6 +346,77 @@ class _InsightCard extends StatelessWidget {
   }
 }
 
+class _WeeklySummaryCard extends StatelessWidget {
+  const _WeeklySummaryCard({required this.summary, required this.numerals});
+
+  final WeeklySummary summary;
+  final NumeralSystem numerals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final current = summary.current;
+    final delta = current.adherenceDelta;
+    final lines = <String>[
+      if (current.adherence != null)
+        'سجّلت ${formatPercent(current.adherence!, numerals)} مما دخل '
+            'وقته هذا الأسبوع'
+            '${delta == null || delta.abs() < 0.5
+                ? '، بثبات قريب من الأسبوع السابق.'
+                : delta > 0
+                ? '، أعلى بـ${formatNumber(delta.round(), numerals)} نقطة من الأسبوع السابق.'
+                : '، أقل بـ${formatNumber(delta.abs().round(), numerals)} نقطة من الأسبوع السابق؛ العودة تبدأ بصلاة واحدة.'}',
+      if (summary.bestProgressPrayer != null)
+        'أفضل تقدم: ${summary.bestProgressPrayer!.arabicName} تحسّن '
+            'تسجيلها ${formatNumber(summary.bestProgressDelta!.round(), numerals)} '
+            'نقطة عن الأسبوع السابق.',
+      if (summary.weakestPrayer != null)
+        'أقرب فرصة للتحسين: ${summary.weakestPrayer!.arabicName}.',
+      summary.step,
+    ];
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              backgroundColor: scheme.secondaryContainer,
+              child: Icon(
+                Icons.calendar_view_week_outlined,
+                color: scheme.onSecondaryContainer,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('ملخص الأسبوع', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  for (final line in lines)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        line,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.65,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _SummaryGrid extends StatelessWidget {
   const _SummaryGrid({required this.stats, required this.numerals});
 
@@ -369,7 +449,7 @@ class _SummaryGrid extends StatelessWidget {
                 label: 'وسيط التأخير',
                 value: median == null
                     ? '—'
-                    : '${formatNumber(median.round(), numerals)} دقيقة',
+                    : formatMinutes(median.round(), numerals),
                 detail: mostDelayed == null
                     ? 'بعد الأذان'
                     : 'الأكبر وسيطًا: ${mostDelayed.arabicName}',
@@ -384,8 +464,10 @@ class _SummaryGrid extends StatelessWidget {
             Expanded(
               child: _StatCard(
                 label: 'أيام مكتملة',
-                value: formatNumber(stats.completeDays, numerals),
-                detail: 'في آخر ${formatNumber(60, numerals)} يومًا',
+                // الوحدة بجانب القيمة: الصفر المشرقي وحده نقطة
+                // صغيرة في الخط العريض فتبدو القيمة مفقودة.
+                value: formatDays(stats.completeDays, numerals),
+                detail: 'في آخر ${formatDays(60, numerals)}',
                 icon: Icons.calendar_month_outlined,
               ),
             ),
@@ -393,9 +475,9 @@ class _SummaryGrid extends StatelessWidget {
             Expanded(
               child: _StatCard(
                 label: 'سلسلة أيام مكتملة',
-                value: formatNumber(stats.currentCompleteStreak, numerals),
+                value: formatDays(stats.currentCompleteStreak, numerals),
                 detail:
-                    'الأطول ${formatNumber(stats.bestCompleteStreak, numerals)}',
+                    'الأطول ${formatDays(stats.bestCompleteStreak, numerals)}',
                 icon: Icons.local_fire_department_outlined,
               ),
             ),
@@ -445,11 +527,19 @@ class _StatCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            Text(
-              value,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                color: scheme.primary,
-                fontWeight: FontWeight.bold,
+            // القيمة مع وحدتها («٥ أيام») على سطر واحد دائمًا،
+            // وتصغر بدل أن تلتف أو تفيض في البطاقة الضيقة.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                value,
+                maxLines: 1,
+                softWrap: false,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
             const SizedBox(height: 2),
@@ -676,7 +766,7 @@ class _BreakdownRow extends StatelessWidget {
       '${formatNumber(item.prayed, numerals)}/'
           '${formatNumber(item.due, numerals)} مسجلة',
       if (median != null)
-        'وسيط التأخير ${formatNumber(median.round(), numerals)} دقيقة',
+        'وسيط التأخير ${formatMinutes(median.round(), numerals)}',
       if (item.mosquePercent != null)
         'مسجد ${formatPercent(item.mosquePercent!, numerals)}',
       if (item.unrecorded > 0)

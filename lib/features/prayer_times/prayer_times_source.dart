@@ -127,8 +127,9 @@ class AlAdhanSource implements PrayerTimesSource {
   }
 
   Uri _uri(String path, AppSettings settings) {
-    final useGps =
-        settings.locationMode == LocationMode.gps && settings.hasCoordinates;
+    // مدينة يدوية من القائمة تحمل إحداثياتها أيضًا، فتُطلب
+    // بالإحداثيات كـGPS تمامًا؛ الاسم للإدخال الحر فقط.
+    final useGps = settings.hasCoordinates;
     return Uri.parse('$_base$path').replace(
       queryParameters: {
         if (useGps) ...{
@@ -149,8 +150,7 @@ class AlAdhanSource implements PrayerTimesSource {
   String get _timingsPath => '/timings';
   String get _timingsByCityPath => '/timingsByCity';
 
-  bool _useGps(AppSettings settings) =>
-      settings.locationMode == LocationMode.gps && settings.hasCoordinates;
+  bool _useGps(AppSettings settings) => settings.hasCoordinates;
 
   Future<List<DayPrayerTimes>> _fetchCalendarMonth(
     int year,

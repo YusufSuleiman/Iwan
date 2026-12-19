@@ -541,3 +541,87 @@ WorshipStatsSummary computeWorshipStats(
     fastingThisMonth: fastingDoneInMonth(checkIns, today.year, today.month),
   );
 }
+
+/// ملخص أسبوعي ذكي: أضعف صلاة، وأفضل تقدم عن الأسبوع
+/// السابق، وخطوة واحدة هادئة للأسبوع القادم. لغة وصفية
+/// بلا تأنيب؛ «غير مسجلة» لا تعني «فائتة».
+class WeeklySummary {
+  const WeeklySummary({
+    required this.current,
+    required this.weakestPrayer,
+    required this.bestProgressPrayer,
+    required this.bestProgressDelta,
+    required this.step,
+  });
+
+  final PrayerStatsSummary current;
+  final PrayerId? weakestPrayer;
+
+  /// صلاة تحسّن تسجيلها أكثر عن الأسبوع السابق (عينة كافية).
+  final PrayerId? bestProgressPrayer;
+  final double? bestProgressDelta;
+
+  /// خطوة واحدة مقترحة للأسبوع القادم.
+  final String step;
+
+  bool get hasData => current.hasPrayerData;
+}
+
+WeeklySummary computeWeeklySummary(
+  List<PrayerRecord> records,
+  DateTime now, {
+  Map<PrayerId, DateTime>? todaySchedule,
+}) {
+  final current = computePrayerStats(
+    records,
+    now,
+    period: StatsPeriod.week,
+    todaySchedule: todaySchedule,
+  );
+  // الأسبوع السابق: نفس الحساب منتهيًا قبل ٧ أيام، فتكون
+  // فترته هي الأيام السبعة التي تسبق الأسبوع الحالي.
+  final previous = computePrayerStats(
+    records,
+    now.subtract(const Duration(days: 7)),
+    period: StatsPeriod.week,
+  );
+
+  PrayerId? bestProgress;
+  double? bestDelta;
+  for (final prayer in PrayerId.obligatory) {
+    final nowItem = current.breakdown.firstWhere((b) => b.prayer == prayer);
+    final prevItem = previous.breakdown.firstWhere((b) => b.prayer == prayer);
+    if (nowItem.due < 3 || prevItem.due < 3) continue;
+    final delta = (nowItem.adherence ?? 0) - (prevItem.adherence ?? 0);
+    if (delta > 0 && (bestDelta == null || delta > bestDelta)) {
+      bestDelta = delta;
+      bestProgress = prayer;
+    }
+  }
+
+  final weakest = current.weakestPrayer;
+  final mostDelayed = current.mostDelayedPrayer;
+  final step = !current.hasPrayerData
+      ? 'سجّل أول صلاة هذا الأسبوع، وستبدأ الصورة في الظهور هنا.'
+      : weakest != null
+      ? 'خطوة الأسبوع القادم: اربط ${weakest.arabicName} بعادة ثابتة '
+            'قريبة من وقتها، وسجّلها فور أدائها.'
+      : mostDelayed != null &&
+            (current.breakdown
+                        .firstWhere((b) => b.prayer == mostDelayed)
+                        .medianDelayMinutes ??
+                    0) >=
+                30
+      ? 'خطوة الأسبوع القادم: قدّم ${mostDelayed.arabicName} قليلًا '
+            'نحو أول وقتها متى تيسّر.'
+      : 'خطوة الأسبوع القادم: حافظ على الإيقاع نفسه بهدوء، '
+            'فالثبات القليل الدائم خير من الكثير المنقطع.';
+
+  return WeeklySummary(
+    current: current,
+    weakestPrayer: weakest,
+    bestProgressPrayer: bestProgress,
+    bestProgressDelta: bestDelta,
+    step: step,
+  );
+}

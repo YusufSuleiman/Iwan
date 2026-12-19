@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     hide GlobalCupertinoLocalizations, GlobalMaterialLocalizations;
 
 import 'app_state.dart';
+import '../features/onboarding/onboarding_screen.dart';
 import 'home_shell.dart';
 import 'theme.dart';
 
@@ -19,7 +20,10 @@ class IwanApp extends StatefulWidget {
 }
 
 class _IwanAppState extends State<IwanApp> with WidgetsBindingObserver {
-  late final AppState _state = widget.state ?? AppState();
+  // في التشغيل الحقيقي لا نعرض الشاشة الرئيسية قبل حسم
+  // إعداد أول تشغيل في load()، حتى لا تومض للمستخدم الجديد.
+  late final AppState _state =
+      widget.state ?? AppState(onboardingCompleted: false);
 
   @override
   void initState() {
@@ -55,7 +59,12 @@ class _IwanAppState extends State<IwanApp> with WidgetsBindingObserver {
       theme: iwanLightTheme(),
       darkTheme: iwanDarkTheme(),
       themeMode: ThemeMode.system,
-      home: HomeShell(state: _state),
+      home: ListenableBuilder(
+        listenable: _state,
+        builder: (context, _) => _state.onboardingCompleted
+            ? HomeShell(state: _state)
+            : OnboardingScreen(state: _state),
+      ),
     );
   }
 }

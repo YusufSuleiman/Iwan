@@ -1,12 +1,22 @@
 package com.yusufsuleiman.iwan
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
+    // مستمع بوصلة القبلة النشط (يُسجَّل عند الاشتراك فقط).
+    private var compassListener: SensorEventListener? = null
+    private var sensorManager: SensorManager? = null
     // نتيجة منتقي ملفات النسخة الاحتياطية المنتظرة (حفظ أو فتح).
     private var pendingBackupResult: MethodChannel.Result? = null
     private var pendingBackupContent: String? = null
@@ -26,6 +36,20 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+        // بوصلة القبلة: اتجاه الجهاز من الشمال المغناطيسي عبر
+        // مستشعر متجه الدوران، أو المغناطيسي مع التسارع احتياطيًا.
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.yusufsuleiman.iwan/compass",
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                startCompass(events)
+            }
+
+            override fun onCancel(arguments: Any?) {
+                stopCompass()
+            }
+        })
         // النسخ الاحتياطي عبر منتقي ملفات أندرويد (SAF): المستخدم
         // يختار مكان الحفظ أو ملف الاستيراد بنفسه، دون إذن تخزين.
         MethodChannel(
@@ -70,6 +94,80 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun startCompass(events: EventChannel.EventSink) {
+        stopCompass()
+        val manager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        sensorManager = manager
+        val rotation = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val magnetic = manager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+        val accelerometer = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (rotation == null && (magnetic == null || accelerometer == null)) {
+            events.error("unavailable", "لا مستشعر بوصلة في هذا الجهاز", null)
+            return
+        }
+        var gravity: FloatArray? = null
+        var geomagnetic: FloatArray? = null
+        var lastSent = -1
+        fun send(azimuthDegrees: Double, accuracy: Int) {
+            val rounded = ((azimuthDegrees + 360) % 360).roundToInt() % 360
+            // إرسال عند تغيّر الدرجة فقط، حتى لا تُغرق الواجهة.
+            if (rounded == lastSent) return
+            lastSent = rounded
+            events.success(
+                mapOf("heading" to rounded.toDouble(), "accuracy" to accuracy),
+            )
+        }
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val rotationMatrix = FloatArray(9)
+                val orientation = FloatArray(3)
+                when (event.sensor.type) {
+                    Sensor.TYPE_ROTATION_VECTOR -> {
+                        SensorManager.getRotationMatrixFromVector(
+                            rotationMatrix, event.values,
+                        )
+                        SensorManager.getOrientation(rotationMatrix, orientation)
+                        send(
+                            Math.toDegrees(orientation[0].toDouble()),
+                            event.accuracy,
+                        )
+                    }
+                    Sensor.TYPE_ACCELEROMETER -> gravity = event.values.clone()
+                    Sensor.TYPE_MAGNETIC_FIELD -> geomagnetic = event.values.clone()
+                }
+                val g = gravity
+                val m = geomagnetic
+                if (rotation == null && g != null && m != null &&
+                    SensorManager.getRotationMatrix(rotationMatrix, null, g, m)
+                ) {
+                    SensorManager.getOrientation(rotationMatrix, orientation)
+                    send(Math.toDegrees(orientation[0].toDouble()), event.accuracy)
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        compassListener = listener
+        val delay = SensorManager.SENSOR_DELAY_UI
+        if (rotation != null) {
+            manager.registerListener(listener, rotation, delay)
+        } else {
+            manager.registerListener(listener, magnetic, delay)
+            manager.registerListener(listener, accelerometer, delay)
+        }
+    }
+
+    private fun stopCompass() {
+        val listener = compassListener ?: return
+        sensorManager?.unregisterListener(listener)
+        compassListener = null
+    }
+
+    override fun onDestroy() {
+        stopCompass()
+        super.onDestroy()
     }
 
     @Deprecated("منتقي ملفات SAF بنتيجة نشاط كلاسيكية")
