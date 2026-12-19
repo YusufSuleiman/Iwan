@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import '../qada/qada_models.dart';
+import '../worship/wird_models.dart';
 import '../worship/worship_models.dart';
 import 'prayer_record.dart';
 
@@ -47,13 +48,43 @@ class WorshipCheckInRows extends Table {
   Set<Column> get primaryKey => {type, periodKey};
 }
 
-@DriftDatabase(tables: [PrayerRecordRows, QadaMovementRows, WorshipCheckInRows])
+/// حالة ورد القرآن: صف واحد (id=1) بالموضع التالي للقراءة
+/// وعدد الختمات المتمة وبداية الختمة الحالية.
+class WirdStateRows extends Table {
+  IntColumn get id => integer()();
+  IntColumn get nextPage => integer().withDefault(const Constant(1))();
+  IntColumn get completedKhatmas => integer().withDefault(const Constant(0))();
+  IntColumn get khatmaStartedAtMs => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// صفحات الورد المقروءة في يوم واحد.
+class WirdDayRows extends Table {
+  TextColumn get dateKey => text()();
+  IntColumn get pages => integer().withDefault(const Constant(0))();
+  IntColumn get recordedAtMs => integer()();
+
+  @override
+  Set<Column> get primaryKey => {dateKey};
+}
+
+@DriftDatabase(
+  tables: [
+    PrayerRecordRows,
+    QadaMovementRows,
+    WorshipCheckInRows,
+    WirdStateRows,
+    WirdDayRows,
+  ],
+)
 class RecordsDatabase extends _$RecordsDatabase {
   RecordsDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'iwan_records'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   /// استبدال كل بيانات المستخدم في معاملة واحدة (استيراد نسخة
   /// احتياطية): إما تُستبدل الجداول الثلاثة كلها أو لا يتغير
@@ -62,11 +93,15 @@ class RecordsDatabase extends _$RecordsDatabase {
     required List<PrayerRecord> records,
     required List<QadaMovement> qadaMovements,
     required List<WorshipCheckIn> worshipCheckIns,
+    WirdState wirdState = const WirdState(),
+    List<WirdDayEntry> wirdEntries = const [],
   }) {
     return transaction(() async {
       await delete(prayerRecordRows).go();
       await delete(qadaMovementRows).go();
       await delete(worshipCheckInRows).go();
+      await delete(wirdStateRows).go();
+      await delete(wirdDayRows).go();
       await batch((batch) {
         batch.insertAll(prayerRecordRows, [
           for (final r in records)
@@ -88,6 +123,24 @@ class RecordsDatabase extends _$RecordsDatabase {
               delta: m.delta,
               createdAtMs: m.createdAt.millisecondsSinceEpoch,
               note: Value(m.note),
+            ),
+        ]);
+        batch.insertAll(wirdStateRows, [
+          WirdStateRowsCompanion.insert(
+            id: const Value(1),
+            nextPage: Value(wirdState.nextPage),
+            completedKhatmas: Value(wirdState.completedKhatmas),
+            khatmaStartedAtMs: Value(
+              wirdState.khatmaStartedAt?.millisecondsSinceEpoch,
+            ),
+          ),
+        ]);
+        batch.insertAll(wirdDayRows, [
+          for (final e in wirdEntries)
+            WirdDayRowsCompanion.insert(
+              dateKey: e.dateKey,
+              pages: Value(e.pages),
+              recordedAtMs: e.recordedAt.millisecondsSinceEpoch,
             ),
         ]);
         batch.insertAll(worshipCheckInRows, [
@@ -115,6 +168,11 @@ class RecordsDatabase extends _$RecordsDatabase {
       if (from < 3) {
         // الإصدار ٣: جدول تسجيلات العبادات المتكررة.
         await m.createTable(worshipCheckInRows);
+      }
+      if (from < 4) {
+        // الإصدار ٤: حالة ورد القرآن وسجل أيامه.
+        await m.createTable(wirdStateRows);
+        await m.createTable(wirdDayRows);
       }
     },
   );

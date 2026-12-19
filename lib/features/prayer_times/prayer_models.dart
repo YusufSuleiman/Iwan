@@ -68,6 +68,15 @@ enum CharityCadence {
   final String arabicName;
 }
 
+/// وحدة هدف الورد اليومي: صفحات أو أجزاء (الجزء ≈ ٢٠ صفحة).
+enum WirdGoalUnit {
+  pages('صفحات'),
+  ajza('أجزاء');
+
+  const WirdGoalUnit(this.arabicName);
+  final String arabicName;
+}
+
 /// نمط تذكيرات الصلاة. المتوازن هو الافتراضي المحسوم في الخطة.
 enum ReminderPattern {
   balanced('المتوازن'),
@@ -241,6 +250,10 @@ class AppSettings {
     this.worshipRemindersEnabled = false,
     this.lateThresholdMinutes = defaultLateThresholdMinutes,
     this.themeId = IwanThemeId.emerald,
+    this.wirdDailyGoalPages = 5,
+    this.wirdGoalUnit = WirdGoalUnit.pages,
+    this.wirdReminderEnabled = false,
+    this.wirdReminderHour = 20,
   });
 
   final PrayerTimesSourceKind source;
@@ -294,6 +307,13 @@ class AppSettings {
   /// ثيم الألوان المختار من الإعدادات.
   final IwanThemeId themeId;
 
+  /// ورد القرآن: هدف يومي بالصفحات دائمًا (وحدة العرض
+  /// صفحات/أجزاء)، وتذكير مسائي اختياري إن لم يكتمل الهدف.
+  final int wirdDailyGoalPages;
+  final WirdGoalUnit wirdGoalUnit;
+  final bool wirdReminderEnabled;
+  final int wirdReminderHour;
+
   static const defaultLateThresholdMinutes = 40;
 
   bool get hasCoordinates => latitude != null && longitude != null;
@@ -334,6 +354,10 @@ class AppSettings {
     bool? worshipRemindersEnabled,
     int? lateThresholdMinutes,
     IwanThemeId? themeId,
+    int? wirdDailyGoalPages,
+    WirdGoalUnit? wirdGoalUnit,
+    bool? wirdReminderEnabled,
+    int? wirdReminderHour,
     bool clearCoordinates = false,
   }) {
     return AppSettings(
@@ -363,6 +387,10 @@ class AppSettings {
           worshipRemindersEnabled ?? this.worshipRemindersEnabled,
       lateThresholdMinutes: lateThresholdMinutes ?? this.lateThresholdMinutes,
       themeId: themeId ?? this.themeId,
+      wirdDailyGoalPages: wirdDailyGoalPages ?? this.wirdDailyGoalPages,
+      wirdGoalUnit: wirdGoalUnit ?? this.wirdGoalUnit,
+      wirdReminderEnabled: wirdReminderEnabled ?? this.wirdReminderEnabled,
+      wirdReminderHour: wirdReminderHour ?? this.wirdReminderHour,
     );
   }
 
@@ -408,6 +436,10 @@ class AppSettings {
     'worshipRemindersEnabled': worshipRemindersEnabled,
     'lateThresholdMinutes': lateThresholdMinutes,
     'themeId': themeId.name,
+    'wirdDailyGoalPages': wirdDailyGoalPages,
+    'wirdGoalUnit': wirdGoalUnit.name,
+    'wirdReminderEnabled': wirdReminderEnabled,
+    'wirdReminderHour': wirdReminderHour,
   };
 
   static AppSettings fromJson(Map<String, dynamic> json) {
@@ -485,6 +517,15 @@ class AppSettings {
         json['themeId'] as String?,
         IwanThemeId.emerald,
       ),
+      // غائبة في النسخ الأقدم: هدف ٥ صفحات بلا تذكير.
+      wirdDailyGoalPages: _clampInt(json['wirdDailyGoalPages'], 1, 604, 5),
+      wirdGoalUnit: enumByName(
+        WirdGoalUnit.values,
+        json['wirdGoalUnit'] as String?,
+        WirdGoalUnit.pages,
+      ),
+      wirdReminderEnabled: json['wirdReminderEnabled'] as bool? ?? false,
+      wirdReminderHour: _clampInt(json['wirdReminderHour'], 0, 23, 20),
     );
   }
 }

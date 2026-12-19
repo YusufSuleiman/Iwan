@@ -236,7 +236,7 @@ void main() {
 
       final migrated = RecordsDatabase(NativeDatabase(file));
       addTearDown(migrated.close);
-      expect(migrated.schemaVersion, 3);
+      expect(migrated.schemaVersion, 4);
       final qadaRows = await migrated.select(migrated.qadaMovementRows).get();
       expect(qadaRows, hasLength(1));
       final repo = DriftWorshipRepository(migrated);
@@ -381,6 +381,10 @@ void main() {
           home: Scaffold(body: WorshipScreen(state: state)),
         ),
       );
+      await tester.pump();
+      // بطاقة الورد أولًا؛ الصدقة أسفلها في التمرير.
+      expect(find.text('ورد القرآن'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('الصدقة'), 200);
       await tester.pump();
       expect(find.text('الصدقة'), findsOneWidget);
       expect(find.text('تمّت'), findsWidgets);

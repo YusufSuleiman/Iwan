@@ -17,6 +17,8 @@ import '../features/records/records_database.dart';
 import '../features/records/records_repository.dart';
 import '../features/notifications/worship_reminder_planner.dart';
 import '../features/widget/home_widget_data.dart';
+import '../features/worship/wird_models.dart';
+import '../features/worship/wird_repository.dart';
 import '../features/worship/worship_models.dart';
 import '../features/worship/worship_repository.dart';
 
@@ -36,6 +38,7 @@ class AppState extends ChangeNotifier {
     RecordsRepository? recordsRepository,
     QadaRepository? qadaRepository,
     WorshipRepository? worshipRepository,
+    WirdRepository? wirdRepository,
     AppSettings? initialSettings,
     NotificationService? notificationService,
     this._onboardingCompleted = true,
@@ -46,18 +49,21 @@ class AppState extends ChangeNotifier {
     // في التشغيل الحقيقي.
     if (recordsRepository == null &&
         qadaRepository == null &&
-        worshipRepository == null) {
+        worshipRepository == null &&
+        wirdRepository == null) {
       final database = RecordsDatabase();
       _database = database;
       _recordsRepository = DriftRecordsRepository(database);
       _qadaRepository = DriftQadaRepository(database);
       _worshipRepository = DriftWorshipRepository(database);
+      _wirdRepository = DriftWirdRepository(database);
     } else {
       // حقن جزئي (اختبارات ولقطات): غير المحقون ذاكرة، حتى لا
       // تفتح بيئة الاختبار قاعدة بيانات حقيقية على القرص.
       _recordsRepository = recordsRepository ?? InMemoryRecordsRepository();
       _qadaRepository = qadaRepository ?? InMemoryQadaRepository();
       _worshipRepository = worshipRepository ?? InMemoryWorshipRepository();
+      _wirdRepository = wirdRepository ?? InMemoryWirdRepository();
     }
     notifications.onNotificationTap = () => todayTabRequests.value++;
     notifications.onWorshipTap = () => worshipTabRequests.value++;
@@ -78,6 +84,7 @@ class AppState extends ChangeNotifier {
   late final RecordsRepository _recordsRepository;
   late final QadaRepository _qadaRepository;
   late final WorshipRepository _worshipRepository;
+  late final WirdRepository _wirdRepository;
 
   /// خدمة إشعارات الصلاة (تُحقن في الاختبارات عند الحاجة).
   final NotificationService notifications;
@@ -97,6 +104,8 @@ class AppState extends ChangeNotifier {
   List<PrayerRecord> _records = const [];
   List<QadaMovement> _qadaMovements = const [];
   List<WorshipCheckIn> _worshipCheckIns = const [];
+  WirdState _wirdState = const WirdState();
+  List<WirdDayEntry> _wirdEntries = const [];
   AppSettings _settings;
   bool _onboardingCompleted;
   PrayerMonthResult? _month;
@@ -145,6 +154,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> loadRecords() async {
+    _calendarRecords.clear();
     try {
       final now = DateTime.now();
       final from = DateTime(
@@ -246,6 +256,48 @@ class AppState extends ChangeNotifier {
     );
     await loadWorship();
     await rescheduleReminders();
+  }
+
+  /// حالة ورد القرآن وسجل أيامه.
+  WirdState get wirdState => _wirdState;
+  List<WirdDayEntry> get wirdEntries => _wirdEntries;
+
+  Future<void> loadWird() async {
+    try {
+      _wirdState = await _wirdRepository.state();
+      _wirdEntries = await _wirdRepository.entries();
+    } catch (_) {
+      _wirdState = const WirdState();
+      _wirdEntries = const [];
+    }
+    notifyListeners();
+  }
+
+  /// إضافة صفحات لورد اليوم (أزرار سريعة).
+  Future<void> logWirdPages(int pages) async {
+    final today = DateTime.now();
+    await _wirdRepository.setDayPages(
+      today,
+      wirdPagesOn(_wirdEntries, today) + pages,
+    );
+    await loadWird();
+    await rescheduleReminders();
+  }
+
+  /// ضبط صفحات ورد اليوم إلى قيمة بعينها (تعديل/تراجع).
+  Future<void> setWirdTodayPages(int pages) async {
+    await _wirdRepository.setDayPages(DateTime.now(), pages);
+    await loadWird();
+    await rescheduleReminders();
+  }
+
+  /// ضبط موضع الورد يدويًا (صفحة/سورة/جزء أو عدد الختمات).
+  Future<void> setWirdPosition({int? nextPage, int? completedKhatmas}) async {
+    await _wirdRepository.setPosition(
+      nextPage: nextPage,
+      completedKhatmas: completedKhatmas,
+    );
+    await loadWird();
   }
 
   /// تسجيل صلاة مؤدّاة الآن (أو في [at] عند تعديل يوم سابق).
@@ -401,6 +453,7 @@ class AppState extends ChangeNotifier {
       if (records.isNotEmpty) return true;
       if ((await _qadaRepository.movements()).isNotEmpty) return true;
       if ((await _worshipRepository.checkIns()).isNotEmpty) return true;
+      if ((await _wirdRepository.entries()).isNotEmpty) return true;
     } catch (_) {
       // تعذّر الفحص: الأقرب أنه تشغيل أول.
     }
@@ -459,6 +512,7 @@ class AppState extends ChangeNotifier {
       settings: _settings,
       checkIns: _worshipCheckIns,
       now: now,
+      wirdEntries: _wirdEntries,
     );
     await notifications.scheduleAll(planned, worshipReminders: worshipPlanned);
     // ودجت الشاشة الرئيسية تتبع نفس لحظات التغيير: تسجيل صلاة،
@@ -490,6 +544,7 @@ class AppState extends ChangeNotifier {
     await loadRecords();
     await loadQada();
     await loadWorship();
+    await loadWird();
     _loading = false;
     notifyListeners();
     await rescheduleReminders();
@@ -558,6 +613,55 @@ class AppState extends ChangeNotifier {
 
   PrayerMonthResult? get currentMonth => _month;
 
+  /// كاش مواقيت أشهر التقويم وسجلاتها بمفتاح «سنة-شهر|بصمة».
+  final _calendarMonths = <String, PrayerMonthResult>{};
+  final _calendarRecords = <String, List<PrayerRecord>>{};
+
+  /// مواقيت شهر بعينه من المصدر الحالي (API مخزّن أو حساب
+  /// محلي) لأشهر التقويم الماضية والقادمة.
+  Future<PrayerMonthResult?> monthTimes(int year, int month) async {
+    final loaded =
+        (year == DateTime.now().year && month == DateTime.now().month)
+        ? _month
+        : null;
+    if (loaded != null) return loaded;
+    final key =
+        '$year-$month|${_settings.source.name}|'
+        '${_settings.apiCacheSignature}|${_settings.adjustments}';
+    final cached = _calendarMonths[key];
+    if (cached != null) return cached;
+    try {
+      final result = await _repository.month(year, month, _settings);
+      _calendarMonths[key] = result;
+      return result;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// سجلات شهر بعينه لنقاط حالة التقويم (السجلات المحمّلة
+  /// في الحالة آخر ٦٠ يومًا فقط).
+  Future<List<PrayerRecord>> recordsForMonth(int year, int month) async {
+    final key = '$year-$month';
+    final cached = _calendarRecords[key];
+    if (cached != null) return cached;
+    try {
+      final first = DateTime(year, month, 1);
+      final last = DateTime(year, month + 1, 0);
+      final records = await _recordsRepository.recordsBetween(
+        dateKeyOf(first),
+        dateKeyOf(last),
+      );
+      _calendarRecords[key] = records;
+      return records;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// إبطال كاش سجلات التقويم بعد تعديل سجل.
+  void invalidateCalendarRecords() => _calendarRecords.clear();
+
   /// مواقيت أي يوم (يجلب شهره عند الحاجة) لتحرير أيام سابقة.
   Future<DayPrayerTimes?> timesForDate(DateTime date) async {
     final loaded = dayFor(date);
@@ -584,6 +688,8 @@ class AppState extends ChangeNotifier {
       records: records,
       qadaMovements: await _qadaRepository.movements(),
       worshipCheckIns: await _worshipRepository.checkIns(),
+      wirdState: await _wirdRepository.state(),
+      wirdEntries: await _wirdRepository.entries(),
     );
   }
 
@@ -603,15 +709,19 @@ class AppState extends ChangeNotifier {
         records: backup.records,
         qadaMovements: backup.qadaMovements,
         worshipCheckIns: backup.worshipCheckIns,
+        wirdState: backup.wirdState,
+        wirdEntries: backup.wirdEntries,
       );
     } else {
       await _recordsRepository.replaceAll(backup.records);
       await _qadaRepository.replaceAll(backup.qadaMovements);
       await _worshipRepository.replaceAll(backup.worshipCheckIns);
+      await _wirdRepository.replaceAll(backup.wirdState, backup.wirdEntries);
     }
     await loadRecords();
     await loadQada();
     await loadWorship();
+    await loadWird();
     if (!_onboardingCompleted) {
       _onboardingCompleted = true;
       _persistOnboardingFlag();

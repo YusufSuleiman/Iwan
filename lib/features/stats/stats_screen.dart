@@ -59,6 +59,8 @@ class _StatsScreenState extends State<StatsScreen> {
             state.worshipCheckIns,
             state.settings,
             now,
+            wirdState: state.wirdState,
+            wirdEntries: state.wirdEntries,
           );
 
           return ListView(
@@ -264,7 +266,7 @@ class _HeroStats extends StatelessWidget {
                 if (stats.explicitNotPrayed > 0)
                   '${formatNumber(stats.explicitNotPrayed, numerals)} '
                       'مسجلة غير مؤدّاة',
-              ].join(' • '),
+              ].join('، '),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: fg.withValues(alpha: 0.82),
@@ -495,7 +497,7 @@ class _SummaryGrid extends StatelessWidget {
                 detail: mostLate == null
                     ? '${formatNumber(stats.lateCount, numerals)} صلاة'
                     : '${formatNumber(stats.lateCount, numerals)} صلاة'
-                          ' • الأكثر: ${mostLate.arabicName}',
+                          '، الأكثر: ${mostLate.arabicName}',
                 icon: Icons.hourglass_bottom_outlined,
               ),
             ),
@@ -508,7 +510,7 @@ class _SummaryGrid extends StatelessWidget {
                     : formatPercent(stats.missedPercent!, numerals),
                 detail:
                     '${formatNumber(stats.missedCount, numerals)} صلاة'
-                    '${stats.unrecorded > 0 ? ' • و${formatNumber(stats.unrecorded, numerals)} غير مسجلة' : ''}',
+                    '${stats.unrecorded > 0 ? '، و${formatNumber(stats.unrecorded, numerals)} غير مسجلة' : ''}',
                 icon: Icons.event_busy_outlined,
               ),
             ),
@@ -874,7 +876,7 @@ class _BreakdownRow extends StatelessWidget {
           ),
           const SizedBox(height: 7),
           Text(
-            details.join(' • '),
+            details.join('، '),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
               height: 1.55,
@@ -921,7 +923,7 @@ class _QadaWorshipCard extends StatelessWidget {
                 ? 'عند إضافة رصيد سيظهر تقدمك هنا.'
                 : 'قضيتَ ${formatNumber(balances.totalPaid, numerals)} من '
                       '${formatNumber(balances.totalAdded, numerals)} أُضيفت'
-                      '${qadaProgress == null ? '' : ' • ${formatPercent(qadaProgress * 100, numerals)}'}',
+                      '${qadaProgress == null ? '' : '، ${formatPercent(qadaProgress * 100, numerals)}'}',
             progress: qadaProgress,
           ),
           Divider(
@@ -938,7 +940,7 @@ class _QadaWorshipCard extends StatelessWidget {
                       '${formatNumber(worship.charityDue, numerals)} فترات',
             detail: worship.charityDue == 0
                 ? 'ستظهر الاستمرارية بعد أول تسجيل وفترة مستحقة.'
-                : '${worship.charityPercent == null ? '' : '${formatPercent(worship.charityPercent!, numerals)} • '}'
+                : '${worship.charityPercent == null ? '' : '${formatPercent(worship.charityPercent!, numerals)}، '}'
                       'آخر حتى ${formatNumber(8, numerals)} فترات مستحقة '
                       'منذ بدء التتبع',
             progress: worship.charityPercent == null
@@ -962,11 +964,30 @@ class _QadaWorshipCard extends StatelessWidget {
                 : 'المجدول بأنماطك الحالية: '
                       '${formatNumber(worship.fastingScheduledDone, numerals)}/'
                       '${formatNumber(worship.fastingScheduledDue, numerals)}'
-                      '${worship.fastingPercent == null ? '' : ' • ${formatPercent(worship.fastingPercent!, numerals)}'}'
-                      ' • هذا الشهر ${formatNumber(worship.fastingThisMonth, numerals)}',
+                      '${worship.fastingPercent == null ? '' : '، ${formatPercent(worship.fastingPercent!, numerals)}'}'
+                      '، هذا الشهر ${formatNumber(worship.fastingThisMonth, numerals)}',
             progress: worship.fastingPercent == null
                 ? null
                 : worship.fastingPercent! / 100,
+          ),
+          Divider(
+            height: 1,
+            indent: 16,
+            color: theme.colorScheme.outlineVariant,
+          ),
+          _ProgressRow(
+            icon: Icons.menu_book_outlined,
+            title: 'ورد القرآن',
+            value:
+                '${formatNumber(worship.wirdPages30, numerals)} صفحة '
+                'آخر ${formatNumber(30, numerals)} يومًا',
+            detail:
+                'الختمة ${formatPercent(worship.wirdKhatmaProgress * 100, numerals)} '
+                '• الصفحة ${formatNumber(worship.wirdNextPage, numerals)}'
+                '${worship.wirdCompletedKhatmas > 0 ? '، ختمات متمة ${formatNumber(worship.wirdCompletedKhatmas, numerals)}' : ''}'
+                '، بلغت الهدف ${formatNumber(worship.wirdGoalDays30, numerals)} أيام'
+                '${worship.wirdStreak > 0 ? '، سلسلة ${formatDays(worship.wirdStreak, numerals)}' : ''}',
+            progress: worship.wirdKhatmaProgress,
           ),
         ],
       ),
@@ -1134,7 +1155,7 @@ class _DayRow extends StatelessWidget {
             Expanded(
               child: Text(
                 isToday
-                    ? 'اليوم • ${formatDayLabel(date, numerals)}'
+                    ? 'اليوم، ${formatDayLabel(date, numerals)}'
                     : formatDayLabel(date, numerals),
                 style: theme.textTheme.titleSmall,
               ),

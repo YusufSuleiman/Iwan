@@ -5,6 +5,7 @@
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
 import '../records/prayer_record.dart' show dateKeyOf;
+import '../worship/wird_models.dart';
 import '../worship/worship_models.dart';
 
 class PlannedWorshipReminder {
@@ -39,14 +40,17 @@ List<PlannedWorshipReminder> planWorshipReminders({
   required List<WorshipCheckIn> checkIns,
   required DateTime now,
   int horizonDays = 14,
+  List<WirdDayEntry> wirdEntries = const [],
 }) {
-  if (!settings.worshipRemindersEnabled) return const [];
+  if (!settings.worshipRemindersEnabled && !settings.wirdReminderEnabled) {
+    return const [];
+  }
   final numerals = settings.numerals;
   final planned = <PlannedWorshipReminder>[];
   final today = DateTime(now.year, now.month, now.day);
 
   // صيام: صباح كل يوم صيام مجدول غير مسجّل.
-  for (var i = 0; i < horizonDays; i++) {
+  for (var i = 0; settings.worshipRemindersEnabled && i < horizonDays; i++) {
     final date = today.add(Duration(days: i));
     final reasons = fastingReasons(date, settings);
     if (reasons.isEmpty) continue;
@@ -70,7 +74,7 @@ List<PlannedWorshipReminder> planWorshipReminders({
   // صدقة: يوم الاستحقاق في الفترة الحالية والتالية داخل الأفق،
   // ما دامت الفترة غير مسجّلة.
   var periodCursor = today;
-  for (var i = 0; i < 3; i++) {
+  for (var i = 0; settings.worshipRemindersEnabled && i < 3; i++) {
     final periodKey = charityPeriodKey(periodCursor, settings);
     final due = charityDueDate(periodCursor, settings);
     final fireAt = DateTime(due.year, due.month, due.day, 10);
@@ -90,6 +94,34 @@ List<PlannedWorshipReminder> planWorshipReminders({
       );
     }
     periodCursor = charityNextPeriodStart(periodCursor, settings);
+  }
+
+  // ورد القرآن: تذكير مسائي في الساعة المختارة ما دام هدف
+  // اليوم لم يكتمل؛ أيام قادمة تُذكَّر دائمًا لأن سجلها فارغ.
+  if (settings.wirdReminderEnabled) {
+    for (var i = 0; i < horizonDays; i++) {
+      final date = today.add(Duration(days: i));
+      if (wirdPagesOn(wirdEntries, date) >= settings.wirdDailyGoalPages) {
+        continue;
+      }
+      final fireAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        settings.wirdReminderHour,
+      );
+      if (!fireAt.isAfter(now)) continue;
+      planned.add(
+        PlannedWorshipReminder(
+          id: worshipReminderId('wird/${dateKeyOf(date)}'),
+          fireAt: fireAt,
+          title: 'وردك اليوم',
+          body:
+              'هدفك ${formatNumber(settings.wirdDailyGoalPages, numerals)} '
+              'صفحات. قليلٌ دائم خيرٌ من كثيرٍ منقطع.',
+        ),
+      );
+    }
   }
 
   planned.sort((a, b) => a.fireAt.compareTo(b.fireAt));

@@ -12,6 +12,7 @@ import '../location/city_search.dart';
 import '../notifications/notification_service.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
+import '../worship/wird_models.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.state});
@@ -556,6 +557,84 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               const SizedBox(height: 24),
 
+              _SectionTitle('ورد القرآن'),
+              Text(
+                'هدف يومي على المصحف المدني (٦٠٤ صفحات)، '
+                'وتذكير مسائي اختياري إن لم يكتمل. '
+                'التسجيل والموضع من شاشة العبادات.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.6,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<WirdGoalUnit>(
+                segments: const [
+                  ButtonSegment(
+                    value: WirdGoalUnit.pages,
+                    label: Text('بالصفحات'),
+                  ),
+                  ButtonSegment(
+                    value: WirdGoalUnit.ajza,
+                    label: Text('بالأجزاء'),
+                  ),
+                ],
+                selected: {settings.wirdGoalUnit},
+                onSelectionChanged: (selection) {
+                  final unit = selection.first;
+                  final pages = unit == WirdGoalUnit.ajza
+                      ? ((settings.wirdDailyGoalPages / pagesPerJuz).ceil() *
+                            pagesPerJuz)
+                      : settings.wirdDailyGoalPages;
+                  state.updateSettings(
+                    settings.copyWith(
+                      wirdGoalUnit: unit,
+                      wirdDailyGoalPages: pages.clamp(1, mushafPages),
+                    ),
+                  );
+                },
+              ),
+              _WirdGoalRow(
+                label: settings.wirdGoalUnit == WirdGoalUnit.ajza
+                    ? 'أجزاء في اليوم'
+                    : 'صفحات في اليوم',
+                value: settings.wirdGoalUnit == WirdGoalUnit.ajza
+                    ? (settings.wirdDailyGoalPages / pagesPerJuz).ceil()
+                    : settings.wirdDailyGoalPages,
+                numerals: settings.numerals,
+                min: 1,
+                max: settings.wirdGoalUnit == WirdGoalUnit.ajza ? 30 : 100,
+                onChanged: (value) => state.updateSettings(
+                  settings.copyWith(
+                    wirdDailyGoalPages:
+                        settings.wirdGoalUnit == WirdGoalUnit.ajza
+                        ? value * pagesPerJuz
+                        : value,
+                  ),
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تذكير الورد'),
+                subtitle: const Text('إن لم يكتمل هدف اليوم'),
+                value: settings.wirdReminderEnabled,
+                onChanged: (value) => state.updateSettings(
+                  settings.copyWith(wirdReminderEnabled: value),
+                ),
+              ),
+              if (settings.wirdReminderEnabled)
+                _WirdGoalRow(
+                  label: 'ساعة التذكير',
+                  value: settings.wirdReminderHour,
+                  numerals: settings.numerals,
+                  min: 0,
+                  max: 23,
+                  onChanged: (value) => state.updateSettings(
+                    settings.copyWith(wirdReminderHour: value),
+                  ),
+                ),
+              const SizedBox(height: 24),
+
               _SectionTitle('تعديل المواقيت بالدقائق'),
               Text(
                 'لمطابقة مسجدك المحلي إن اختلف بدقيقة أو أكثر. '
@@ -871,6 +950,46 @@ class _ThemePicker extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// صف عدّاد بسيط لهدف الورد وساعة تذكيره.
+class _WirdGoalRow extends StatelessWidget {
+  const _WirdGoalRow({
+    required this.label,
+    required this.value,
+    required this.numerals,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+  });
+
+  final String label;
+  final int value;
+  final NumeralSystem numerals;
+  final int min;
+  final int max;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: Text(label)),
+        IconButton(
+          onPressed: value > min ? () => onChanged(value - 1) : null,
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        Text(
+          formatNumber(value, numerals),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        IconButton(
+          onPressed: value < max ? () => onChanged(value + 1) : null,
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+      ],
     );
   }
 }

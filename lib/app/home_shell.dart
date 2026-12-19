@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
 import 'theme.dart';
+import '../features/calendar/calendar_screen.dart';
 import '../features/qada/qada_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/stats/stats_screen.dart';
@@ -40,11 +41,12 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _openWorship() {
-    if (mounted) setState(() => _index = 2);
+    if (mounted) setState(() => _index = 3);
   }
 
   late final _screens = <Widget>[
     TodayScreen(state: widget.state),
+    CalendarScreen(state: widget.state),
     QadaScreen(state: widget.state),
     WorshipScreen(state: widget.state),
     StatsScreen(state: widget.state),
@@ -82,6 +84,11 @@ class _HomeShellState extends State<HomeShell> {
                   icon: Icon(Icons.wb_sunny_outlined),
                   selectedIcon: Icon(Icons.wb_sunny),
                   label: 'اليوم',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.calendar_month_outlined),
+                  selectedIcon: Icon(Icons.calendar_month),
+                  label: 'التقويم',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.history_outlined),

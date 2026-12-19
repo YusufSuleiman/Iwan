@@ -1190,6 +1190,585 @@ class WorshipCheckInRowsCompanion extends UpdateCompanion<WorshipCheckInRow> {
   }
 }
 
+class $WirdStateRowsTable extends WirdStateRows
+    with TableInfo<$WirdStateRowsTable, WirdStateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WirdStateRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nextPageMeta = const VerificationMeta(
+    'nextPage',
+  );
+  @override
+  late final GeneratedColumn<int> nextPage = GeneratedColumn<int>(
+    'next_page',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _completedKhatmasMeta = const VerificationMeta(
+    'completedKhatmas',
+  );
+  @override
+  late final GeneratedColumn<int> completedKhatmas = GeneratedColumn<int>(
+    'completed_khatmas',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _khatmaStartedAtMsMeta = const VerificationMeta(
+    'khatmaStartedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> khatmaStartedAtMs = GeneratedColumn<int>(
+    'khatma_started_at_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    nextPage,
+    completedKhatmas,
+    khatmaStartedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'wird_state_rows';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WirdStateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('next_page')) {
+      context.handle(
+        _nextPageMeta,
+        nextPage.isAcceptableOrUnknown(data['next_page']!, _nextPageMeta),
+      );
+    }
+    if (data.containsKey('completed_khatmas')) {
+      context.handle(
+        _completedKhatmasMeta,
+        completedKhatmas.isAcceptableOrUnknown(
+          data['completed_khatmas']!,
+          _completedKhatmasMeta,
+        ),
+      );
+    }
+    if (data.containsKey('khatma_started_at_ms')) {
+      context.handle(
+        _khatmaStartedAtMsMeta,
+        khatmaStartedAtMs.isAcceptableOrUnknown(
+          data['khatma_started_at_ms']!,
+          _khatmaStartedAtMsMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  WirdStateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WirdStateRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      nextPage: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}next_page'],
+      )!,
+      completedKhatmas: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}completed_khatmas'],
+      )!,
+      khatmaStartedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}khatma_started_at_ms'],
+      ),
+    );
+  }
+
+  @override
+  $WirdStateRowsTable createAlias(String alias) {
+    return $WirdStateRowsTable(attachedDatabase, alias);
+  }
+}
+
+class WirdStateRow extends DataClass implements Insertable<WirdStateRow> {
+  final int id;
+  final int nextPage;
+  final int completedKhatmas;
+  final int? khatmaStartedAtMs;
+  const WirdStateRow({
+    required this.id,
+    required this.nextPage,
+    required this.completedKhatmas,
+    this.khatmaStartedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['next_page'] = Variable<int>(nextPage);
+    map['completed_khatmas'] = Variable<int>(completedKhatmas);
+    if (!nullToAbsent || khatmaStartedAtMs != null) {
+      map['khatma_started_at_ms'] = Variable<int>(khatmaStartedAtMs);
+    }
+    return map;
+  }
+
+  WirdStateRowsCompanion toCompanion(bool nullToAbsent) {
+    return WirdStateRowsCompanion(
+      id: Value(id),
+      nextPage: Value(nextPage),
+      completedKhatmas: Value(completedKhatmas),
+      khatmaStartedAtMs: khatmaStartedAtMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(khatmaStartedAtMs),
+    );
+  }
+
+  factory WirdStateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WirdStateRow(
+      id: serializer.fromJson<int>(json['id']),
+      nextPage: serializer.fromJson<int>(json['nextPage']),
+      completedKhatmas: serializer.fromJson<int>(json['completedKhatmas']),
+      khatmaStartedAtMs: serializer.fromJson<int?>(json['khatmaStartedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'nextPage': serializer.toJson<int>(nextPage),
+      'completedKhatmas': serializer.toJson<int>(completedKhatmas),
+      'khatmaStartedAtMs': serializer.toJson<int?>(khatmaStartedAtMs),
+    };
+  }
+
+  WirdStateRow copyWith({
+    int? id,
+    int? nextPage,
+    int? completedKhatmas,
+    Value<int?> khatmaStartedAtMs = const Value.absent(),
+  }) => WirdStateRow(
+    id: id ?? this.id,
+    nextPage: nextPage ?? this.nextPage,
+    completedKhatmas: completedKhatmas ?? this.completedKhatmas,
+    khatmaStartedAtMs: khatmaStartedAtMs.present
+        ? khatmaStartedAtMs.value
+        : this.khatmaStartedAtMs,
+  );
+  WirdStateRow copyWithCompanion(WirdStateRowsCompanion data) {
+    return WirdStateRow(
+      id: data.id.present ? data.id.value : this.id,
+      nextPage: data.nextPage.present ? data.nextPage.value : this.nextPage,
+      completedKhatmas: data.completedKhatmas.present
+          ? data.completedKhatmas.value
+          : this.completedKhatmas,
+      khatmaStartedAtMs: data.khatmaStartedAtMs.present
+          ? data.khatmaStartedAtMs.value
+          : this.khatmaStartedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WirdStateRow(')
+          ..write('id: $id, ')
+          ..write('nextPage: $nextPage, ')
+          ..write('completedKhatmas: $completedKhatmas, ')
+          ..write('khatmaStartedAtMs: $khatmaStartedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, nextPage, completedKhatmas, khatmaStartedAtMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WirdStateRow &&
+          other.id == this.id &&
+          other.nextPage == this.nextPage &&
+          other.completedKhatmas == this.completedKhatmas &&
+          other.khatmaStartedAtMs == this.khatmaStartedAtMs);
+}
+
+class WirdStateRowsCompanion extends UpdateCompanion<WirdStateRow> {
+  final Value<int> id;
+  final Value<int> nextPage;
+  final Value<int> completedKhatmas;
+  final Value<int?> khatmaStartedAtMs;
+  const WirdStateRowsCompanion({
+    this.id = const Value.absent(),
+    this.nextPage = const Value.absent(),
+    this.completedKhatmas = const Value.absent(),
+    this.khatmaStartedAtMs = const Value.absent(),
+  });
+  WirdStateRowsCompanion.insert({
+    this.id = const Value.absent(),
+    this.nextPage = const Value.absent(),
+    this.completedKhatmas = const Value.absent(),
+    this.khatmaStartedAtMs = const Value.absent(),
+  });
+  static Insertable<WirdStateRow> custom({
+    Expression<int>? id,
+    Expression<int>? nextPage,
+    Expression<int>? completedKhatmas,
+    Expression<int>? khatmaStartedAtMs,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (nextPage != null) 'next_page': nextPage,
+      if (completedKhatmas != null) 'completed_khatmas': completedKhatmas,
+      if (khatmaStartedAtMs != null) 'khatma_started_at_ms': khatmaStartedAtMs,
+    });
+  }
+
+  WirdStateRowsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? nextPage,
+    Value<int>? completedKhatmas,
+    Value<int?>? khatmaStartedAtMs,
+  }) {
+    return WirdStateRowsCompanion(
+      id: id ?? this.id,
+      nextPage: nextPage ?? this.nextPage,
+      completedKhatmas: completedKhatmas ?? this.completedKhatmas,
+      khatmaStartedAtMs: khatmaStartedAtMs ?? this.khatmaStartedAtMs,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (nextPage.present) {
+      map['next_page'] = Variable<int>(nextPage.value);
+    }
+    if (completedKhatmas.present) {
+      map['completed_khatmas'] = Variable<int>(completedKhatmas.value);
+    }
+    if (khatmaStartedAtMs.present) {
+      map['khatma_started_at_ms'] = Variable<int>(khatmaStartedAtMs.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WirdStateRowsCompanion(')
+          ..write('id: $id, ')
+          ..write('nextPage: $nextPage, ')
+          ..write('completedKhatmas: $completedKhatmas, ')
+          ..write('khatmaStartedAtMs: $khatmaStartedAtMs')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $WirdDayRowsTable extends WirdDayRows
+    with TableInfo<$WirdDayRowsTable, WirdDayRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WirdDayRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dateKeyMeta = const VerificationMeta(
+    'dateKey',
+  );
+  @override
+  late final GeneratedColumn<String> dateKey = GeneratedColumn<String>(
+    'date_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pagesMeta = const VerificationMeta('pages');
+  @override
+  late final GeneratedColumn<int> pages = GeneratedColumn<int>(
+    'pages',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _recordedAtMsMeta = const VerificationMeta(
+    'recordedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> recordedAtMs = GeneratedColumn<int>(
+    'recorded_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [dateKey, pages, recordedAtMs];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'wird_day_rows';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WirdDayRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('date_key')) {
+      context.handle(
+        _dateKeyMeta,
+        dateKey.isAcceptableOrUnknown(data['date_key']!, _dateKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateKeyMeta);
+    }
+    if (data.containsKey('pages')) {
+      context.handle(
+        _pagesMeta,
+        pages.isAcceptableOrUnknown(data['pages']!, _pagesMeta),
+      );
+    }
+    if (data.containsKey('recorded_at_ms')) {
+      context.handle(
+        _recordedAtMsMeta,
+        recordedAtMs.isAcceptableOrUnknown(
+          data['recorded_at_ms']!,
+          _recordedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_recordedAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {dateKey};
+  @override
+  WirdDayRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WirdDayRow(
+      dateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date_key'],
+      )!,
+      pages: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}pages'],
+      )!,
+      recordedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recorded_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $WirdDayRowsTable createAlias(String alias) {
+    return $WirdDayRowsTable(attachedDatabase, alias);
+  }
+}
+
+class WirdDayRow extends DataClass implements Insertable<WirdDayRow> {
+  final String dateKey;
+  final int pages;
+  final int recordedAtMs;
+  const WirdDayRow({
+    required this.dateKey,
+    required this.pages,
+    required this.recordedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['date_key'] = Variable<String>(dateKey);
+    map['pages'] = Variable<int>(pages);
+    map['recorded_at_ms'] = Variable<int>(recordedAtMs);
+    return map;
+  }
+
+  WirdDayRowsCompanion toCompanion(bool nullToAbsent) {
+    return WirdDayRowsCompanion(
+      dateKey: Value(dateKey),
+      pages: Value(pages),
+      recordedAtMs: Value(recordedAtMs),
+    );
+  }
+
+  factory WirdDayRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WirdDayRow(
+      dateKey: serializer.fromJson<String>(json['dateKey']),
+      pages: serializer.fromJson<int>(json['pages']),
+      recordedAtMs: serializer.fromJson<int>(json['recordedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'dateKey': serializer.toJson<String>(dateKey),
+      'pages': serializer.toJson<int>(pages),
+      'recordedAtMs': serializer.toJson<int>(recordedAtMs),
+    };
+  }
+
+  WirdDayRow copyWith({String? dateKey, int? pages, int? recordedAtMs}) =>
+      WirdDayRow(
+        dateKey: dateKey ?? this.dateKey,
+        pages: pages ?? this.pages,
+        recordedAtMs: recordedAtMs ?? this.recordedAtMs,
+      );
+  WirdDayRow copyWithCompanion(WirdDayRowsCompanion data) {
+    return WirdDayRow(
+      dateKey: data.dateKey.present ? data.dateKey.value : this.dateKey,
+      pages: data.pages.present ? data.pages.value : this.pages,
+      recordedAtMs: data.recordedAtMs.present
+          ? data.recordedAtMs.value
+          : this.recordedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WirdDayRow(')
+          ..write('dateKey: $dateKey, ')
+          ..write('pages: $pages, ')
+          ..write('recordedAtMs: $recordedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(dateKey, pages, recordedAtMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WirdDayRow &&
+          other.dateKey == this.dateKey &&
+          other.pages == this.pages &&
+          other.recordedAtMs == this.recordedAtMs);
+}
+
+class WirdDayRowsCompanion extends UpdateCompanion<WirdDayRow> {
+  final Value<String> dateKey;
+  final Value<int> pages;
+  final Value<int> recordedAtMs;
+  final Value<int> rowid;
+  const WirdDayRowsCompanion({
+    this.dateKey = const Value.absent(),
+    this.pages = const Value.absent(),
+    this.recordedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  WirdDayRowsCompanion.insert({
+    required String dateKey,
+    this.pages = const Value.absent(),
+    required int recordedAtMs,
+    this.rowid = const Value.absent(),
+  }) : dateKey = Value(dateKey),
+       recordedAtMs = Value(recordedAtMs);
+  static Insertable<WirdDayRow> custom({
+    Expression<String>? dateKey,
+    Expression<int>? pages,
+    Expression<int>? recordedAtMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (dateKey != null) 'date_key': dateKey,
+      if (pages != null) 'pages': pages,
+      if (recordedAtMs != null) 'recorded_at_ms': recordedAtMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  WirdDayRowsCompanion copyWith({
+    Value<String>? dateKey,
+    Value<int>? pages,
+    Value<int>? recordedAtMs,
+    Value<int>? rowid,
+  }) {
+    return WirdDayRowsCompanion(
+      dateKey: dateKey ?? this.dateKey,
+      pages: pages ?? this.pages,
+      recordedAtMs: recordedAtMs ?? this.recordedAtMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (dateKey.present) {
+      map['date_key'] = Variable<String>(dateKey.value);
+    }
+    if (pages.present) {
+      map['pages'] = Variable<int>(pages.value);
+    }
+    if (recordedAtMs.present) {
+      map['recorded_at_ms'] = Variable<int>(recordedAtMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WirdDayRowsCompanion(')
+          ..write('dateKey: $dateKey, ')
+          ..write('pages: $pages, ')
+          ..write('recordedAtMs: $recordedAtMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$RecordsDatabase extends GeneratedDatabase {
   _$RecordsDatabase(QueryExecutor e) : super(e);
   $RecordsDatabaseManager get managers => $RecordsDatabaseManager(this);
@@ -1201,6 +1780,8 @@ abstract class _$RecordsDatabase extends GeneratedDatabase {
   );
   late final $WorshipCheckInRowsTable worshipCheckInRows =
       $WorshipCheckInRowsTable(this);
+  late final $WirdStateRowsTable wirdStateRows = $WirdStateRowsTable(this);
+  late final $WirdDayRowsTable wirdDayRows = $WirdDayRowsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1209,6 +1790,8 @@ abstract class _$RecordsDatabase extends GeneratedDatabase {
     prayerRecordRows,
     qadaMovementRows,
     worshipCheckInRows,
+    wirdStateRows,
+    wirdDayRows,
   ];
 }
 
@@ -1914,6 +2497,373 @@ typedef $$WorshipCheckInRowsTableProcessedTableManager =
       WorshipCheckInRow,
       PrefetchHooks Function()
     >;
+typedef $$WirdStateRowsTableCreateCompanionBuilder =
+    WirdStateRowsCompanion Function({
+      Value<int> id,
+      Value<int> nextPage,
+      Value<int> completedKhatmas,
+      Value<int?> khatmaStartedAtMs,
+    });
+typedef $$WirdStateRowsTableUpdateCompanionBuilder =
+    WirdStateRowsCompanion Function({
+      Value<int> id,
+      Value<int> nextPage,
+      Value<int> completedKhatmas,
+      Value<int?> khatmaStartedAtMs,
+    });
+
+class $$WirdStateRowsTableFilterComposer
+    extends Composer<_$RecordsDatabase, $WirdStateRowsTable> {
+  $$WirdStateRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get nextPage => $composableBuilder(
+    column: $table.nextPage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get completedKhatmas => $composableBuilder(
+    column: $table.completedKhatmas,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get khatmaStartedAtMs => $composableBuilder(
+    column: $table.khatmaStartedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$WirdStateRowsTableOrderingComposer
+    extends Composer<_$RecordsDatabase, $WirdStateRowsTable> {
+  $$WirdStateRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get nextPage => $composableBuilder(
+    column: $table.nextPage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get completedKhatmas => $composableBuilder(
+    column: $table.completedKhatmas,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get khatmaStartedAtMs => $composableBuilder(
+    column: $table.khatmaStartedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$WirdStateRowsTableAnnotationComposer
+    extends Composer<_$RecordsDatabase, $WirdStateRowsTable> {
+  $$WirdStateRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get nextPage =>
+      $composableBuilder(column: $table.nextPage, builder: (column) => column);
+
+  GeneratedColumn<int> get completedKhatmas => $composableBuilder(
+    column: $table.completedKhatmas,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get khatmaStartedAtMs => $composableBuilder(
+    column: $table.khatmaStartedAtMs,
+    builder: (column) => column,
+  );
+}
+
+class $$WirdStateRowsTableTableManager
+    extends
+        RootTableManager<
+          _$RecordsDatabase,
+          $WirdStateRowsTable,
+          WirdStateRow,
+          $$WirdStateRowsTableFilterComposer,
+          $$WirdStateRowsTableOrderingComposer,
+          $$WirdStateRowsTableAnnotationComposer,
+          $$WirdStateRowsTableCreateCompanionBuilder,
+          $$WirdStateRowsTableUpdateCompanionBuilder,
+          (
+            WirdStateRow,
+            BaseReferences<
+              _$RecordsDatabase,
+              $WirdStateRowsTable,
+              WirdStateRow
+            >,
+          ),
+          WirdStateRow,
+          PrefetchHooks Function()
+        > {
+  $$WirdStateRowsTableTableManager(
+    _$RecordsDatabase db,
+    $WirdStateRowsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WirdStateRowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WirdStateRowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WirdStateRowsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> nextPage = const Value.absent(),
+                Value<int> completedKhatmas = const Value.absent(),
+                Value<int?> khatmaStartedAtMs = const Value.absent(),
+              }) => WirdStateRowsCompanion(
+                id: id,
+                nextPage: nextPage,
+                completedKhatmas: completedKhatmas,
+                khatmaStartedAtMs: khatmaStartedAtMs,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> nextPage = const Value.absent(),
+                Value<int> completedKhatmas = const Value.absent(),
+                Value<int?> khatmaStartedAtMs = const Value.absent(),
+              }) => WirdStateRowsCompanion.insert(
+                id: id,
+                nextPage: nextPage,
+                completedKhatmas: completedKhatmas,
+                khatmaStartedAtMs: khatmaStartedAtMs,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WirdStateRowsTable, WirdStateRow>(table),
+                  BaseReferences<
+                    _$RecordsDatabase,
+                    $WirdStateRowsTable,
+                    WirdStateRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$WirdStateRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecordsDatabase,
+      $WirdStateRowsTable,
+      WirdStateRow,
+      $$WirdStateRowsTableFilterComposer,
+      $$WirdStateRowsTableOrderingComposer,
+      $$WirdStateRowsTableAnnotationComposer,
+      $$WirdStateRowsTableCreateCompanionBuilder,
+      $$WirdStateRowsTableUpdateCompanionBuilder,
+      (
+        WirdStateRow,
+        BaseReferences<_$RecordsDatabase, $WirdStateRowsTable, WirdStateRow>,
+      ),
+      WirdStateRow,
+      PrefetchHooks Function()
+    >;
+typedef $$WirdDayRowsTableCreateCompanionBuilder =
+    WirdDayRowsCompanion Function({
+      required String dateKey,
+      Value<int> pages,
+      required int recordedAtMs,
+      Value<int> rowid,
+    });
+typedef $$WirdDayRowsTableUpdateCompanionBuilder =
+    WirdDayRowsCompanion Function({
+      Value<String> dateKey,
+      Value<int> pages,
+      Value<int> recordedAtMs,
+      Value<int> rowid,
+    });
+
+class $$WirdDayRowsTableFilterComposer
+    extends Composer<_$RecordsDatabase, $WirdDayRowsTable> {
+  $$WirdDayRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get pages => $composableBuilder(
+    column: $table.pages,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get recordedAtMs => $composableBuilder(
+    column: $table.recordedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$WirdDayRowsTableOrderingComposer
+    extends Composer<_$RecordsDatabase, $WirdDayRowsTable> {
+  $$WirdDayRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get pages => $composableBuilder(
+    column: $table.pages,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get recordedAtMs => $composableBuilder(
+    column: $table.recordedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$WirdDayRowsTableAnnotationComposer
+    extends Composer<_$RecordsDatabase, $WirdDayRowsTable> {
+  $$WirdDayRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get dateKey =>
+      $composableBuilder(column: $table.dateKey, builder: (column) => column);
+
+  GeneratedColumn<int> get pages =>
+      $composableBuilder(column: $table.pages, builder: (column) => column);
+
+  GeneratedColumn<int> get recordedAtMs => $composableBuilder(
+    column: $table.recordedAtMs,
+    builder: (column) => column,
+  );
+}
+
+class $$WirdDayRowsTableTableManager
+    extends
+        RootTableManager<
+          _$RecordsDatabase,
+          $WirdDayRowsTable,
+          WirdDayRow,
+          $$WirdDayRowsTableFilterComposer,
+          $$WirdDayRowsTableOrderingComposer,
+          $$WirdDayRowsTableAnnotationComposer,
+          $$WirdDayRowsTableCreateCompanionBuilder,
+          $$WirdDayRowsTableUpdateCompanionBuilder,
+          (
+            WirdDayRow,
+            BaseReferences<_$RecordsDatabase, $WirdDayRowsTable, WirdDayRow>,
+          ),
+          WirdDayRow,
+          PrefetchHooks Function()
+        > {
+  $$WirdDayRowsTableTableManager(_$RecordsDatabase db, $WirdDayRowsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WirdDayRowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WirdDayRowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WirdDayRowsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> dateKey = const Value.absent(),
+                Value<int> pages = const Value.absent(),
+                Value<int> recordedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => WirdDayRowsCompanion(
+                dateKey: dateKey,
+                pages: pages,
+                recordedAtMs: recordedAtMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String dateKey,
+                Value<int> pages = const Value.absent(),
+                required int recordedAtMs,
+                Value<int> rowid = const Value.absent(),
+              }) => WirdDayRowsCompanion.insert(
+                dateKey: dateKey,
+                pages: pages,
+                recordedAtMs: recordedAtMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WirdDayRowsTable, WirdDayRow>(table),
+                  BaseReferences<
+                    _$RecordsDatabase,
+                    $WirdDayRowsTable,
+                    WirdDayRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$WirdDayRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecordsDatabase,
+      $WirdDayRowsTable,
+      WirdDayRow,
+      $$WirdDayRowsTableFilterComposer,
+      $$WirdDayRowsTableOrderingComposer,
+      $$WirdDayRowsTableAnnotationComposer,
+      $$WirdDayRowsTableCreateCompanionBuilder,
+      $$WirdDayRowsTableUpdateCompanionBuilder,
+      (
+        WirdDayRow,
+        BaseReferences<_$RecordsDatabase, $WirdDayRowsTable, WirdDayRow>,
+      ),
+      WirdDayRow,
+      PrefetchHooks Function()
+    >;
 
 class $RecordsDatabaseManager {
   final _$RecordsDatabase _db;
@@ -1924,4 +2874,8 @@ class $RecordsDatabaseManager {
       $$QadaMovementRowsTableTableManager(_db, _db.qadaMovementRows);
   $$WorshipCheckInRowsTableTableManager get worshipCheckInRows =>
       $$WorshipCheckInRowsTableTableManager(_db, _db.worshipCheckInRows);
+  $$WirdStateRowsTableTableManager get wirdStateRows =>
+      $$WirdStateRowsTableTableManager(_db, _db.wirdStateRows);
+  $$WirdDayRowsTableTableManager get wirdDayRows =>
+      $$WirdDayRowsTableTableManager(_db, _db.wirdDayRows);
 }

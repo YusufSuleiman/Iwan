@@ -4,6 +4,7 @@
 import '../prayer_times/prayer_models.dart';
 import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
+import '../worship/wird_models.dart';
 import '../worship/worship_models.dart';
 
 /// فترات العرض. السجلات المحمّلة في التطبيق آخر ٦٠ يومًا،
@@ -462,6 +463,12 @@ class WorshipStatsSummary {
     required this.fastingScheduledDue,
     required this.fastingScheduledDone,
     required this.fastingThisMonth,
+    this.wirdPages30 = 0,
+    this.wirdGoalDays30 = 0,
+    this.wirdStreak = 0,
+    this.wirdKhatmaProgress = 0,
+    this.wirdCompletedKhatmas = 0,
+    this.wirdNextPage = 1,
   });
 
   /// صدقة آخر ٨ فترات مستحقة منذ بدء التتبع المعروف.
@@ -473,6 +480,15 @@ class WorshipStatsSummary {
   final int fastingScheduledDue;
   final int fastingScheduledDone;
   final int fastingThisMonth;
+
+  /// ورد القرآن: صفحات آخر ٣٠ يومًا وأيام بلوغ الهدف فيها
+  /// والسلسلة الحالية وتقدم الختمة والختمات المتمة والموضع.
+  final int wirdPages30;
+  final int wirdGoalDays30;
+  final int wirdStreak;
+  final double wirdKhatmaProgress;
+  final int wirdCompletedKhatmas;
+  final int wirdNextPage;
 
   double? get charityPercent =>
       charityDue == 0 ? null : charityDone / charityDue * 100;
@@ -487,8 +503,10 @@ class WorshipStatsSummary {
 WorshipStatsSummary computeWorshipStats(
   List<WorshipCheckIn> checkIns,
   AppSettings settings,
-  DateTime now,
-) {
+  DateTime now, {
+  WirdState wirdState = const WirdState(),
+  List<WirdDayEntry> wirdEntries = const [],
+}) {
   final today = _dayOnly(now);
 
   final charityCheckIns = checkIns
@@ -571,6 +589,15 @@ WorshipStatsSummary computeWorshipStats(
     fastingScheduledDue: fastingScheduledDue,
     fastingScheduledDone: fastingScheduledDone,
     fastingThisMonth: fastingDoneInMonth(checkIns, today.year, today.month),
+    wirdPages30: wirdPagesInLastDays(wirdEntries, today),
+    wirdGoalDays30: wirdHistory(
+      wirdEntries,
+      today,
+    ).where((d) => d.pages >= settings.wirdDailyGoalPages).length,
+    wirdStreak: wirdStreak(wirdEntries, today),
+    wirdKhatmaProgress: wirdState.khatmaProgress,
+    wirdCompletedKhatmas: wirdState.completedKhatmas,
+    wirdNextPage: wirdState.nextPage,
   );
 }
 

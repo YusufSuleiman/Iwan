@@ -16,6 +16,7 @@ import 'dart:convert';
 import '../prayer_times/prayer_models.dart';
 import '../qada/qada_models.dart';
 import '../records/prayer_record.dart';
+import '../worship/wird_models.dart';
 import '../worship/worship_models.dart';
 
 /// إصدار صيغة النسخة الحالي. يُزاد عند أي تغيير غير متوافق،
@@ -46,6 +47,8 @@ class IwanBackup {
     required this.records,
     required this.qadaMovements,
     required this.worshipCheckIns,
+    this.wirdState = const WirdState(),
+    this.wirdEntries = const [],
   });
 
   final DateTime exportedAt;
@@ -53,6 +56,11 @@ class IwanBackup {
   final List<PrayerRecord> records;
   final List<QadaMovement> qadaMovements;
   final List<WorshipCheckIn> worshipCheckIns;
+
+  /// ورد القرآن: الموضع/الختمات وسجل الأيام. غائب في النسخ
+  /// الأقدم فيرجع لبداية ختمة بلا سجل.
+  final WirdState wirdState;
+  final List<WirdDayEntry> wirdEntries;
 
   String encode() {
     final json = {
@@ -82,6 +90,19 @@ class IwanBackup {
             'note': m.note,
           },
       ],
+      'wird': {
+        'nextPage': wirdState.nextPage,
+        'completedKhatmas': wirdState.completedKhatmas,
+        'khatmaStartedAtMs': wirdState.khatmaStartedAt?.millisecondsSinceEpoch,
+        'entries': [
+          for (final e in wirdEntries)
+            {
+              'dateKey': e.dateKey,
+              'pages': e.pages,
+              'recordedAtMs': e.recordedAt.millisecondsSinceEpoch,
+            },
+        ],
+      },
       'worshipCheckIns': [
         for (final c in worshipCheckIns)
           {
@@ -236,12 +257,58 @@ class IwanBackup {
       );
     }
 
+    // الورد اختياري في الصيغة: نسخة أقدم بلا قسمه تُستورد
+    // ببداية ختمة، وحاضرًا يُتحقق منه بصرامة كالباقي.
+    var wirdState = const WirdState();
+    final wirdEntries = <WirdDayEntry>[];
+    final rawWird = json['wird'];
+    if (rawWird != null) {
+      if (rawWird is! Map<String, dynamic>) throw const _Corrupt();
+      final nextPage = rawWird['nextPage'];
+      final completed = rawWird['completedKhatmas'];
+      if (nextPage is! int ||
+          nextPage < 1 ||
+          nextPage > mushafPages ||
+          completed is! int ||
+          completed < 0 ||
+          completed > 100000) {
+        throw const _Corrupt();
+      }
+      wirdState = WirdState(
+        nextPage: nextPage,
+        completedKhatmas: completed,
+        khatmaStartedAt: rawWird['khatmaStartedAtMs'] == null
+            ? null
+            : _moment(rawWird['khatmaStartedAtMs']),
+      );
+      final seenDays = <String>{};
+      for (final entry in _list(rawWird, 'entries')) {
+        final dateKey = _dateKey(entry['dateKey']);
+        final pages = entry['pages'];
+        if (pages is! int ||
+            pages < 0 ||
+            pages > mushafPages * 10 ||
+            !seenDays.add(dateKey)) {
+          throw const _Corrupt();
+        }
+        wirdEntries.add(
+          WirdDayEntry(
+            dateKey: dateKey,
+            pages: pages,
+            recordedAt: _moment(entry['recordedAtMs']),
+          ),
+        );
+      }
+    }
+
     return IwanBackup(
       exportedAt: exportedAt,
       settings: settings,
       records: records,
       qadaMovements: movements,
       worshipCheckIns: checkIns,
+      wirdState: wirdState,
+      wirdEntries: wirdEntries,
     );
   }
 
