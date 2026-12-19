@@ -85,6 +85,10 @@ class NotificationPrayerAction {
 }
 
 /// يطبّق إجراء تسجيل على مستودع السجلات (يحافظ على علامة مسجد سابقة).
+///
+/// مكرَّر التطبيق بأمان: لمس «صلّيت» مرتين أو لمس إشعار قديم بعد
+/// التسجيل داخل التطبيق لا يحرّك وقت الأداء الأصلي؛ علامة المسجد
+/// وحدها قد تُضاف.
 Future<void> applyPrayerAction(
   RecordsRepository repository,
   NotificationPrayerAction action,
@@ -94,6 +98,12 @@ Future<void> applyPrayerAction(
     action.dateKey,
   );
   final previous = existing.where((r) => r.prayer == action.prayer).firstOrNull;
+  if (previous != null && previous.prayed) {
+    if (action.mosque && !previous.mosque) {
+      await repository.upsert(previous.copyWith(mosque: true));
+    }
+    return;
+  }
   await repository.upsert(
     PrayerRecord(
       dateKey: action.dateKey,
@@ -118,6 +128,10 @@ Future<void> queuePrayerAction(NotificationPrayerAction action) async {
 Future<int> drainPendingPrayerActions(RecordsRepository repository) async {
   try {
     final prefs = await SharedPreferences.getInstance();
+    // الإجراء قد كُتب من isolate الخلفية بعد تحميل هذه النسخة
+    // للإعدادات؛ دون إعادة التحميل تظل القائمة غير مرئية حتى
+    // إعادة تشغيل التطبيق.
+    await prefs.reload();
     final pending = prefs.getStringList(_pendingActionsKey) ?? const [];
     if (pending.isEmpty) return 0;
     var applied = 0;

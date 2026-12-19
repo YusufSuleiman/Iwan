@@ -18,13 +18,26 @@ class IwanApp extends StatefulWidget {
   State<IwanApp> createState() => _IwanAppState();
 }
 
-class _IwanAppState extends State<IwanApp> {
+class _IwanAppState extends State<IwanApp> with WidgetsBindingObserver {
   late final AppState _state = widget.state ?? AppState();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.state == null) _state.load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // العودة من الخلفية: التقاط تسجيلات الإشعارات وتغيّر اليوم.
+    if (state == AppLifecycleState.resumed) _state.onResumed();
   }
 
   @override

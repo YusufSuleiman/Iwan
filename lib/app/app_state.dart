@@ -53,6 +53,8 @@ class AppState extends ChangeNotifier {
       await applyPrayerAction(_recordsRepository, action);
       await loadRecords();
       await rescheduleReminders();
+      // إخفاء أي إشعار آخر معروض لنفس الصلاة.
+      await notifications.cancelPrayer(action.dateKey, action.prayer);
     };
   }
 
@@ -71,6 +73,11 @@ class AppState extends ChangeNotifier {
   final ValueNotifier<int> worshipTabRequests = ValueNotifier(0);
 
   Timer? _midnightTimer;
+
+  /// آخر يوم وإزاحة زمنية شوهدا، لكشف تغيّر اليوم أو المنطقة
+  /// الزمنية أثناء بقاء التطبيق في الخلفية.
+  String? _lastSeenDateKey;
+  Duration? _lastUtcOffset;
   List<PrayerRecord> _records = const [];
   List<QadaMovement> _qadaMovements = const [];
   List<WorshipCheckIn> _worshipCheckIns = const [];
@@ -218,6 +225,8 @@ class AppState extends ChangeNotifier {
     );
     await loadRecords();
     await rescheduleReminders();
+    // إخفاء إشعار الصلاة المعروض حاليًا إن وجد.
+    await notifications.cancelPrayer(dateKeyOf(date), prayer);
   }
 
   Future<void> unmarkPrayed(DateTime date, PrayerId prayer) async {
@@ -268,8 +277,37 @@ class AppState extends ChangeNotifier {
     await notifications.initialize();
     // إجراءات إشعارات لم تُطبَّق في الخلفية تُطبَّق الآن.
     await drainPendingPrayerActions(_recordsRepository);
+    // فتح التطبيق من إشعار عبادات يذهب لشاشة العبادات.
+    final launchPayload = await notifications.launchNotificationPayload();
+    if (launchPayload?.startsWith('worship|') ?? false) {
+      worshipTabRequests.value++;
+    }
+    _lastSeenDateKey = dateKeyOf(DateTime.now());
+    _lastUtcOffset = DateTime.now().timeZoneOffset;
     _armMidnightTimer();
     await refresh();
+  }
+
+  /// عند عودة التطبيق للمقدمة بعد بقائه في الخلفية.
+  ///
+  /// التسجيل من إشعار أثناء الخلفية يكتب في القاعدة من isolate
+  /// أخرى، فدون هذا تظل الواجهة عارضة حالة قديمة. وتغيّر اليوم
+  /// أو المنطقة الزمنية (سفر/توقيت صيفي) أثناء الخلفية يستلزم
+  /// مواقيت وإعادة جدولة، لأن مؤقّت منتصف الليل لا يعمل معلَّقًا.
+  Future<void> onResumed() async {
+    final applied = await drainPendingPrayerActions(_recordsRepository);
+    await loadRecords();
+    final now = DateTime.now();
+    final dayChanged = _lastSeenDateKey != dateKeyOf(now);
+    final zoneChanged = _lastUtcOffset != now.timeZoneOffset;
+    _lastSeenDateKey = dateKeyOf(now);
+    _lastUtcOffset = now.timeZoneOffset;
+    if (dayChanged || zoneChanged) {
+      _armMidnightTimer();
+      await refresh();
+    } else if (applied > 0) {
+      await rescheduleReminders();
+    }
   }
 
   /// عند منتصف الليل: مواقيت يوم جديد وإعادة جدولة التذكيرات.

@@ -1,5 +1,6 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iwan/app/app_state.dart';
 import 'package:iwan/features/notifications/notification_actions.dart';
 import 'package:iwan/features/notifications/reminder_planner.dart';
 import 'package:iwan/features/prayer_times/prayer_models.dart';
@@ -278,6 +279,48 @@ void main() {
         '2026-12-18',
       );
       expect(records.single.prayer, PrayerId.fajr);
+    });
+
+    test('تكرار إجراء «صلّيت» لا يحرّك وقت الأداء الأصلي', () async {
+      final repository = InMemoryRecordsRepository();
+      NotificationPrayerAction action(DateTime at, {bool mosque = false}) =>
+          NotificationPrayerAction(
+            dateKey: '2026-12-18',
+            prayer: PrayerId.asr,
+            scheduledAt: day1[PrayerId.asr],
+            mosque: mosque,
+            at: at,
+          );
+      await applyPrayerAction(repository, action(DateTime(2026, 12, 18, 15)));
+      // لمسة ثانية متأخرة من إشعار قديم، مع علامة مسجد هذه المرة.
+      await applyPrayerAction(
+        repository,
+        action(DateTime(2026, 12, 18, 16, 30), mosque: true),
+      );
+      final records = await repository.recordsBetween(
+        '2026-12-18',
+        '2026-12-18',
+      );
+      expect(records.single.prayedAt, DateTime(2026, 12, 18, 15));
+      expect(records.single.mosque, true);
+    });
+
+    test('العودة من الخلفية تطبّق إجراءات الانتظار وتحدّث السجلات', () async {
+      SharedPreferences.setMockInitialValues({});
+      final today = DateTime.now();
+      final dateKey = dateKeyOf(today);
+      await queuePrayerAction(
+        NotificationPrayerAction(
+          dateKey: dateKey,
+          prayer: PrayerId.dhuhr,
+          scheduledAt: DateTime(today.year, today.month, today.day, 12),
+          mosque: false,
+          at: today,
+        ),
+      );
+      final state = AppState(recordsRepository: InMemoryRecordsRepository());
+      await state.onResumed();
+      expect(state.recordFor(today, PrayerId.dhuhr)?.prayed, true);
     });
 
     test('افتراضيات الإعدادات: تذكيرات مفعّلة ومتوازنة', () {

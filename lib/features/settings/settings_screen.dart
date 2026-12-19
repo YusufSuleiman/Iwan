@@ -15,7 +15,8 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
   late final TextEditingController _city;
   late final TextEditingController _country;
   String? _locationMessage;
@@ -31,6 +32,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _city = TextEditingController(text: widget.state.settings.city);
     _country = TextEditingController(text: widget.state.settings.country);
     _loadPermissionStatus();
@@ -38,9 +40,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _city.dispose();
     _country.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // منح إذن من إعدادات النظام ثم العودة: تحديث الحالة المعروضة.
+    if (state == AppLifecycleState.resumed) _loadPermissionStatus();
   }
 
   Future<void> _useGps() async {

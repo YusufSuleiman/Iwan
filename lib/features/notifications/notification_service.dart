@@ -20,6 +20,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../prayer_times/prayer_models.dart' show PrayerId;
 import 'notification_actions.dart';
 import 'reminder_planner.dart';
 import 'worship_reminder_planner.dart';
@@ -46,7 +47,19 @@ class NotificationService {
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   final FlutterLocalNotificationsPlugin _plugin;
-  bool _initialized = false;
+  Future<void>? _initializing;
+
+  /// سلسلة تسلسل عمليات الجدولة/الإلغاء: استدعاءات متزامنة
+  /// (تسجيل صلاة + تغيير إعداد + منتصف الليل) لا تتداخل
+  /// إلغاءاتها وجدولاتها فتضيع تذكيرات أو تتكرر.
+  Future<void> _queue = Future.value();
+
+  Future<void> _serialized(Future<void> Function() operation) {
+    final result = _queue.then((_) => operation());
+    // فشل عملية لا يوقف ما بعدها.
+    _queue = result.catchError((_) {});
+    return result;
+  }
 
   /// يُستدعى عند لمس إشعار (لا إجراء): فتح شاشة اليوم.
   void Function()? onNotificationTap;
@@ -72,9 +85,14 @@ class NotificationService {
   static bool get _inFlutterTest =>
       !kIsWeb && Platform.environment['FLUTTER_TEST'] == 'true';
 
-  Future<void> initialize() async {
-    if (_initialized || _inFlutterTest) return;
-    _initialized = true;
+  Future<void> initialize() {
+    if (_inFlutterTest) return Future.value();
+    // مشاركة مستقبل واحد: من يستدعي أثناء التهيئة ينتظر اكتمالها
+    // فعلًا، لا يجدول قبل جاهزية الإضافة فيفشل بصمت.
+    return _initializing ??= _initialize();
+  }
+
+  Future<void> _initialize() async {
     try {
       tz_data.initializeTimeZones();
       final local = await FlutterTimezone.getLocalTimezone();
@@ -126,13 +144,16 @@ class NotificationService {
     }
   }
 
-  /// هل فُتح التطبيق بلمس إشعار؟ (لفتح شاشة اليوم عند الإقلاع)
-  Future<bool> launchedFromNotification() async {
+  /// حمولة الإشعار الذي فتح التطبيق من الإغلاق، إن وجدت
+  /// (لتوجيه إشعار العبادات إلى شاشته لا إلى اليوم).
+  Future<String?> launchNotificationPayload() async {
+    if (_inFlutterTest) return null;
     try {
       final details = await _plugin.getNotificationAppLaunchDetails();
-      return details?.didNotificationLaunchApp ?? false;
+      if (!(details?.didNotificationLaunchApp ?? false)) return null;
+      return details?.notificationResponse?.payload;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
@@ -171,6 +192,13 @@ class NotificationService {
   /// الإلغاء الكلي ثم الجدولة أبسط وأضمن من مطابقة الفروق، وعدد
   /// الإشعارات صغير (أسبوع × خمس صلوات × خانات قليلة).
   Future<void> scheduleAll(
+    List<PlannedReminder> planned, {
+    List<PlannedWorshipReminder> worshipReminders = const [],
+  }) => _serialized(
+    () => _scheduleAll(planned, worshipReminders: worshipReminders),
+  );
+
+  Future<void> _scheduleAll(
     List<PlannedReminder> planned, {
     List<PlannedWorshipReminder> worshipReminders = const [],
   }) async {
@@ -244,11 +272,28 @@ class NotificationService {
     }
   }
 
-  Future<void> cancelAll() async {
+  Future<void> cancelAll() => _serialized(() async {
     try {
       await _plugin.cancelAllPendingNotifications();
     } catch (_) {
       // لا شيء لإلغائه.
     }
-  }
+  });
+
+  /// يلغي كل إشعارات صلاة بعينها، المجدولة والمعروضة حاليًا.
+  ///
+  /// إعادة الجدولة تلغي المجدول فقط؛ دون هذا يبقى إشعار «صلّيت»
+  /// معروضًا بعد تسجيل الصلاة داخل التطبيق أو من إشعار آخر لها.
+  Future<void> cancelPrayer(String dateKey, PrayerId prayer) =>
+      _serialized(() async {
+        if (_inFlutterTest) return;
+        await initialize();
+        for (var slot = 0; slot < maxReminderSlots; slot++) {
+          try {
+            await _plugin.cancel(id: reminderId(dateKey, prayer, slot));
+          } catch (_) {
+            // خانة غير موجودة: لا شيء.
+          }
+        }
+      });
 }
