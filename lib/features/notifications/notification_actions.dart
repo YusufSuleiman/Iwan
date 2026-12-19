@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../prayer_times/prayer_models.dart';
 import '../records/prayer_record.dart';
 import '../records/records_repository.dart';
+import '../widget/home_widget_data.dart';
 import 'reminder_planner.dart';
 
 const prayedActionId = 'prayed';
@@ -178,6 +179,8 @@ void notificationBackgroundHandler(NotificationResponse response) async {
       // لا شيء آخر يمكن فعله من الخلفية.
     }
   }
+  // تعليم الصلاة مسجلة في بيانات ودجت الشاشة الرئيسية.
+  await markPrayedInHomeWidgetData(action.dateKey, action.prayer);
   // إلغاء بقية تذكيرات هذه الصلاة حتى لا تصل بعد تسجيلها.
   try {
     final plugin = FlutterLocalNotificationsPlugin();

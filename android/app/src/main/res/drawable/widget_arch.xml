@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- قوس إيوان: خط ذهبي رفيع بقمة مقوّسة، زخرفة خلف النص. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="140dp"
+    android:viewportWidth="200"
+    android:viewportHeight="140">
+    <path
+        android:pathData="M20,138 L20,70 C20,34 58,26 100,6 C142,26 180,34 180,70 L180,138"
+        android:strokeColor="#66D3AC63"
+        android:strokeWidth="2"
+        android:fillColor="#00000000" />
+</vector>

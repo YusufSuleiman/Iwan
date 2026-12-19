@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- خلفية الودجت: تدرّج القوس الزمردي وإطار ذهبي رفيع. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:startColor="#12805F"
+        android:endColor="#083F3A"
+        android:angle="270" />
+    <corners android:radius="24dp" />
+    <stroke
+        android:width="1dp"
+        android:color="#C2A15C" />
+</shape>

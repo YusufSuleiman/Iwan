@@ -15,6 +15,7 @@ import '../features/records/prayer_record.dart';
 import '../features/records/records_database.dart';
 import '../features/records/records_repository.dart';
 import '../features/notifications/worship_reminder_planner.dart';
+import '../features/widget/home_widget_data.dart';
 import '../features/worship/worship_models.dart';
 import '../features/worship/worship_repository.dart';
 
@@ -342,6 +343,13 @@ class AppState extends ChangeNotifier {
       now: now,
     );
     await notifications.scheduleAll(planned, worshipReminders: worshipPlanned);
+    // ودجت الشاشة الرئيسية تتبع نفس لحظات التغيير: تسجيل صلاة،
+    // تغيير موقع/مصدر/أرقام، ومنتصف الليل.
+    await updateHomeWidgetData(
+      days: days,
+      records: _records,
+      numerals: _settings.numerals,
+    );
   }
 
   Future<void> refresh() async {
