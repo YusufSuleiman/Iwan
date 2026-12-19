@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_state.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
+import 'prayer_classification.dart';
 import 'prayer_record.dart';
 
 enum _RecordStatus { prayed, notPrayed, unrecorded }
@@ -22,15 +23,27 @@ class DayDetailScreen extends StatefulWidget {
 
 class _DayDetailScreenState extends State<DayDetailScreen> {
   DayPrayerTimes? _times;
+
+  /// مواقيت اليوم التالي لحساب ثلث ليل عشاء هذا اليوم وفجر غدها.
+  DayPrayerTimes? _nextTimes;
   var _loading = true;
 
   @override
   void initState() {
     super.initState();
-    widget.state.timesForDate(widget.date).then((times) {
+    final nextDate = DateTime(
+      widget.date.year,
+      widget.date.month,
+      widget.date.day + 1,
+    );
+    Future.wait([
+      widget.state.timesForDate(widget.date),
+      widget.state.timesForDate(nextDate),
+    ]).then((results) {
       if (mounted) {
         setState(() {
-          _times = times;
+          _times = results[0];
+          _nextTimes = results[1];
           _loading = false;
         });
       }
@@ -280,7 +293,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                                   prayed && record?.prayedAt != null
                                       ? 'صُلّيت ${formatTime(record!.prayedAt!, numerals)}'
                                             '${record.mosque ? ' • في المسجد' : ''}'
-                                            '${record.delayMinutes == null ? '' : ' • ${formatDelay(record.delayMinutes!, numerals)}'}'
+                                            ' • ${classifyPrayerRecord(record, day: times, nextDay: _nextTimes, lateThresholdMinutes: state.settings.lateThresholdMinutes).arabicLabel}'
                                       : explicitNotPrayed
                                       ? 'مسجلة غير مؤدّاة'
                                       : entered

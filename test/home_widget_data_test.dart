@@ -77,14 +77,15 @@ void main() {
     expect(s.next, PrayerId.dhuhr);
   });
 
-  test('بعد العشاء: حالية حتى منتصف الليل والتالية فجر الغد', () {
+  test('بعد العشاء: حالية حتى فجر الغد والتالية فجر الغد', () {
     final s = computeHomeWidgetSnapshot(
       days: days,
       records: const [],
       now: DateTime(2026, 12, 19, 23, 0),
     );
     expect(s.current, PrayerId.isha);
-    expect(s.windowEnd, DateTime(2026, 12, 20));
+    // نافذة العشاء حتى فجر الغد (وقت الضرورة)، لا نصف الليل.
+    expect(s.windowEnd, DateTime(2026, 12, 20, 5, 12));
     expect(s.next, PrayerId.fajr);
     expect(s.nextTime, DateTime(2026, 12, 20, 5, 12));
   });

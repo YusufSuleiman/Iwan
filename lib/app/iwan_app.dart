@@ -46,22 +46,24 @@ class _IwanAppState extends State<IwanApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'إيوان',
-      debugShowCheckedModeBanner: false,
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar'), Locale('en')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      theme: iwanLightTheme(),
-      darkTheme: iwanDarkTheme(),
-      themeMode: ThemeMode.system,
-      home: ListenableBuilder(
-        listenable: _state,
-        builder: (context, _) => _state.onboardingCompleted
+    // الاستماع للحالة حول MaterialApp حتى يتبدل الثيم فورًا
+    // عند اختياره من الإعدادات أو استيراد نسخة احتياطية.
+    return ListenableBuilder(
+      listenable: _state,
+      builder: (context, _) => MaterialApp(
+        title: 'إيوان',
+        debugShowCheckedModeBanner: false,
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        theme: iwanLightTheme(_state.settings.themeId),
+        darkTheme: iwanDarkTheme(_state.settings.themeId),
+        themeMode: ThemeMode.system,
+        home: _state.onboardingCompleted
             ? HomeShell(state: _state)
             : OnboardingScreen(state: _state),
       ),

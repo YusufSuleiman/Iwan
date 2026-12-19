@@ -103,7 +103,8 @@ void main() {
       final isha = stats.breakdown.firstWhere(
         (item) => item.prayer == PrayerId.isha,
       );
-      expect(isha.medianDelayMinutes, 0);
+      expect(isha.onTime, 1);
+      expect(isha.late, 0);
     });
 
     test('explicit not prayed is separate from unrecorded', () {
@@ -125,7 +126,7 @@ void main() {
       expect(stats.unrecorded, 3);
     });
 
-    test('mosque, median delay, weakest and most delayed use period', () {
+    test('mosque, timing categories and weakest use period', () {
       final today = DateTime(2026, 12, 19);
       final records = <PrayerRecord>[];
       for (var offset = 6; offset >= 1; offset--) {
@@ -159,10 +160,13 @@ void main() {
       final fajr = stats.breakdown.firstWhere(
         (item) => item.prayer == PrayerId.fajr,
       );
-      // الوسيط لا ينهار أمام قيمة شاذة واحدة كما يفعل المتوسط.
-      expect(fajr.medianDelayMinutes, 40);
+      // الفجر بلا «متأخرة»: ثلاث قبل الشروق التقديري في
+      // وقتها، وواحدة بعد ٦٠٠ دقيقة فائتة.
+      expect(fajr.onTime, 3);
+      expect(fajr.late, 0);
+      expect(fajr.missed, 1);
       expect(stats.weakestPrayer, PrayerId.fajr);
-      expect(stats.mostDelayedPrayer, PrayerId.fajr);
+      expect(stats.mostLatePrayer, isNull);
     });
 
     test('complete-day streaks skip incomplete today', () {
@@ -209,6 +213,81 @@ void main() {
       expect(stats.previousAdherence, closeTo(20, 0.01));
       expect(stats.adherenceDelta, closeTo(80, 0.01));
       expect(stats.trend, hasLength(7));
+    });
+
+    test('timing categories from schedules, mosque and threshold', () {
+      final today = DateTime(2026, 12, 19);
+      final yesterday = today.subtract(const Duration(days: 1));
+      DayPrayerTimes dayTimes(DateTime date) {
+        DateTime at(int h, int m) =>
+            DateTime(date.year, date.month, date.day, h, m);
+        return DayPrayerTimes(
+          date: date,
+          times: {
+            PrayerId.fajr: at(5, 12),
+            PrayerId.sunrise: at(6, 45),
+            PrayerId.dhuhr: at(11, 52),
+            PrayerId.asr: at(14, 40),
+            PrayerId.maghrib: at(16, 58),
+            PrayerId.isha: at(18, 21),
+          },
+        );
+      }
+
+      PrayerRecord at(
+        PrayerId prayer,
+        DateTime prayedAt, {
+        bool mosque = false,
+      }) => PrayerRecord(
+        dateKey: dateKeyOf(yesterday),
+        prayer: prayer,
+        prayed: true,
+        scheduledAt: dayTimes(yesterday)[prayer],
+        prayedAt: prayedAt,
+        mosque: mosque,
+      );
+
+      final records = [
+        // فجر بعد الشروق: فائتة.
+        at(PrayerId.fajr, DateTime(2026, 12, 18, 7, 30)),
+        // ظهر بعد ٥٠ دقيقة: متأخرة بحدّ ٤٠، في وقتها بحدّ ٦٠.
+        at(PrayerId.dhuhr, DateTime(2026, 12, 18, 12, 42)),
+        // عصر في المسجد وسُجّل متأخرًا: في وقتها دائمًا.
+        at(PrayerId.asr, DateTime(2026, 12, 18, 16, 30), mosque: true),
+        // مغرب بعد ١٠ دقائق: في وقتها.
+        at(PrayerId.maghrib, DateTime(2026, 12, 18, 17, 8)),
+        // عشاء ٢٣:٣٠ بعد ثلث الليل وقبل فجر الغد: متأخرة لا فائتة.
+        at(PrayerId.isha, DateTime(2026, 12, 18, 23, 30)),
+      ];
+      final schedules = {
+        dateKeyOf(yesterday): dayTimes(yesterday),
+        dateKeyOf(today): dayTimes(today),
+      };
+      final stats = computePrayerStats(
+        records,
+        DateTime(2026, 12, 19, 4),
+        period: StatsPeriod.week,
+        todaySchedule: _schedule(today),
+        schedules: schedules,
+      );
+      expect(stats.due, 5);
+      expect(stats.onTimeCount, 2);
+      expect(stats.lateCount, 2);
+      expect(stats.missedCount, 1);
+      expect(stats.onTimePercent, closeTo(40, 0.01));
+      // عينة يوم واحد لا تكفي لتسمية «الأكثر تأخرًا».
+      expect(stats.mostLatePrayer, isNull);
+
+      final relaxed = computePrayerStats(
+        records,
+        DateTime(2026, 12, 19, 4),
+        period: StatsPeriod.week,
+        todaySchedule: _schedule(today),
+        schedules: schedules,
+        lateThresholdMinutes: 60,
+      );
+      expect(relaxed.onTimeCount, 3);
+      expect(relaxed.lateCount, 1);
     });
 
     test('duplicates, sunrise and future records do not distort stats', () {

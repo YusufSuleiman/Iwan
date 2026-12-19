@@ -296,7 +296,7 @@ class _SummaryHero extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: progress,
                 minHeight: 10,
-                color: IwanColors.goldDark,
+                color: IwanPalette.of(context).accentSoft,
                 backgroundColor: fg.withValues(alpha: 0.25),
               ),
             ),

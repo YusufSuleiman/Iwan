@@ -9,6 +9,7 @@ import '../../shared/widgets/arch_card.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
 import '../records/day_detail_screen.dart';
+import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
 import 'stats_models.dart';
 
@@ -23,6 +24,16 @@ class StatsScreen extends StatefulWidget {
 
 class _StatsScreenState extends State<StatsScreen> {
   StatsPeriod _period = StatsPeriod.month;
+
+  @override
+  void initState() {
+    super.initState();
+    // مواقيت الشهرين السابقين لتصنيف سجلات آخر ٦٠ يومًا
+    // بحدودها الفعلية؛ تصل بعد أول إطار وتعيد البناء.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      widget.state.ensureHistoryTimes();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +52,8 @@ class _StatsScreenState extends State<StatsScreen> {
             now,
             period: _period,
             todaySchedule: state.dayFor(now)?.times,
+            schedules: state.loadedSchedules,
+            lateThresholdMinutes: state.settings.lateThresholdMinutes,
           );
           final worship = computeWorshipStats(
             state.worshipCheckIns,
@@ -89,6 +102,8 @@ class _StatsScreenState extends State<StatsScreen> {
                     state.records,
                     now,
                     todaySchedule: state.dayFor(now)?.times,
+                    schedules: state.loadedSchedules,
+                    lateThresholdMinutes: state.settings.lateThresholdMinutes,
                   ),
                   numerals: numerals,
                 ),
@@ -114,7 +129,7 @@ class _StatsScreenState extends State<StatsScreen> {
                 Text('كل صلاة على حدة', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 4),
                 Text(
-                  'النسبة والوسيط والمسجد داخل الفترة المختارة نفسها.',
+                  'النسبة وتصنيف التوقيت والمسجد داخل الفترة المختارة نفسها.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -145,8 +160,15 @@ class _StatsScreenState extends State<StatsScreen> {
               Text(
                 'كيف تُحسب؟ المقام هو الصلوات التي دخل وقتها منذ أول '
                 'سجل معروف داخل الفترة، فلا تُحتسب صلوات اليوم القادمة '
-                'ولا أيام ما قبل بدء التتبع. «غير مسجلة» قد تعني أنها '
-                'صُلّيت ولم تُسجَّل. السجلات المعروضة هنا آخر '
+                'ولا أيام ما قبل بدء التتبع. التصنيف: الفجر في وقتها '
+                'قبل الشروق وفائتة بعده، والعشاء في وقتها حتى ثلث '
+                'الليل ومتأخرة بعده حتى فجر الغد وفائتة عنده '
+                '(الليل من المغرب لفجر الغد)، والظهر '
+                'والعصر والمغرب متأخرة بعد '
+                '${formatMinutes(state.settings.lateThresholdMinutes, numerals)} '
+                'من الأذان وفائتة عند الصلاة التالية. صلاة المسجد في '
+                'وقتها دائمًا. «غير مسجلة» قد تعني أنها صُلّيت ولم '
+                'تُسجَّل، فلا تُحتسب فائتة. السجلات المعروضة هنا آخر '
                 '${formatNumber(60, numerals)} يومًا.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
@@ -255,7 +277,7 @@ class _HeroStats extends StatelessWidget {
             child: LinearProgressIndicator(
               value: (adherence / 100).clamp(0.0, 1.0),
               minHeight: 10,
-              color: IwanColors.goldDark,
+              color: IwanPalette.of(context).accentSoft,
               backgroundColor: fg.withValues(alpha: 0.25),
             ),
           ),
@@ -367,6 +389,10 @@ class _WeeklySummaryCard extends StatelessWidget {
                 : delta > 0
                 ? '، أعلى بـ${formatNumber(delta.round(), numerals)} نقطة من الأسبوع السابق.'
                 : '، أقل بـ${formatNumber(delta.abs().round(), numerals)} نقطة من الأسبوع السابق؛ العودة تبدأ بصلاة واحدة.'}',
+      if (current.due > 0)
+        'التوقيت: في وقتها ${formatNumber(current.onTimeCount, numerals)}'
+            '، متأخرة في وقتها ${formatNumber(current.lateCount, numerals)}'
+            '، فائتة ${formatNumber(current.missedCount, numerals)}.',
       if (summary.bestProgressPrayer != null)
         'أفضل تقدم: ${summary.bestProgressPrayer!.arabicName} تحسّن '
             'تسجيلها ${formatNumber(summary.bestProgressDelta!.round(), numerals)} '
@@ -425,8 +451,7 @@ class _SummaryGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final median = stats.medianDelayMinutes;
-    final mostDelayed = stats.mostDelayedPrayer;
+    final mostLate = stats.mostLatePrayer;
     return Column(
       children: [
         Row(
@@ -446,14 +471,45 @@ class _SummaryGrid extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: _StatCard(
-                label: 'وسيط التأخير',
-                value: median == null
+                label: 'في وقتها',
+                value: stats.onTimePercent == null
                     ? '—'
-                    : formatMinutes(median.round(), numerals),
-                detail: mostDelayed == null
-                    ? 'بعد الأذان'
-                    : 'الأكبر وسيطًا: ${mostDelayed.arabicName}',
+                    : formatPercent(stats.onTimePercent!, numerals),
+                detail:
+                    '${formatNumber(stats.onTimeCount, numerals)} من '
+                    '${formatNumber(stats.due, numerals)} دخل وقتها',
                 icon: Icons.schedule_outlined,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _StatCard(
+                label: 'متأخرة في وقتها',
+                value: stats.latePercent == null
+                    ? '—'
+                    : formatPercent(stats.latePercent!, numerals),
+                detail: mostLate == null
+                    ? '${formatNumber(stats.lateCount, numerals)} صلاة'
+                    : '${formatNumber(stats.lateCount, numerals)} صلاة'
+                          ' • الأكثر: ${mostLate.arabicName}',
+                icon: Icons.hourglass_bottom_outlined,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _StatCard(
+                label: 'فائتة',
+                value: stats.missedPercent == null
+                    ? '—'
+                    : formatPercent(stats.missedPercent!, numerals),
+                detail:
+                    '${formatNumber(stats.missedCount, numerals)} صلاة'
+                    '${stats.unrecorded > 0 ? ' • و${formatNumber(stats.unrecorded, numerals)} غير مسجلة' : ''}',
+                icon: Icons.event_busy_outlined,
               ),
             ),
           ],
@@ -761,12 +817,12 @@ class _BreakdownRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final adherence = item.adherence;
-    final median = item.medianDelayMinutes;
     final details = <String>[
       '${formatNumber(item.prayed, numerals)}/'
           '${formatNumber(item.due, numerals)} مسجلة',
-      if (median != null)
-        'وسيط التأخير ${formatMinutes(median.round(), numerals)}',
+      'في وقتها ${formatNumber(item.onTime, numerals)}',
+      'متأخرة ${formatNumber(item.late, numerals)}',
+      'فائتة ${formatNumber(item.missed, numerals)}',
       if (item.mosquePercent != null)
         'مسجد ${formatPercent(item.mosquePercent!, numerals)}',
       if (item.unrecorded > 0)
@@ -1048,6 +1104,19 @@ class _DayRow extends StatelessWidget {
   final NumeralSystem numerals;
   final bool isToday;
 
+  PrayerTimingCategory? _categoryFor(PrayerId prayer) {
+    final record = state.recordFor(date, prayer);
+    if (record == null) return null;
+    final schedules = state.loadedSchedules;
+    return classifyPrayerRecord(
+      record,
+      day: schedules[dateKeyOf(date)],
+      nextDay:
+          schedules[dateKeyOf(DateTime(date.year, date.month, date.day + 1))],
+      lateThresholdMinutes: state.settings.lateThresholdMinutes,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1071,7 +1140,11 @@ class _DayRow extends StatelessWidget {
               ),
             ),
             for (final prayer in PrayerId.obligatory) ...[
-              _StatusDot(prayer: prayer, record: state.recordFor(date, prayer)),
+              _StatusDot(
+                prayer: prayer,
+                record: state.recordFor(date, prayer),
+                category: _categoryFor(prayer),
+              ),
               const SizedBox(width: 6),
             ],
             Icon(Icons.chevron_left, color: scheme.outline, size: 20),
@@ -1083,40 +1156,51 @@ class _DayRow extends StatelessWidget {
 }
 
 class _StatusDot extends StatelessWidget {
-  const _StatusDot({required this.prayer, required this.record});
+  const _StatusDot({
+    required this.prayer,
+    required this.record,
+    required this.category,
+  });
 
   final PrayerId prayer;
   final PrayerRecord? record;
+
+  /// تصنيف التوقيت إن وُجد سجل؛ لونه: أخضر في وقتها،
+  /// كهرماني متأخرة، أحمر فائتة، وذهبي لصلاة المسجد.
+  final PrayerTimingCategory? category;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final prayed = record?.prayed ?? false;
     final explicitNotPrayed = record != null && !record!.prayed;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final amber = isDark ? IwanColors.amberDark : IwanColors.amber;
     return Semantics(
       label:
           '${prayer.arabicName}: '
           '${prayed
-              ? (record!.mosque ? 'مؤدّاة في المسجد' : 'مؤدّاة')
+              ? '${record!.mosque ? 'مؤدّاة في المسجد' : 'مؤدّاة'}'
+                    '${category == null ? '' : '، ${category!.arabicLabel}'}'
               : explicitNotPrayed
-              ? 'مسجلة غير مؤدّاة'
+              ? 'مسجلة غير مؤدّاة، فائتة'
               : 'غير مسجلة'}',
       child: Container(
         width: 14,
         height: 14,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: prayed
-              ? (record!.mosque ? scheme.secondary : scheme.primary)
-              : explicitNotPrayed
-              ? scheme.errorContainer
-              : Colors.transparent,
+          color: switch (category) {
+            PrayerTimingCategory.onTime =>
+              record!.mosque ? scheme.secondary : scheme.primary,
+            PrayerTimingCategory.late => amber,
+            PrayerTimingCategory.missed => scheme.error,
+            null => Colors.transparent,
+          },
           border: Border.all(
-            color: prayed
-                ? Colors.transparent
-                : explicitNotPrayed
-                ? scheme.error
-                : scheme.outlineVariant,
+            color: category == null
+                ? scheme.outlineVariant
+                : Colors.transparent,
             width: 1.5,
           ),
         ),

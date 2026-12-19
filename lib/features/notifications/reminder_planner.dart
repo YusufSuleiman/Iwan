@@ -12,6 +12,7 @@
 //   فيشير إلى الصلاة التالية نفسها.
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
+import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
 
 /// إشعار واحد مخطط، جاهز للجدولة كما هو.
@@ -66,39 +67,22 @@ int reminderId(String dateKey, PrayerId prayer, int slot) {
 /// أقصى خانات ممكنة لصلاة واحدة (لإلغاء تذكيراتها من الخلفية).
 const maxReminderSlots = 24;
 
-/// نهاية نافذة تذكيرات صلاة في يومها.
-///
-/// [nextDay] لازم للعشاء (فجر الغد)؛ بدونه تُقدَّر النهاية بمنتصف
-/// الليل المحلي احتياطًا.
+/// نهاية نافذة تذكيرات صلاة في يومها: نهاية نافذة الصلاة
+/// نفسها، إلا العشاء فسقف تذكيراتها نصف الليل الشرعي حتى
+/// لا تنبّه طوال الليل؛ فواتها شرعًا عند فجر الغد (وقت
+/// الضرورة) وهو ما يتبعه التصنيف، لا التذكير. [nextDay]
+/// لازم لنصف الليل؛ بدونه منتصف الليل على الساعة احتياطًا
+/// لآخر يوم في الأفق، وهو الموضع الوحيد الباقي فيه حدّ الساعة.
 DateTime reminderWindowEnd(
   DayPrayerTimes day,
   DayPrayerTimes? nextDay,
   PrayerId prayer,
 ) {
-  switch (prayer) {
-    case PrayerId.fajr:
-      return day[PrayerId.sunrise];
-    case PrayerId.dhuhr:
-      return day[PrayerId.asr];
-    case PrayerId.asr:
-      return day[PrayerId.maghrib];
-    case PrayerId.maghrib:
-      return day[PrayerId.isha];
-    case PrayerId.isha:
-      final maghrib = day[PrayerId.maghrib];
-      final nextFajr = nextDay?[PrayerId.fajr];
-      if (nextFajr == null) {
-        return DateTime(day.date.year, day.date.month, day.date.day + 1);
-      }
-      // منتصف الليل الشرعي: منتصف المسافة مغرب ← فجر.
-      return maghrib.add(
-        Duration(
-          milliseconds: nextFajr.difference(maghrib).inMilliseconds ~/ 2,
-        ),
-      );
-    case PrayerId.sunrise:
-      return day[PrayerId.sunrise];
+  if (prayer != PrayerId.isha) return prayerWindowEnd(day, nextDay, prayer);
+  if (nextDay == null) {
+    return DateTime(day.date.year, day.date.month, day.date.day + 1);
   }
+  return nightHalfEnd(day[PrayerId.maghrib], nextDay[PrayerId.fajr]);
 }
 
 /// اسم ما يُحسب إليه الوقت المتبقي في نص التذكير ووقته.

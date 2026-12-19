@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
+import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
 
 /// مفتاح بيانات الودجت في SharedPreferences.
@@ -23,19 +24,6 @@ import '../records/prayer_record.dart';
 const homeWidgetDataKey = 'home_widget_data_v1';
 
 const _channel = MethodChannel('com.yusufsuleiman.iwan/widget');
-
-/// نهاية نافذة صلاة: الفجر بالشروق، والعشاء بمنتصف الليل،
-/// والباقي بالصلاة التالية. نفس منطق شاشة اليوم.
-DateTime prayerWindowEnd(DayPrayerTimes day, PrayerId prayer) {
-  return switch (prayer) {
-    PrayerId.fajr => day[PrayerId.sunrise],
-    PrayerId.dhuhr => day[PrayerId.asr],
-    PrayerId.asr => day[PrayerId.maghrib],
-    PrayerId.maghrib => day[PrayerId.isha],
-    PrayerId.isha => DateTime(day.date.year, day.date.month, day.date.day + 1),
-    PrayerId.sunrise => day[prayer],
-  };
-}
 
 /// لقطة ما تعرضه الودجت في لحظة معينة. الحساب هنا مرآة لمنطق
 /// الجانب الأصلي، ويُستخدم للاختبار ولأي عرض مستقبلي داخل التطبيق.
@@ -89,7 +77,7 @@ HomeWidgetSnapshot computeHomeWidgetSnapshot({
   PrayerId? current;
   for (final prayer in PrayerId.obligatory) {
     if (!now.isBefore(today[prayer]) &&
-        now.isBefore(prayerWindowEnd(today, prayer))) {
+        now.isBefore(prayerWindowEnd(today, tomorrow, prayer))) {
       current = prayer;
       break;
     }
@@ -119,7 +107,9 @@ HomeWidgetSnapshot computeHomeWidgetSnapshot({
     current: current,
     currentPrayed: currentPrayed,
     windowStart: current == null ? null : today[current],
-    windowEnd: current == null ? null : prayerWindowEnd(today, current),
+    windowEnd: current == null
+        ? null
+        : prayerWindowEnd(today, tomorrow, current),
     next: next,
     nextTime: nextTime,
   );
@@ -132,6 +122,7 @@ Map<String, dynamic> buildHomeWidgetData({
   required List<PrayerRecord> records,
   required NumeralSystem numerals,
   required DateTime now,
+  IwanThemeId themeId = IwanThemeId.emerald,
   int maxDays = 14,
 }) {
   final todayKey = dateKeyOf(now);
@@ -141,6 +132,8 @@ Map<String, dynamic> buildHomeWidgetData({
   return {
     'version': 1,
     'numerals': numerals.name,
+    // الثيم يتبعه إطار الودجت ولمساتها؛ سماؤها من وقت الصلاة.
+    'themeId': themeId.name,
     'updatedAtMs': now.millisecondsSinceEpoch,
     'days': [
       for (final day in upcoming.take(maxDays))
@@ -175,6 +168,7 @@ Future<void> updateHomeWidgetData({
   required List<DayPrayerTimes> days,
   required List<PrayerRecord> records,
   required NumeralSystem numerals,
+  IwanThemeId themeId = IwanThemeId.emerald,
 }) async {
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -182,6 +176,7 @@ Future<void> updateHomeWidgetData({
       days: days,
       records: records,
       numerals: numerals,
+      themeId: themeId,
       now: DateTime.now(),
     );
     await prefs.setString(homeWidgetDataKey, jsonEncode(data));

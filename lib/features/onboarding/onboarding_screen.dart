@@ -207,7 +207,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           padding: const EdgeInsets.fromLTRB(28, 58, 28, 24),
           child: Column(
             children: [
-              Icon(icon, size: 44, color: IwanColors.goldDark),
+              Icon(icon, size: 44, color: IwanPalette.of(context).accentSoft),
               const SizedBox(height: 12),
               Text(
                 title,

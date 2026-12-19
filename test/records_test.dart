@@ -89,6 +89,25 @@ void main() {
         formatDelay(75, NumeralSystem.western),
         'بعد الأذان بـساعة و15 دقيقة',
       );
+      expect(
+        formatDelay(10, NumeralSystem.arabicIndic),
+        'بعد الأذان بـ١٠ دقائق',
+      );
+    });
+
+    test('days and minutes carry their unit in both systems', () {
+      // الوحدة بجانب الصفر المشرقي حتى لا يبدو كنقطة مفقودة.
+      expect(formatDays(0, NumeralSystem.arabicIndic), '٠ يوم');
+      expect(formatDays(1, NumeralSystem.arabicIndic), '١ يوم');
+      expect(formatDays(2, NumeralSystem.arabicIndic), '٢ يومان');
+      expect(formatDays(5, NumeralSystem.arabicIndic), '٥ أيام');
+      expect(formatDays(15, NumeralSystem.arabicIndic), '١٥ يومًا');
+      expect(formatDays(0, NumeralSystem.western), '0 يوم');
+      expect(formatDays(5, NumeralSystem.western), '5 أيام');
+      expect(formatMinutes(0, NumeralSystem.arabicIndic), '٠ دقيقة');
+      expect(formatMinutes(2, NumeralSystem.arabicIndic), '٢ دقيقتان');
+      expect(formatMinutes(10, NumeralSystem.arabicIndic), '١٠ دقائق');
+      expect(formatMinutes(25, NumeralSystem.western), '25 دقيقة');
     });
   });
 
@@ -120,7 +139,8 @@ void main() {
 
     expect(find.text('تراجع'), findsOneWidget);
     expect(find.text('في المسجد'), findsOneWidget);
-    expect(find.textContaining('بعد الأذان بـ٢٥ دقيقة'), findsOneWidget);
+    // التصنيف بدل وصف الفرق عن الأذان: فجر قبل الشروق في وقتها.
+    expect(find.textContaining('في وقتها'), findsOneWidget);
 
     await tester.tap(find.text('تراجع'));
     await tester.pump();

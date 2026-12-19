@@ -25,7 +25,7 @@ class PrayerRecord {
   final PrayerId prayer;
   final bool prayed;
 
-  /// وقت الأذان كما كان معروضًا وقت التسجيل (لحساب التأخير بثبات
+  /// وقت الأذان كما كان معروضًا وقت التسجيل (لتصنيف التوقيت بثبات
   /// حتى لو تغيّرت الإعدادات لاحقًا).
   final DateTime scheduledAt;
 
@@ -33,7 +33,8 @@ class PrayerRecord {
   final DateTime? prayedAt;
   final bool mosque;
 
-  /// التأخير عن الأذان بالدقائق (سالب إن سُجّلت قبل الوقت بتعديل يدوي).
+  /// الفرق عن الأذان بالدقائق (سالب إن سُجّلت قبل الوقت بتعديل يدوي).
+  /// ليس حكم تأخير بذاته؛ التصنيف في prayer_classification.dart.
   int? get delayMinutes => prayedAt?.difference(scheduledAt).inMinutes;
 
   PrayerRecord copyWith({

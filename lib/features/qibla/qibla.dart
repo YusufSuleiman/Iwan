@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
-import '../../app/theme.dart';
 import '../location/cities.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
@@ -271,7 +270,7 @@ class _CompassPainter extends CustomPainter {
       center,
       radius,
       Paint()
-        ..color = aligned ? IwanColors.gold : scheme.outlineVariant
+        ..color = aligned ? scheme.secondary : scheme.outlineVariant
         ..style = PaintingStyle.stroke
         ..strokeWidth = aligned ? 3.5 : 1.5,
     );
@@ -342,18 +341,18 @@ class _CompassPainter extends CustomPainter {
       ..close();
     canvas.drawPath(
       arrow,
-      Paint()..color = aligned ? IwanColors.goldDark : IwanColors.gold,
+      Paint()..color = aligned ? scheme.tertiary : scheme.secondary,
     );
     canvas.drawCircle(
       direction * (radius - 58),
       7,
-      Paint()..color = IwanColors.deepTeal,
+      Paint()..color = scheme.primary,
     );
     canvas.drawCircle(
       direction * (radius - 58),
       7,
       Paint()
-        ..color = IwanColors.gold
+        ..color = scheme.secondary
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );

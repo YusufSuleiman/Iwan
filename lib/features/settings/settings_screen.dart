@@ -2,6 +2,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
+import '../../app/theme.dart';
 import '../backup/backup.dart';
 import '../backup/backup_crypto.dart';
 import '../backup/backup_dialogs.dart';
@@ -239,6 +240,22 @@ class _SettingsScreenState extends State<SettingsScreen>
             children: [
               Text('الإعدادات', style: theme.textTheme.headlineMedium),
               const SizedBox(height: 20),
+
+              _SectionTitle('ثيم الألوان'),
+              _ThemePicker(
+                selected: settings.themeId,
+                onChanged: (id) =>
+                    state.updateSettings(settings.copyWith(themeId: id)),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'سماء قوس اليوم تتبع وقت الصلاة دائمًا، '
+                'مهما كان الثيم المختار.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 24),
 
               _SectionTitle('مصدر المواقيت'),
               SegmentedButton<PrayerTimesSourceKind>(
@@ -515,6 +532,30 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               const SizedBox(height: 24),
 
+              _SectionTitle('تصنيف وقت الصلاة'),
+              Text(
+                'الظهر والعصر والمغرب تُعدّ «متأخرة في وقتها» بعد '
+                'هذا الحدّ من الأذان، وفائتة عند الصلاة التالية. '
+                'الفجر لا متأخرة فيه: في وقتها قبل الشروق وفائتة '
+                'بعده. والعشاء في وقتها حتى ثلث الليل ومتأخرة '
+                'بعده حتى فجر الغد وفائتة عنده، ويُحسب الثلث '
+                'تلقائيًا من المغرب لفجر الغد. '
+                'صلاة المسجد في وقتها دائمًا.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.6,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _LateThresholdRow(
+                value: settings.lateThresholdMinutes,
+                numerals: settings.numerals,
+                onChanged: (value) => state.updateSettings(
+                  settings.copyWith(lateThresholdMinutes: value),
+                ),
+              ),
+              const SizedBox(height: 24),
+
               _SectionTitle('تعديل المواقيت بالدقائق'),
               Text(
                 'لمطابقة مسجدك المحلي إن اختلف بدقيقة أو أكثر. '
@@ -601,6 +642,45 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
+/// حدّ التأخير بالدقائق: خطوات خمس دقائق بين ٥ و١٢٠.
+class _LateThresholdRow extends StatelessWidget {
+  const _LateThresholdRow({
+    required this.value,
+    required this.numerals,
+    required this.onChanged,
+  });
+
+  final int value;
+  final NumeralSystem numerals;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        const Expanded(child: Text('متأخرة بعد الأذان بـ')),
+        IconButton(
+          icon: const Icon(Icons.remove_circle_outline),
+          onPressed: value > 5 ? () => onChanged(value - 5) : null,
+        ),
+        SizedBox(
+          width: 86,
+          child: Text(
+            formatMinutes(value, numerals),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+        IconButton(
+          icon: const Icon(Icons.add_circle_outline),
+          onPressed: value < 120 ? () => onChanged(value + 5) : null,
+        ),
+      ],
+    );
+  }
+}
+
 class _AdjustmentRow extends StatelessWidget {
   const _AdjustmentRow({
     required this.prayer,
@@ -677,6 +757,119 @@ class _PermissionRow extends StatelessWidget {
           if (granted != true)
             TextButton(onPressed: onRequest, child: const Text('طلب الإذن')),
         ],
+      ),
+    );
+  }
+}
+
+/// منتقي الثيمات: بطاقة معاينة لكل ثيم بقوسه وألوانه في وضع
+/// الجهاز الحالي، والاختيار يطبق فورًا على التطبيق كله.
+class _ThemePicker extends StatelessWidget {
+  const _ThemePicker({required this.selected, required this.onChanged});
+
+  final IwanThemeId selected;
+  final ValueChanged<IwanThemeId> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    return SizedBox(
+      height: 148,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: IwanThemeId.values.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final id = IwanThemeId.values[index];
+          final palette = iwanPalette(id, brightness);
+          final isSelected = id == selected;
+          return Semantics(
+            button: true,
+            selected: isSelected,
+            label: 'ثيم ${id.arabicName}، ${id.tagline}',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => onChanged(id),
+              child: Container(
+                width: 118,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: palette.card,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isSelected ? palette.accent : palette.line,
+                    width: isSelected ? 2.4 : 1,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: palette.archGradient,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(44),
+                            bottom: Radius.circular(12),
+                          ),
+                          border: Border.all(
+                            color: palette.accentSoft.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          isSelected
+                              ? Icons.check_circle
+                              : Icons.brightness_2_outlined,
+                          color: palette.accentSoft,
+                          size: 26,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      id.arabicName,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: palette.ink,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      id.tagline,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: palette.muted, fontSize: 11),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (final color in [
+                          palette.primary,
+                          palette.accent,
+                          palette.accentSoft,
+                          palette.soft,
+                        ])
+                          Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            width: 14,
+                            height: 14,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: palette.line),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

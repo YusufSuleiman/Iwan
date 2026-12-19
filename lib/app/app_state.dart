@@ -101,6 +101,12 @@ class AppState extends ChangeNotifier {
   bool _onboardingCompleted;
   PrayerMonthResult? _month;
   PrayerMonthResult? _nextMonth;
+
+  /// مواقيت شهرين سابقين تُجلب كسولًا عند فتح الإحصائيات،
+  /// لاشتقاق حدود تصنيف سجلات آخر ٦٠ يومًا (شروق الفجر
+  /// وثلث ليل العشاء وفجر غدها) بدل تقديرها.
+  List<PrayerMonthResult> _historyMonths = const [];
+  String? _historySignature;
   bool _loading = true;
   String? _error;
 
@@ -461,10 +467,15 @@ class AppState extends ChangeNotifier {
       days: days,
       records: _records,
       numerals: _settings.numerals,
+      themeId: _settings.themeId,
     );
   }
 
   Future<void> refresh() async {
+    // مواقيت التاريخ القديمة قد لا تطابق الإعدادات الجديدة؛
+    // تُعاد عند فتح الإحصائيات.
+    _historyMonths = const [];
+    _historySignature = null;
     _loading = true;
     _error = null;
     notifyListeners();
@@ -505,9 +516,45 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// مواقيت يوم بعينه إن كانت ضمن الشهر الحالي أو التالي المحمّلين.
-  DayPrayerTimes? dayFor(DateTime date) =>
-      _month?.dayFor(date) ?? _nextMonth?.dayFor(date);
+  /// مواقيت يوم بعينه إن كانت ضمن الأشهر المحمّلة.
+  DayPrayerTimes? dayFor(DateTime date) {
+    for (final result in [..._historyMonths, ?_month, ?_nextMonth]) {
+      final day = result.dayFor(date);
+      if (day != null) return day;
+    }
+    return null;
+  }
+
+  /// كل الأيام المحمّلة بمفتاح التاريخ، لتصنيف السجلات.
+  Map<String, DayPrayerTimes> get loadedSchedules => {
+    for (final result in [..._historyMonths, ?_month, ?_nextMonth])
+      for (final day in result.days) dateKeyOf(day.date): day,
+  };
+
+  /// يجلب مواقيت الشهرين السابقين مرة واحدة لكل إعدادات،
+  /// حتى تُصنَّف سجلات آخر ٦٠ يومًا بحدودها الفعلية.
+  /// الفشل صامت: التصنيف يرجع لاحتياطه الموثّق.
+  Future<void> ensureHistoryTimes() async {
+    final signature =
+        '${_settings.apiCacheSignature}|${_settings.source.name}'
+        '|${_settings.adjustments}';
+    if (_historySignature == signature) return;
+    _historySignature = signature;
+    final now = DateTime.now();
+    final months = <PrayerMonthResult>[];
+    for (final back in [2, 1]) {
+      final target = DateTime(now.year, now.month - back);
+      try {
+        months.add(
+          await _repository.month(target.year, target.month, _settings),
+        );
+      } catch (_) {
+        // شهر بلا مواقيت: سجلاته تُصنَّف بالاحتياط.
+      }
+    }
+    _historyMonths = months;
+    notifyListeners();
+  }
 
   PrayerMonthResult? get currentMonth => _month;
 

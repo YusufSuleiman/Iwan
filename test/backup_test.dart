@@ -44,6 +44,8 @@ IwanBackup _sampleBackup() {
       fastingWeekday: DateTime.wednesday,
       hijriAdjustment: 1,
       worshipRemindersEnabled: true,
+      lateThresholdMinutes: 55,
+      themeId: IwanThemeId.andalusi,
     ),
     records: [
       PrayerRecord(
@@ -143,6 +145,28 @@ void main() {
       expect(settings.fastingWeekly, isTrue);
       expect(settings.hijriAdjustment, 1);
       expect(settings.worshipRemindersEnabled, isTrue);
+      expect(settings.lateThresholdMinutes, 55);
+      expect(settings.themeId, IwanThemeId.andalusi);
+    });
+
+    test('old backup without late threshold defaults to 40', () {
+      final json = _tampered(
+        (j) => (j['settings'] as Map).remove('lateThresholdMinutes'),
+      );
+      final restored = IwanBackup.decode(jsonEncode(json));
+      expect(restored.settings.lateThresholdMinutes, 40);
+    });
+
+    test('old backup without theme defaults to emerald', () {
+      final json = _tampered((j) => (j['settings'] as Map).remove('themeId'));
+      final restored = IwanBackup.decode(jsonEncode(json));
+      expect(restored.settings.themeId, IwanThemeId.emerald);
+    });
+
+    test('unknown theme in backup defaults to emerald', () {
+      final json = _tampered((j) => (j['settings'] as Map)['themeId'] = 'neon');
+      final restored = IwanBackup.decode(jsonEncode(json));
+      expect(restored.settings.themeId, IwanThemeId.emerald);
     });
 
     test('rejects non-backup and corrupt files', () {

@@ -2,6 +2,7 @@
 // ولغة وصفية هادئة. «غير مسجلة» لا تعني بالضرورة «فائتة»؛
 // فقد تكون صُلّيت ولم تُسجَّل، أو ما زال وقتها مفتوحًا.
 import '../prayer_times/prayer_models.dart';
+import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
 import '../worship/worship_models.dart';
 
@@ -24,8 +25,9 @@ class PrayerBreakdown {
     required this.due,
     required this.explicitNotPrayed,
     required this.mosque,
-    required this.medianDelayMinutes,
-    required this.delaySamples,
+    required this.onTime,
+    required this.late,
+    required this.missed,
   });
 
   final PrayerId prayer;
@@ -35,12 +37,20 @@ class PrayerBreakdown {
   final int due;
   final int explicitNotPrayed;
   final int mosque;
-  final double? medianDelayMinutes;
-  final int delaySamples;
+
+  /// تصنيف التوقيت داخل الفترة: في وقتها / متأخرة في وقتها /
+  /// فائتة (تشمل المسجلة غير مؤدّاة والمؤدّاة بعد نافذتها).
+  /// «غير مسجلة» خارج الثلاثة لأنها قد تكون صُلّيت ولم تُسجَّل.
+  final int onTime;
+  final int late;
+  final int missed;
 
   int get unrecorded => (due - prayed - explicitNotPrayed).clamp(0, due);
   double? get adherence => due == 0 ? null : prayed / due * 100;
   double? get mosquePercent => prayed == 0 ? null : mosque / prayed * 100;
+  double? get onTimePercent => due == 0 ? null : onTime / due * 100;
+  double? get latePercent => due == 0 ? null : late / due * 100;
+  double? get missedPercent => due == 0 ? null : missed / due * 100;
 }
 
 class DailyPrayerStat {
@@ -84,11 +94,12 @@ class PrayerStatsSummary {
     required this.explicitNotPrayed,
     required this.previousAdherence,
     required this.mosqueCount,
-    required this.medianDelayMinutes,
-    required this.delaySamples,
+    required this.onTimeCount,
+    required this.lateCount,
+    required this.missedCount,
     required this.breakdown,
     required this.weakestPrayer,
-    required this.mostDelayedPrayer,
+    required this.mostLatePrayer,
     required this.daily,
     required this.trend,
     required this.completeDays,
@@ -109,15 +120,18 @@ class PrayerStatsSummary {
   /// نسبة الفترة السابقة المساوية في الطول، إن توفرت بياناتها.
   final double? previousAdherence;
   final int mosqueCount;
-  final double? medianDelayMinutes;
-  final int delaySamples;
+
+  /// مجاميع تصنيف التوقيت في الفترة (انظر [PrayerBreakdown]).
+  final int onTimeCount;
+  final int lateCount;
+  final int missedCount;
   final List<PrayerBreakdown> breakdown;
 
   /// أقل صلاة تسجيلًا عند توفر عينة كافية؛ تُعرض كفرصة تحسين.
   final PrayerId? weakestPrayer;
 
-  /// أكبر وسيط تأخير عند توفر عينة كافية.
-  final PrayerId? mostDelayedPrayer;
+  /// أكثر صلاة «متأخرة في وقتها» عند توفر عينة كافية.
+  final PrayerId? mostLatePrayer;
   final List<DailyPrayerStat> daily;
   final List<TrendBucket> trend;
   final int completeDays;
@@ -129,6 +143,9 @@ class PrayerStatsSummary {
   int get unrecorded => (due - prayed - explicitNotPrayed).clamp(0, due);
   double? get adherence => due == 0 ? null : prayed / due * 100;
   double? get mosquePercent => prayed == 0 ? null : mosqueCount / prayed * 100;
+  double? get onTimePercent => due == 0 ? null : onTimeCount / due * 100;
+  double? get latePercent => due == 0 ? null : lateCount / due * 100;
+  double? get missedPercent => due == 0 ? null : missedCount / due * 100;
 
   /// فرق نقاط مئوية عن الفترة السابقة، موجب يعني تحسنًا.
   double? get adherenceDelta {
@@ -143,14 +160,6 @@ DateTime _dayOnly(DateTime date) => DateTime(date.year, date.month, date.day);
 DateTime _addDays(DateTime date, int days) =>
     DateTime(date.year, date.month, date.day + days);
 
-double? _median(List<int> values) {
-  if (values.isEmpty) return null;
-  final sorted = [...values]..sort();
-  final middle = sorted.length ~/ 2;
-  if (sorted.length.isOdd) return sorted[middle].toDouble();
-  return (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
 /// يحسب إحصائيات الصلاة لفترة تنتهي الآن.
 ///
 /// المقام: الصلوات التي دخل وقتها فقط. الأيام السابقة كاملة،
@@ -164,6 +173,13 @@ PrayerStatsSummary computePrayerStats(
   DateTime now, {
   StatsPeriod period = StatsPeriod.month,
   Map<PrayerId, DateTime>? todaySchedule,
+
+  /// مواقيت أيام بمفتاح التاريخ لاشتقاق حدود التصنيف
+  /// (شروق الفجر وثلث/نصف ليل العشاء ونوافذ الباقي).
+  /// السجل بلا مواقيت يومه يُصنَّف بالاحتياط الموثّق في
+  /// prayer_classification.dart.
+  Map<String, DayPrayerTimes> schedules = const {},
+  int lateThresholdMinutes = AppSettings.defaultLateThresholdMinutes,
 }) {
   final today = _dayOnly(now);
   final periodStart = _addDays(today, -(period.days - 1));
@@ -265,14 +281,18 @@ PrayerStatsSummary computePrayerStats(
   }
 
   final breakdown = <PrayerBreakdown>[];
-  final allDelays = <int>[];
   var mosqueCount = 0;
+  var onTimeCount = 0;
+  var lateCount = 0;
+  var missedCount = 0;
   for (final prayer in PrayerId.obligatory) {
     var prayed = 0;
     var due = 0;
     var explicitNotPrayed = 0;
     var mosque = 0;
-    final delays = <int>[];
+    var onTime = 0;
+    var late = 0;
+    var missed = 0;
     for (
       var date = effectiveStart;
       !date.isAfter(today);
@@ -282,20 +302,31 @@ PrayerStatsSummary computePrayerStats(
       due++;
       final record = recordFor(date, prayer);
       if (record == null) continue;
-      if (!record.prayed) {
+      if (record.prayed) {
+        prayed++;
+        if (record.mosque) mosque++;
+      } else {
         explicitNotPrayed++;
-        continue;
       }
-      prayed++;
-      if (record.mosque) mosque++;
-      final delay = record.delayMinutes;
-      if (delay != null) {
-        // التسجيل قبل الأذان يدويًا يعني «في أول وقتها» لا تأخيرًا سالبًا.
-        delays.add(delay.clamp(0, 24 * 60));
+      final category = classifyPrayerRecord(
+        record,
+        day: schedules[dateKeyOf(date)],
+        nextDay: schedules[dateKeyOf(_addDays(date, 1))],
+        lateThresholdMinutes: lateThresholdMinutes,
+      );
+      switch (category) {
+        case PrayerTimingCategory.onTime:
+          onTime++;
+        case PrayerTimingCategory.late:
+          late++;
+        case PrayerTimingCategory.missed:
+          missed++;
       }
     }
     mosqueCount += mosque;
-    allDelays.addAll(delays);
+    onTimeCount += onTime;
+    lateCount += late;
+    missedCount += missed;
     breakdown.add(
       PrayerBreakdown(
         prayer: prayer,
@@ -303,8 +334,9 @@ PrayerStatsSummary computePrayerStats(
         due: due,
         explicitNotPrayed: explicitNotPrayed,
         mosque: mosque,
-        medianDelayMinutes: _median(delays),
-        delaySamples: delays.length,
+        onTime: onTime,
+        late: late,
+        missed: missed,
       ),
     );
   }
@@ -320,14 +352,13 @@ PrayerStatsSummary computePrayerStats(
     }
   }
 
-  PrayerId? mostDelayed;
-  var worstMedian = 0.0;
+  PrayerId? mostLate;
+  var worstLate = 0;
   for (final item in breakdown) {
-    final median = item.medianDelayMinutes;
-    if (median == null || item.delaySamples < 3) continue;
-    if (median > worstMedian) {
-      worstMedian = median;
-      mostDelayed = item.prayer;
+    if (item.due < 3 || item.late == 0) continue;
+    if (item.late > worstLate) {
+      worstLate = item.late;
+      mostLate = item.prayer;
     }
   }
 
@@ -408,11 +439,12 @@ PrayerStatsSummary computePrayerStats(
     explicitNotPrayed: totals.explicitNotPrayed,
     previousAdherence: previousAdherence,
     mosqueCount: mosqueCount,
-    medianDelayMinutes: _median(allDelays),
-    delaySamples: allDelays.length,
+    onTimeCount: onTimeCount,
+    lateCount: lateCount,
+    missedCount: missedCount,
     breakdown: breakdown,
     weakestPrayer: weakest,
-    mostDelayedPrayer: mostDelayed,
+    mostLatePrayer: mostLate,
     daily: daily,
     trend: trend,
     completeDays: completeDays,
@@ -571,12 +603,16 @@ WeeklySummary computeWeeklySummary(
   List<PrayerRecord> records,
   DateTime now, {
   Map<PrayerId, DateTime>? todaySchedule,
+  Map<String, DayPrayerTimes> schedules = const {},
+  int lateThresholdMinutes = AppSettings.defaultLateThresholdMinutes,
 }) {
   final current = computePrayerStats(
     records,
     now,
     period: StatsPeriod.week,
     todaySchedule: todaySchedule,
+    schedules: schedules,
+    lateThresholdMinutes: lateThresholdMinutes,
   );
   // الأسبوع السابق: نفس الحساب منتهيًا قبل ٧ أيام، فتكون
   // فترته هي الأيام السبعة التي تسبق الأسبوع الحالي.
@@ -584,6 +620,8 @@ WeeklySummary computeWeeklySummary(
     records,
     now.subtract(const Duration(days: 7)),
     period: StatsPeriod.week,
+    schedules: schedules,
+    lateThresholdMinutes: lateThresholdMinutes,
   );
 
   PrayerId? bestProgress;
@@ -600,20 +638,16 @@ WeeklySummary computeWeeklySummary(
   }
 
   final weakest = current.weakestPrayer;
-  final mostDelayed = current.mostDelayedPrayer;
+  final mostLate = current.mostLatePrayer;
   final step = !current.hasPrayerData
       ? 'سجّل أول صلاة هذا الأسبوع، وستبدأ الصورة في الظهور هنا.'
       : weakest != null
       ? 'خطوة الأسبوع القادم: اربط ${weakest.arabicName} بعادة ثابتة '
             'قريبة من وقتها، وسجّلها فور أدائها.'
-      : mostDelayed != null &&
-            (current.breakdown
-                        .firstWhere((b) => b.prayer == mostDelayed)
-                        .medianDelayMinutes ??
-                    0) >=
-                30
-      ? 'خطوة الأسبوع القادم: قدّم ${mostDelayed.arabicName} قليلًا '
-            'نحو أول وقتها متى تيسّر.'
+      : mostLate != null &&
+            current.breakdown.firstWhere((b) => b.prayer == mostLate).late >= 2
+      ? 'خطوة الأسبوع القادم: قدّم ${mostLate.arabicName} قليلًا '
+            'نحو أول وقتها متى تيسّر، فهي الأكثر تأخرًا هذا الأسبوع.'
       : 'خطوة الأسبوع القادم: حافظ على الإيقاع نفسه بهدوء، '
             'فالثبات القليل الدائم خير من الكثير المنقطع.';
 

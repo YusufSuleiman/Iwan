@@ -4,15 +4,24 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:layoutDirection="rtl"
-    android:background="@drawable/widget_background"
-    android:padding="14dp">
+    android:layoutDirection="rtl">
+
+    <!-- خلفية مولّدة: سماء وقت الصلاة بإطار الثيم -->
+    <ImageView
+        android:id="@+id/widget_sky"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_background"
+        android:contentDescription="@null" />
 
     <!-- قوس داخلي رفيع كزخرفة خلف النص -->
     <ImageView
+        android:id="@+id/widget_arch"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_gravity="center"
+        android:layout_margin="14dp"
         android:src="@drawable/widget_arch"
         android:scaleType="fitCenter"
         android:contentDescription="@null" />
@@ -22,7 +31,8 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingHorizontal="18dp">
+        android:paddingHorizontal="32dp"
+        android:paddingVertical="14dp">
 
         <!-- التاريخان في ركنين متقابلين: الميلادي يمينًا (بداية
              RTL) والهجري يسارًا، كرأس شاشة اليوم -->

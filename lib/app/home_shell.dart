@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
+import 'theme.dart';
 import '../features/qada/qada_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/stats/stats_screen.dart';
@@ -60,7 +61,7 @@ class _HomeShellState extends State<HomeShell> {
         child: Container(
           margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
           decoration: BoxDecoration(
-            color: scheme.surfaceContainerLow,
+            color: IwanPalette.of(context).nav,
             borderRadius: BorderRadius.circular(28),
             border: Border.all(color: scheme.outlineVariant),
             boxShadow: [

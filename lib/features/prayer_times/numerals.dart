@@ -82,7 +82,8 @@ String formatMinutes(int minutes, NumeralSystem system) {
   return '${formatNumber(minutes, system)} $unit';
 }
 
-/// وصف هادئ للتأخير عن الأذان: «بعد الأذان بـ٢٥ دقيقة».
+/// وصف محايد للفرق عن الأذان: «بعد الأذان بـ٢٥ دقيقة».
+/// لا يعني تأخرًا؛ حكم التوقيت من تصنيف الصلاة.
 String formatDelay(int minutes, NumeralSystem system) {
   if (minutes <= 0) return 'في أول وقتها';
   if (minutes < 60) {

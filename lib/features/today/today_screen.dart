@@ -9,14 +9,19 @@ import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
 import '../qibla/qibla.dart';
 import '../records/day_detail_screen.dart';
+import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
+import 'arch_sky.dart';
 
 enum _PrayerState { prayed, current, next, missed, upcoming }
 
 class TodayScreen extends StatefulWidget {
-  const TodayScreen({super.key, required this.state});
+  const TodayScreen({super.key, required this.state, this.nowOverride});
 
   final AppState state;
+
+  /// وقت ثابت للاختبارات ولقطات سماء الصلوات؛ null للوقت الحقيقي.
+  final DateTime? nowOverride;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -24,14 +29,28 @@ class TodayScreen extends StatefulWidget {
 
 class _TodayScreenState extends State<TodayScreen> {
   Timer? _ticker;
-  DateTime _now = DateTime.now();
+  late DateTime _now = widget.nowOverride ?? DateTime.now();
+
+  /// مواقيت الغد لنهاية نافذة العشاء عند فجرها؛ تُحدَّث مع كل بناء.
+  DayPrayerTimes? _tomorrow;
 
   @override
   void initState() {
     super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
-    });
+    if (widget.nowOverride == null) {
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _now = DateTime.now());
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(TodayScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.nowOverride != null &&
+        widget.nowOverride != oldWidget.nowOverride) {
+      _now = widget.nowOverride!;
+    }
   }
 
   @override
@@ -53,6 +72,7 @@ class _TodayScreenState extends State<TodayScreen> {
           final settings = state.settings;
           final today = state.dayFor(_now);
           final tomorrow = state.dayFor(_now.add(const Duration(days: 1)));
+          _tomorrow = tomorrow;
           final next = today == null ? null : _nextPrayer(today, tomorrow);
           final current = today == null ? null : _currentPrayer(today);
           final prayedCount = today == null
@@ -158,6 +178,11 @@ class _TodayScreenState extends State<TodayScreen> {
                 )
               else ...[
                 _HeroCard(
+                  sky: resolveArchSky(
+                    today: today,
+                    tomorrow: tomorrow,
+                    now: _now,
+                  ),
                   current: current,
                   currentPrayed:
                       current != null &&
@@ -218,7 +243,12 @@ class _TodayScreenState extends State<TodayScreen> {
                 Container(
                   decoration: BoxDecoration(
                     color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  // حدّ البطاقة فوق المحتوى حتى لا يقطعه تظليل
+                  // الصلاة الحالية عند الزوايا المدوّرة.
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: scheme.outlineVariant),
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -232,6 +262,8 @@ class _TodayScreenState extends State<TodayScreen> {
                             color: scheme.outlineVariant,
                           ),
                         _PrayerRow(
+                          isFirst: i == 0,
+                          isLast: i == PrayerId.obligatory.length - 1,
                           prayer: PrayerId.obligatory[i],
                           time: today[PrayerId.obligatory[i]],
                           numerals: settings.numerals,
@@ -242,6 +274,11 @@ class _TodayScreenState extends State<TodayScreen> {
                             next,
                           ),
                           record: state.recordFor(_now, PrayerId.obligatory[i]),
+                          category: _categoryFor(
+                            today,
+                            tomorrow,
+                            PrayerId.obligatory[i],
+                          ),
                           onMark: () => state.markPrayed(
                             _now,
                             PrayerId.obligatory[i],
@@ -274,6 +311,21 @@ class _TodayScreenState extends State<TodayScreen> {
           );
         },
       ),
+    );
+  }
+
+  PrayerTimingCategory? _categoryFor(
+    DayPrayerTimes today,
+    DayPrayerTimes? tomorrow,
+    PrayerId prayer,
+  ) {
+    final record = widget.state.recordFor(_now, prayer);
+    if (record == null || !record.prayed) return null;
+    return classifyPrayerRecord(
+      record,
+      day: today,
+      nextDay: tomorrow,
+      lateThresholdMinutes: widget.state.settings.lateThresholdMinutes,
     );
   }
 
@@ -316,16 +368,8 @@ class _TodayScreenState extends State<TodayScreen> {
     return null;
   }
 
-  DateTime _windowEnd(DayPrayerTimes today, PrayerId prayer) {
-    return switch (prayer) {
-      PrayerId.fajr => today[PrayerId.sunrise],
-      PrayerId.dhuhr => today[PrayerId.asr],
-      PrayerId.asr => today[PrayerId.maghrib],
-      PrayerId.maghrib => today[PrayerId.isha],
-      PrayerId.isha => DateTime(_now.year, _now.month, _now.day + 1),
-      PrayerId.sunrise => today[prayer],
-    };
-  }
+  DateTime _windowEnd(DayPrayerTimes today, PrayerId prayer) =>
+      prayerWindowEnd(today, _tomorrow, prayer);
 
   String _windowEndLabel(PrayerId prayer) {
     return switch (prayer) {
@@ -333,7 +377,7 @@ class _TodayScreenState extends State<TodayScreen> {
       PrayerId.dhuhr => 'العصر',
       PrayerId.asr => 'المغرب',
       PrayerId.maghrib => 'العشاء',
-      PrayerId.isha => 'منتصف الليل',
+      PrayerId.isha => 'الفجر',
       PrayerId.sunrise => 'الشروق',
     };
   }
@@ -377,7 +421,7 @@ class _DayDots extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: i < prayedCount
-                  ? IwanColors.emeraldBright
+                  ? Theme.of(context).colorScheme.primary
                   : scheme.outlineVariant,
             ),
           ),
@@ -388,6 +432,7 @@ class _DayDots extends StatelessWidget {
 
 class _HeroCard extends StatelessWidget {
   const _HeroCard({
+    required this.sky,
     required this.current,
     required this.currentPrayed,
     required this.next,
@@ -399,6 +444,7 @@ class _HeroCard extends StatelessWidget {
     required this.onMarkCurrent,
   });
 
+  final ArchSkyState sky;
   final PrayerId? current;
   final bool currentPrayed;
   final ({PrayerId id, DateTime time, bool isTomorrow})? next;
@@ -414,15 +460,28 @@ class _HeroCard extends StatelessWidget {
     final theme = Theme.of(context);
     const fg = IwanColors.heroForeground;
 
-    return ArchCard(
-      padding: const EdgeInsets.fromLTRB(28, 48, 28, 22),
-      child: current != null
-          ? _currentContent(theme, fg)
-          : _nextContent(theme, fg),
+    // قوس طويل كالتصور: السماء هي البطل. المسافات الإضافية
+    // تقلّ على الشاشات الضيقة ومع تكبير الخط حتى لا يتضخم
+    // القوس بلا داعٍ، والمحتوى يطول بحرية داخل التمرير.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(1);
+        var air = 1.0;
+        if (constraints.maxWidth < 340) air *= 0.62;
+        if (textScale > 1.15) air *= 0.55;
+        return ArchCard(
+          sky: sky,
+          tall: true,
+          padding: EdgeInsets.fromLTRB(28, 56, 28, 30 * air + 8),
+          child: current != null
+              ? _currentContent(theme, fg, air)
+              : _nextContent(theme, fg, air),
+        );
+      },
     );
   }
 
-  Widget _currentContent(ThemeData theme, Color fg) {
+  Widget _currentContent(ThemeData theme, Color fg, double air) {
     final total = windowEnd!.difference(windowStart!).inSeconds;
     final elapsed = now.difference(windowStart!).inSeconds;
     final fraction = total <= 0 ? 0.0 : (elapsed / total).clamp(0.0, 1.0);
@@ -437,7 +496,7 @@ class _HeroCard extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           current!.arabicName,
-          style: theme.textTheme.displaySmall?.copyWith(
+          style: theme.textTheme.displayMedium?.copyWith(
             color: fg,
             fontWeight: FontWeight.bold,
           ),
@@ -450,13 +509,21 @@ class _HeroCard extends StatelessWidget {
             color: fg.withValues(alpha: 0.9),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 4),
+        Text(
+          sky.phaseLabel,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: const Color(0xFFF3E5BB),
+            shadows: const [Shadow(color: Color(0x8C000000), blurRadius: 10)],
+          ),
+        ),
+        SizedBox(height: 54 * air + 6),
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
           child: LinearProgressIndicator(
             value: fraction,
             minHeight: 6,
-            color: IwanColors.goldDark,
+            color: const Color(0xFFE8C877),
             backgroundColor: fg.withValues(alpha: 0.25),
           ),
         ),
@@ -488,12 +555,12 @@ class _HeroCard extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 34 * air + 6),
         if (currentPrayed)
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.check_circle, color: IwanColors.goldDark),
+              const Icon(Icons.check_circle, color: Color(0xFFE8C877)),
               const SizedBox(width: 8),
               Text(
                 'صُلّيت، تقبّل الله',
@@ -505,19 +572,19 @@ class _HeroCard extends StatelessWidget {
           FilledButton(
             onPressed: onMarkCurrent,
             style: FilledButton.styleFrom(
-              backgroundColor: IwanColors.gold,
+              backgroundColor: const Color(0xFFC2A15C),
               foregroundColor: const Color(0xFF2A2110),
               padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 12),
             ),
             child: Text('صلّيت ${current!.arabicName}'),
           ),
         if (next != null) ...[
-          const SizedBox(height: 12),
+          SizedBox(height: 18 * air + 4),
           Text(
             // When the current window ends at the next prayer, the
             // "متبقٍّ من وقتها" countdown above already covers it;
             // only add a second countdown when the times differ
-            // (Fajr ends at sunrise, Isha at midnight).
+            // (Fajr ends at sunrise, Isha at next Fajr).
             'التالية ${next!.id.arabicName} '
             '${formatTime(next!.time, numerals)}'
             '${next!.time == windowEnd ? '' : ' • بعد ${formatCountdown(next!.time.difference(now), numerals)}'}',
@@ -530,7 +597,7 @@ class _HeroCard extends StatelessWidget {
     );
   }
 
-  Widget _nextContent(ThemeData theme, Color fg) {
+  Widget _nextContent(ThemeData theme, Color fg, double air) {
     return Column(
       children: [
         Text(
@@ -542,18 +609,27 @@ class _HeroCard extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           next?.id.arabicName ?? '—',
-          style: theme.textTheme.displaySmall?.copyWith(
+          style: theme.textTheme.displayMedium?.copyWith(
             color: fg,
             fontWeight: FontWeight.bold,
           ),
         ),
         const SizedBox(height: 4),
+        Text(
+          sky.phaseLabel,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: const Color(0xFFF3E5BB),
+            shadows: const [Shadow(color: Color(0x8C000000), blurRadius: 10)],
+          ),
+        ),
+        SizedBox(height: 64 * air + 8),
         if (next != null)
           Text(
             'متبقٍّ ${formatCountdown(next!.time.difference(now), numerals)}'
             '  •  ${formatTime(next!.time, numerals)}',
             style: theme.textTheme.titleLarge?.copyWith(color: fg),
           ),
+        SizedBox(height: 44 * air),
       ],
     );
   }
@@ -561,22 +637,32 @@ class _HeroCard extends StatelessWidget {
 
 class _PrayerRow extends StatelessWidget {
   const _PrayerRow({
+    required this.isFirst,
+    required this.isLast,
     required this.prayer,
     required this.time,
     required this.numerals,
     required this.state,
     required this.record,
+    required this.category,
     required this.onMark,
     required this.onUnmark,
     required this.onAddToQada,
     required this.onMosque,
   });
 
+  /// موضع الصف في البطاقة المجمّعة، لتدوير زوايا التظليل
+  /// والحدّ مع زوايا البطاقة (٢٠) بدل تربيعهما فوقها.
+  final bool isFirst;
+  final bool isLast;
   final PrayerId prayer;
   final DateTime time;
   final NumeralSystem numerals;
   final _PrayerState state;
   final PrayerRecord? record;
+
+  /// تصنيف التوقيت إن سُجّلت مؤدّاة.
+  final PrayerTimingCategory? category;
   final VoidCallback onMark;
   final VoidCallback onUnmark;
   final VoidCallback onAddToQada;
@@ -589,20 +675,29 @@ class _PrayerRow extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final amber = isDark ? IwanColors.amberDark : IwanColors.amber;
 
+    final palette = IwanPalette.of(context);
     final background = switch (state) {
-      _PrayerState.current =>
-        isDark
-            ? IwanColors.emerald.withValues(alpha: 0.35)
-            : IwanColors.sand.withValues(alpha: 0.55),
+      _PrayerState.current => palette.soft,
       _PrayerState.missed => amber.withValues(alpha: isDark ? 0.14 : 0.10),
       _ => Colors.transparent,
     };
 
+    // زوايا التظليل والحدّ الذهبي داخل زوايا البطاقة (١٨):
+    // الصف الحالي مزاح ١dp للداخل ومدوّر ١٧، فحدّه الذهبي
+    // نظيف ومقصوص داخل البطاقة بلا ازدواج عند الحواف.
+    final rowRadius = BorderRadius.vertical(
+      top: isFirst ? const Radius.circular(17) : Radius.zero,
+      bottom: isLast ? const Radius.circular(17) : Radius.zero,
+    );
     return Container(
+      margin: state == _PrayerState.current
+          ? EdgeInsets.fromLTRB(1, isFirst ? 1 : 0, 1, isLast ? 1 : 0)
+          : EdgeInsets.zero,
       decoration: BoxDecoration(
         color: background,
+        borderRadius: rowRadius,
         border: state == _PrayerState.current
-            ? Border.all(color: IwanColors.gold, width: 1.4)
+            ? Border.all(color: palette.accent, width: 1.4)
             : null,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -629,7 +724,7 @@ class _PrayerRow extends StatelessWidget {
                     ),
                     if (state == _PrayerState.current) ...[
                       const SizedBox(width: 8),
-                      const _Chip(label: 'الآن', color: IwanColors.gold),
+                      _Chip(label: 'الآن', color: palette.accent),
                     ] else if (state == _PrayerState.next) ...[
                       const SizedBox(width: 8),
                       _Chip(label: 'التالية', color: scheme.secondary),
@@ -671,7 +766,7 @@ class _PrayerRow extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'صُلّيت ${formatTime(record!.prayedAt!, numerals)}'
-                      '${record!.delayMinutes == null ? '' : ' • ${formatDelay(record!.delayMinutes!, numerals)}'}',
+                      '${category == null ? '' : ' • ${category!.arabicLabel}'}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -743,15 +838,15 @@ class _StateIcon extends StatelessWidget {
       _PrayerState.prayed => Container(
         width: 24,
         height: 24,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: IwanColors.emeraldBright,
+          color: scheme.primary,
         ),
         child: const Icon(Icons.check, size: 16, color: Colors.white),
       ),
       _PrayerState.current => Icon(
         Icons.radio_button_checked,
-        color: IwanColors.gold,
+        color: scheme.secondary,
         size: 24,
       ),
       _PrayerState.missed => Icon(
@@ -780,10 +875,8 @@ class _Chip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: color == IwanColors.gold ? const Color(0xFF8A6D2F) : color,
-          fontWeight: FontWeight.bold,
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: color, fontWeight: FontWeight.bold),
       ),
     );
   }

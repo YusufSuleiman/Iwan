@@ -30,7 +30,7 @@ import 'fake_prayer_source.dart';
 import 'package:iwan/app/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _outputDir = '/home/hatch/workspace/your_files/iwan-screenshots';
+const _outputDir = '/home/hatch/workspace/your_files/iwan-timing-screens';
 const _fontFamily = 'NotoSansArabic';
 
 const _tabs = <(String slug, String label)>[
@@ -163,9 +163,13 @@ void main() {
         await tester.pump(const Duration(milliseconds: 120));
         await _capture(tester, boundaryKey, '$slug-$suffix.png');
         if (slug == 'stats') {
-          // شاشة الإحصائيات طويلة: لقطتان إضافيتان للاتجاه والتفصيل
-          // ثم القضاء والعبادات وسجل الأيام.
-          await tester.drag(find.byType(ListView), const Offset(0, -760));
+          // شاشة الإحصائيات طويلة: بطاقات تصنيف التوقيت ثم
+          // الاتجاه والتفصيل ثم القضاء والعبادات وسجل الأيام.
+          await tester.drag(find.byType(ListView), const Offset(0, -560));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 120));
+          await _capture(tester, boundaryKey, 'stats-categories-$suffix.png');
+          await tester.drag(find.byType(ListView), const Offset(0, -700));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 120));
           await _capture(tester, boundaryKey, 'stats-trend-$suffix.png');
@@ -173,6 +177,21 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 120));
           await _capture(tester, boundaryKey, 'stats-lower-$suffix.png');
+        }
+        if (slug == 'settings') {
+          // قسم تصنيف وقت الصلاة أسفل الإعدادات.
+          await tester.scrollUntilVisible(
+            find.text('تصنيف وقت الصلاة'),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 120));
+          await _capture(
+            tester,
+            boundaryKey,
+            'settings-classification-$suffix.png',
+          );
         }
       }
     });
@@ -205,9 +224,18 @@ List<PrayerRecord> _sampleRecords() {
       if ((offset + prayer.index) % 9 == 4) continue;
       final (hour, minute) = times[prayer]!;
       final scheduled = DateTime(day.year, day.month, day.day, hour, minute);
-      final delay = prayer == PrayerId.fajr
-          ? 25 + (offset % 3) * 10
-          : 5 + (offset + prayer.index) % 4 * 5;
+      // نمط توقيت متنوع لتظهر الفئات الثلاث في اللقطات:
+      // فجر بعد الشروق أحيانًا (فائتة)، وظهر/عصر بعد حدّ
+      // ٤٠ دقيقة أحيانًا (متأخرة)، وعشاء بعد ثلث الليل
+      // أحيانًا وبعد فجر الغد مرة (فائتة)، ومسجد أحيانًا.
+      final delay = switch (prayer) {
+        PrayerId.fajr => offset % 5 == 0 && offset != 0 ? 100 : 25,
+        PrayerId.dhuhr => offset == 0 || offset % 4 == 0 ? 55 : 10,
+        PrayerId.asr => offset % 3 == 0 ? 55 : 10,
+        PrayerId.maghrib => 8,
+        PrayerId.isha => offset == 6 ? 700 : (offset % 4 == 0 ? 200 : 15),
+        PrayerId.sunrise => 0,
+      };
       records.add(
         PrayerRecord(
           dateKey: dateKeyOf(day),
@@ -215,7 +243,9 @@ List<PrayerRecord> _sampleRecords() {
           prayed: true,
           scheduledAt: scheduled,
           prayedAt: scheduled.add(Duration(minutes: delay)),
-          mosque: prayer == PrayerId.fajr || prayer == PrayerId.maghrib,
+          mosque:
+              (prayer == PrayerId.fajr && offset % 5 != 0) ||
+              prayer == PrayerId.maghrib,
         ),
       );
     }

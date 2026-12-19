@@ -45,6 +45,20 @@ enum NumeralSystem {
 
 enum LocationMode { gps, manual }
 
+/// ثيم ألوان التطبيق. الزمردي هو الافتراضي وهوية إيوان الأصلية؛
+/// سماء قوس اليوم مستقلة عن الثيم وتتبع وقت الصلاة.
+enum IwanThemeId {
+  emerald('الزمردي', 'الحالي — الافتراضي'),
+  andalusi('الأندلسي', 'زليج وقرميد'),
+  layli('الليلي', 'سماء وهلال'),
+  manuscript('المخطوطة', 'ورق وحبر'),
+  violet('البنفسجي', 'برقوقي ووردي');
+
+  const IwanThemeId(this.arabicName, this.tagline);
+  final String arabicName;
+  final String tagline;
+}
+
 /// إيقاع الصدقة: أسبوعي في يوم مختار، أو شهري.
 enum CharityCadence {
   weekly('أسبوعيًا'),
@@ -225,6 +239,8 @@ class AppSettings {
     this.fastingMonthlyTarget = 3,
     this.hijriAdjustment = 0,
     this.worshipRemindersEnabled = false,
+    this.lateThresholdMinutes = defaultLateThresholdMinutes,
+    this.themeId = IwanThemeId.emerald,
   });
 
   final PrayerTimesSourceKind source;
@@ -270,6 +286,16 @@ class AppSettings {
   /// مغلقة افتراضيًا حتى لا تفاجئ المستخدم؛ تُفعَّل من شاشة العبادات.
   final bool worshipRemindersEnabled;
 
+  /// بعد كم دقيقة من الأذان تُعدّ الظهر والعصر والمغرب
+  /// «متأخرة في وقتها». الفجر والعشاء لهما قاعدتان تلقائيتان
+  /// (الشروق وثلث الليل) لا يدخل فيهما هذا الحدّ.
+  final int lateThresholdMinutes;
+
+  /// ثيم الألوان المختار من الإعدادات.
+  final IwanThemeId themeId;
+
+  static const defaultLateThresholdMinutes = 40;
+
   bool get hasCoordinates => latitude != null && longitude != null;
 
   /// إحداثيات القاهرة كاحتياط للحساب المحلي عند غياب GPS
@@ -306,6 +332,9 @@ class AppSettings {
     int? fastingMonthlyTarget,
     int? hijriAdjustment,
     bool? worshipRemindersEnabled,
+    int? lateThresholdMinutes,
+    IwanThemeId? themeId,
+    bool clearCoordinates = false,
   }) {
     return AppSettings(
       source: source ?? this.source,
@@ -315,8 +344,8 @@ class AppSettings {
       locationMode: locationMode ?? this.locationMode,
       city: city ?? this.city,
       country: country ?? this.country,
-      latitude: latitude ?? this.latitude,
-      longitude: longitude ?? this.longitude,
+      latitude: clearCoordinates ? null : (latitude ?? this.latitude),
+      longitude: clearCoordinates ? null : (longitude ?? this.longitude),
       adjustments: adjustments ?? this.adjustments,
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       reminderPattern: reminderPattern ?? this.reminderPattern,
@@ -332,14 +361,18 @@ class AppSettings {
       hijriAdjustment: hijriAdjustment ?? this.hijriAdjustment,
       worshipRemindersEnabled:
           worshipRemindersEnabled ?? this.worshipRemindersEnabled,
+      lateThresholdMinutes: lateThresholdMinutes ?? this.lateThresholdMinutes,
+      themeId: themeId ?? this.themeId,
     );
   }
 
   /// بصمة الإعدادات المؤثرة في جلب API، لتحديد صلاحية النسخة المخزّنة.
   /// التعديلات بالدقائق والأرقام لا تدخل فيها لأنها تُطبَّق عند العرض.
   String get apiCacheSignature {
-    final location = locationMode == LocationMode.gps && hasCoordinates
-        ? 'gps:${latitude!.toStringAsFixed(3)},'
+    // إحداثيات معروفة (GPS أو مدينة من القائمة) تتقدم على الاسم،
+    // فتتطابق بصمة الكاش مع ما يُطلب فعلًا من الخدمة.
+    final location = hasCoordinates
+        ? 'coords:${latitude!.toStringAsFixed(3)},'
               '${longitude!.toStringAsFixed(3)}'
         : 'city:${city.trim().toLowerCase()},'
               '${country.trim().toLowerCase()}';
@@ -373,6 +406,8 @@ class AppSettings {
     'fastingMonthlyTarget': fastingMonthlyTarget,
     'hijriAdjustment': hijriAdjustment,
     'worshipRemindersEnabled': worshipRemindersEnabled,
+    'lateThresholdMinutes': lateThresholdMinutes,
+    'themeId': themeId.name,
   };
 
   static AppSettings fromJson(Map<String, dynamic> json) {
@@ -437,6 +472,19 @@ class AppSettings {
       hijriAdjustment: _clampInt(json['hijriAdjustment'], -1, 1, 0),
       worshipRemindersEnabled:
           json['worshipRemindersEnabled'] as bool? ?? false,
+      // غائب في النسخ الأقدم: الافتراضي ٤٠ دقيقة.
+      lateThresholdMinutes: _clampInt(
+        json['lateThresholdMinutes'],
+        5,
+        180,
+        defaultLateThresholdMinutes,
+      ),
+      // غائب في النسخ الأقدم: الزمردي الافتراضي.
+      themeId: enumByName(
+        IwanThemeId.values,
+        json['themeId'] as String?,
+        IwanThemeId.emerald,
+      ),
     );
   }
 }
