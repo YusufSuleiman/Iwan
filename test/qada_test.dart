@@ -253,9 +253,10 @@ void main() {
       await tester.pump();
 
       // المتبقي ١٤٩، والفجر ٢٩، والاقتراح للظهر (أكبر رصيد ٣٠).
-      expect(find.textContaining('المتبقي ١٤٩'), findsOneWidget);
+      expect(find.text('المتبقي من القضاء'), findsOneWidget);
+      expect(find.text('١٤٩'), findsOneWidget);
       expect(find.textContaining('متبقٍّ ٢٩'), findsOneWidget);
-      expect(find.textContaining('اقتراح للبدء: قضاء الظهر'), findsOneWidget);
+      expect(find.textContaining('اقتراح اليوم: قضاء الظهر'), findsOneWidget);
 
       // خصم سريع من بطاقة الاقتراح ثم تراجع من الشريط.
       await tester.tap(find.text('سجّلت قضاء').first);

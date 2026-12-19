@@ -1,6 +1,7 @@
 import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Scrollable;
 import 'package:iwan/app/app_state.dart';
 import 'package:iwan/app/iwan_app.dart';
 import 'package:iwan/features/prayer_times/prayer_repository.dart';
@@ -30,8 +31,19 @@ void main() {
     expect(find.text('إيوان'), findsWidgets);
     expect(find.text('اليوم'), findsWidgets);
     expect(find.text('القضاء'), findsWidgets);
-    expect(find.text('الصلاة التالية'), findsOneWidget);
-    expect(find.text('صلّيت'), findsWidgets);
+    // القوس يعرض الصلاة الحالية أو التالية حسب وقت التشغيل.
+    expect(
+      find.textContaining('وقت صلاة').evaluate().isNotEmpty ||
+          find.text('الصلاة التالية').evaluate().isNotEmpty,
+      isTrue,
+    );
+    // زر «صلّيت» يظهر للصلاة الحالية فقط، فلا يوجد قبل أول صلاة.
+    await tester.scrollUntilVisible(
+      find.text('صلوات اليوم'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('صلوات اليوم'), findsOneWidget);
     // مواقيت حقيقية بأرقام عربية مشرقية.
     expect(find.text('٠٥:١٢'), findsOneWidget);
     expect(find.text('١٨:٢١'), findsOneWidget);

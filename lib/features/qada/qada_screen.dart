@@ -4,6 +4,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
+import '../../app/theme.dart';
+import '../../shared/widgets/arch_card.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
 import 'qada_models.dart';
@@ -43,7 +45,9 @@ class QadaScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              _SummaryCard(balances: balances, numerals: numerals),
+              _SummaryHero(balances: balances, numerals: numerals),
+              const SizedBox(height: 12),
+              _QuickStats(balances: balances, numerals: numerals),
               if (balances.suggestedNext != null) ...[
                 const SizedBox(height: 12),
                 _SuggestionCard(
@@ -56,16 +60,39 @@ class QadaScreen extends StatelessWidget {
               const SizedBox(height: 18),
               Text('أرصدة الصلوات', style: theme.textTheme.titleMedium),
               const SizedBox(height: 10),
-              for (final prayer in PrayerId.obligatory) ...[
-                _BalanceCard(
-                  prayer: prayer,
-                  balance: balances[prayer],
-                  numerals: numerals,
-                  onDeduct: () => _deduct(context, prayer),
-                  onAdjust: () => _showAdjustDialog(context, prayer),
+              Container(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: theme.colorScheme.outlineVariant),
                 ),
-                const SizedBox(height: 10),
-              ],
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < PrayerId.obligatory.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 1,
+                          indent: 16,
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      _BalanceRow(
+                        prayer: PrayerId.obligatory[i],
+                        balance: balances[PrayerId.obligatory[i]],
+                        progress: _prayerProgress(
+                          movements,
+                          PrayerId.obligatory[i],
+                        ),
+                        numerals: numerals,
+                        onDeduct: () =>
+                            _deduct(context, PrayerId.obligatory[i]),
+                        onAdjust: () =>
+                            _showAdjustDialog(context, PrayerId.obligatory[i]),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
               const SizedBox(height: 8),
               Text('سجل الحركة', style: theme.textTheme.titleMedium),
               const SizedBox(height: 10),
@@ -95,6 +122,23 @@ class QadaScreen extends StatelessWidget {
         },
       ),
     );
+  }
+
+  /// نسبة ما قُضي مما أُضيف لصلاة واحدة، من سجل الحركة.
+  double? _prayerProgress(List<QadaMovement> movements, PrayerId prayer) {
+    var added = 0;
+    var paid = 0;
+    for (final movement in movements) {
+      if (movement.prayer != prayer) continue;
+      if (movement.type == QadaMovementType.add && movement.delta > 0) {
+        added += movement.delta;
+      }
+      if (movement.type == QadaMovementType.deduct && movement.delta < 0) {
+        paid += -movement.delta;
+      }
+    }
+    if (added == 0) return null;
+    return (paid / added).clamp(0.0, 1.0);
   }
 
   Future<void> _deduct(BuildContext context, PrayerId prayer) async {
@@ -197,8 +241,8 @@ class QadaScreen extends StatelessWidget {
   }
 }
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.balances, required this.numerals});
+class _SummaryHero extends StatelessWidget {
+  const _SummaryHero({required this.balances, required this.numerals});
 
   final QadaBalances balances;
   final NumeralSystem numerals;
@@ -206,50 +250,133 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    const fg = IwanColors.heroForeground;
     final progress = balances.progress;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              balances.isEmpty
-                  ? 'لا رصيد قضاء متبقٍّ'
-                  : 'المتبقي ${formatNumber(balances.totalRemaining, numerals)} صلاة',
-              style: theme.textTheme.titleLarge,
+    return ArchCard(
+      padding: const EdgeInsets.fromLTRB(28, 40, 28, 20),
+      child: Column(
+        children: [
+          Text(
+            balances.isEmpty ? 'لا رصيد قضاء متبقٍّ' : 'المتبقي من القضاء',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: fg.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            formatNumber(balances.totalRemaining, numerals),
+            style: theme.textTheme.displayMedium?.copyWith(
+              color: fg,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            'صلاة',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: fg.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            balances.totalAdded == 0
+                ? 'أضف ما تريد قضاءه، ولو تقديرًا، وسنتتبعه معًا خطوة بخطوة.'
+                : 'قضيتَ ${formatNumber(balances.totalPaid, numerals)} '
+                      'من ${formatNumber(balances.totalAdded, numerals)} أُضيفت. '
+                      'كل صلاة تُقضى خطوة حقيقية.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: fg.withValues(alpha: 0.9),
+              height: 1.6,
+            ),
+          ),
+          if (progress != null) ...[
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 10,
+                color: IwanColors.goldDark,
+                backgroundColor: fg.withValues(alpha: 0.25),
+              ),
             ),
             const SizedBox(height: 6),
             Text(
-              balances.totalAdded == 0
-                  ? 'أضف ما تريد قضاءه، ولو تقديرًا، وسنتتبعه معًا خطوة بخطوة.'
-                  : 'قضيتَ ${formatNumber(balances.totalPaid, numerals)} '
-                        'من ${formatNumber(balances.totalAdded, numerals)} أُضيفت. '
-                        'كل صلاة تُقضى خطوة حقيقية.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-                height: 1.7,
+              'أنجزت ${formatPercent(progress * 100, numerals)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: fg.withValues(alpha: 0.9),
               ),
             ),
-            if (progress != null) ...[
-              const SizedBox(height: 14),
-              LinearProgressIndicator(
-                value: progress,
-                minHeight: 8,
-                borderRadius: BorderRadius.circular(8),
-                color: scheme.secondary,
-                backgroundColor: scheme.surfaceContainerHighest,
-              ),
-              const SizedBox(height: 6),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickStats extends StatelessWidget {
+  const _QuickStats({required this.balances, required this.numerals});
+
+  final QadaBalances balances;
+  final NumeralSystem numerals;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = balances.progress;
+    return Row(
+      children: [
+        _StatCell(
+          label: 'أُضيفت',
+          value: formatNumber(balances.totalAdded, numerals),
+        ),
+        const SizedBox(width: 10),
+        _StatCell(
+          label: 'قُضيت',
+          value: formatNumber(balances.totalPaid, numerals),
+        ),
+        const SizedBox(width: 10),
+        _StatCell(
+          label: 'الإنجاز',
+          value: progress == null
+              ? '—'
+              : formatPercent(progress * 100, numerals),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatCell extends StatelessWidget {
+  const _StatCell({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            children: [
               Text(
-                formatPercent(progress * 100, numerals),
+                value,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -283,9 +410,9 @@ class _SuggestionCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'اقتراح للبدء: قضاء ${prayer.arabicName} '
-                '(متبقٍّ ${formatNumber(balance, numerals)}). '
-                'مجرد اقتراح تنظيمي، والترتيب لك.',
+                'اقتراح اليوم: قضاء ${prayer.arabicName} '
+                '(متبقٍّ ${formatNumber(balance, numerals)}).\n'
+                'اقتراح تنظيمي فقط، والترتيب لك.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSecondaryContainer,
                   height: 1.6,
@@ -304,10 +431,11 @@ class _SuggestionCard extends StatelessWidget {
   }
 }
 
-class _BalanceCard extends StatelessWidget {
-  const _BalanceCard({
+class _BalanceRow extends StatelessWidget {
+  const _BalanceRow({
     required this.prayer,
     required this.balance,
+    required this.progress,
     required this.numerals,
     required this.onDeduct,
     required this.onAdjust,
@@ -315,6 +443,7 @@ class _BalanceCard extends StatelessWidget {
 
   final PrayerId prayer;
   final int balance;
+  final double? progress;
   final NumeralSystem numerals;
   final VoidCallback onDeduct;
   final VoidCallback onAdjust;
@@ -323,38 +452,63 @@ class _BalanceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(prayer.arabicName, style: theme.textTheme.titleMedium),
-                  Text(
-                    balance == 0
-                        ? 'لا متبقٍّ'
-                        : 'متبقٍّ ${formatNumber(balance, numerals)}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        prayer.arabicName,
+                        style: theme.textTheme.titleMedium,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        balance == 0
+                            ? 'لا متبقٍّ'
+                            : 'متبقٍّ ${formatNumber(balance, numerals)}',
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (progress != null) ...[
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 5,
+                      color: scheme.secondary,
+                      backgroundColor: scheme.surfaceContainerHighest,
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-            IconButton(
-              tooltip: 'تعديل يدوي',
-              onPressed: onAdjust,
-              icon: const Icon(Icons.tune_outlined),
-            ),
-            FilledButton.tonal(
-              onPressed: onDeduct,
-              child: const Text('سجّلت قضاء'),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'تعديل يدوي',
+            onPressed: onAdjust,
+            icon: const Icon(Icons.tune_outlined),
+          ),
+          FilledButton.tonal(
+            onPressed: onDeduct,
+            child: const Text('سجّلت قضاء'),
+          ),
+        ],
       ),
     );
   }

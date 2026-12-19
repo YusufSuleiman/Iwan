@@ -1,52 +1,71 @@
 import 'package:material_ui/material_ui.dart';
 
-/// بطاقة على هيئة قوس الإيوان: قمة مقوّسة عالية وجوانب مستقيمة.
+import '../../app/theme.dart';
+
+/// بطاقة على هيئة قوس الإيوان: قمة مقوّسة عالية وجوانب مستقيمة،
+/// بتدرّج زمردي وإطار ذهبي داخلي رفيع.
 class ArchCard extends StatelessWidget {
   const ArchCard({
     super.key,
     required this.child,
-    this.color,
     this.padding = const EdgeInsets.all(24),
   });
 
   final Widget child;
-  final Color? color;
   final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return ClipPath(
       clipper: const _ArchClipper(),
       child: Container(
-        color: color ?? scheme.primaryContainer,
-        padding: padding,
-        child: child,
+        decoration: const BoxDecoration(gradient: IwanColors.heroGradient),
+        child: CustomPaint(
+          painter: const _InnerFramePainter(),
+          child: Padding(padding: padding, child: child),
+        ),
       ),
     );
   }
+}
+
+Path _archPath(Size size, double inset) {
+  final width = size.width - inset * 2;
+  final archHeight = width * 0.32;
+  return Path()
+    ..moveTo(inset, size.height - inset)
+    ..lineTo(inset, inset + archHeight)
+    ..quadraticBezierTo(
+      size.width / 2,
+      inset - archHeight * 0.35,
+      size.width - inset,
+      inset + archHeight,
+    )
+    ..lineTo(size.width - inset, size.height - inset);
 }
 
 class _ArchClipper extends CustomClipper<Path> {
   const _ArchClipper();
 
   @override
-  Path getClip(Size size) {
-    final archHeight = size.width * 0.32;
-    final path = Path()
-      ..moveTo(0, size.height)
-      ..lineTo(0, archHeight)
-      ..quadraticBezierTo(
-        size.width / 2,
-        -archHeight * 0.35,
-        size.width,
-        archHeight,
-      )
-      ..lineTo(size.width, size.height)
-      ..close();
-    return path;
-  }
+  Path getClip(Size size) => _archPath(size, 0)..close();
 
   @override
   bool shouldReclip(_ArchClipper oldClipper) => false;
+}
+
+class _InnerFramePainter extends CustomPainter {
+  const _InnerFramePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = IwanColors.gold.withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawPath(_archPath(size, 10), paint);
+  }
+
+  @override
+  bool shouldRepaint(_InnerFramePainter oldDelegate) => false;
 }
