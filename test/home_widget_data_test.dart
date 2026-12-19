@@ -118,6 +118,10 @@ void main() {
     expect(jsonDays.length, 2);
     final first = jsonDays.first as Map<String, dynamic>;
     expect(first['dateKey'], '2026-12-19');
+    expect(first['hijri'], '٩ رجب ١٤٤٨ هـ');
+    // الميلادي بجانب الهجري، دون اسم اليوم، وبأرقام غربية هنا
+    // لأن نظام الأرقام الممرَّر غربي.
+    expect(first['gregorian'], '19 ديسمبر 2026 م');
     expect(first['prayed'], ['dhuhr']);
     final times = first['times'] as Map<String, dynamic>;
     expect(times['asr'], DateTime(2026, 12, 19, 14, 40).millisecondsSinceEpoch);

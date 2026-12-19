@@ -79,15 +79,38 @@ class _TodayScreenState extends State<TodayScreen> {
                   ),
                 ],
               ),
-              if (today?.hijriLabel != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  formatDigits(today!.hijriLabel!, settings.numerals),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
+              const SizedBox(height: 2),
+              // التاريخان في ركنين متقابلين: الميلادي في بداية
+              // السطر (يمين في RTL) والهجري في نهايته (يسار).
+              // الميلادي من تاريخ الجهاز مباشرة فيظهر حتى لو لم
+              // تصل المواقيت أو غاب التسمية الهجرية (الحساب المحلي).
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      formatGregorianLabel(_now, settings.numerals),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.secondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  if (today?.hijriLabel != null) ...[
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Text(
+                        formatDigits(today!.hijriLabel!, settings.numerals),
+                        textAlign: TextAlign.end,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.secondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               const SizedBox(height: 14),
               if (state.loading && today == null)
                 const Padding(

@@ -284,10 +284,10 @@ class _FastingCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               todayReasons.isNotEmpty
-                  ? 'اليوم ${formatDayLabel(today, numerals)} '
+                  ? 'اليوم ${formatGregorianLabel(today, numerals)} '
                         '(${hijriToday.label(numerals)}) — '
                         '${todayReasons.join(' و')}.'
-                  : 'اليوم ${formatDayLabel(today, numerals)} '
+                  : 'اليوم ${formatGregorianLabel(today, numerals)} '
                         '(${hijriToday.label(numerals)})، '
                         'ليس من أيام صيامك المجدولة'
                         '${nextFast != null ? '، والتالي ${formatDayLabel(nextFast.date, numerals)}' : ''}.',

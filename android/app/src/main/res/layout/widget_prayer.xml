@@ -24,14 +24,36 @@
         android:orientation="vertical"
         android:paddingHorizontal="18dp">
 
-        <TextView
-            android:id="@+id/widget_label"
-            android:layout_width="wrap_content"
+        <!-- التاريخان في ركنين متقابلين: الميلادي يمينًا (بداية
+             RTL) والهجري يسارًا، كرأس شاشة اليوم -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="إيوان"
-            android:textColor="#D3AC63"
-            android:textSize="13sp" />
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_gregorian"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="start"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="#D3AC63"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/widget_label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="end"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="إيوان"
+                android:textColor="#D3AC63"
+                android:textSize="13sp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/widget_prayer_name"

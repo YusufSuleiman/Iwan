@@ -56,11 +56,37 @@ String formatPercent(double value, NumeralSystem system) {
       : '$rounded%';
 }
 
+/// عدد أيام مع وحدته بصياغة عربية سليمة: «٠ يوم» / «١ يوم» /
+/// «٢ يومان» / «٥ أيام» / «١٥ يومًا». الوحدة مهمة بصريًا أيضًا:
+/// الصفر المشرقي «٠» وحده يظهر كنقطة صغيرة في الخط العريض،
+/// فتبدو القيمة مفقودة من غير كلمة بجانبها.
+String formatDays(int days, NumeralSystem system) {
+  final unit = switch (days) {
+    0 || 1 => 'يوم',
+    2 => 'يومان',
+    >= 3 && <= 10 => 'أيام',
+    _ => 'يومًا',
+  };
+  return '${formatNumber(days, system)} $unit';
+}
+
+/// عدد دقائق مع وحدته: «٠ دقيقة» / «١ دقيقة» / «٢ دقيقتان» /
+/// «١٠ دقائق» / «٢٥ دقيقة».
+String formatMinutes(int minutes, NumeralSystem system) {
+  final unit = switch (minutes) {
+    0 || 1 => 'دقيقة',
+    2 => 'دقيقتان',
+    >= 3 && <= 10 => 'دقائق',
+    _ => 'دقيقة',
+  };
+  return '${formatNumber(minutes, system)} $unit';
+}
+
 /// وصف هادئ للتأخير عن الأذان: «بعد الأذان بـ٢٥ دقيقة».
 String formatDelay(int minutes, NumeralSystem system) {
   if (minutes <= 0) return 'في أول وقتها';
   if (minutes < 60) {
-    return 'بعد الأذان بـ${formatNumber(minutes, system)} دقيقة';
+    return 'بعد الأذان بـ${formatMinutes(minutes, system)}';
   }
   final hours = minutes ~/ 60;
   final rest = minutes % 60;
@@ -70,7 +96,7 @@ String formatDelay(int minutes, NumeralSystem system) {
       ? 'ساعتين'
       : '${formatNumber(hours, system)} ساعات';
   if (rest == 0) return 'بعد الأذان بـ$hourLabel';
-  return 'بعد الأذان بـ$hourLabel و${formatNumber(rest, system)} دقيقة';
+  return 'بعد الأذان بـ$hourLabel و${formatMinutes(rest, system)}';
 }
 
 const _weekdays = [
@@ -101,6 +127,21 @@ const _months = [
 String formatDayLabel(DateTime date, NumeralSystem system) =>
     '${_weekdays[date.weekday - 1]} ${formatNumber(date.day, system)} '
     '${_months[date.month - 1]}';
+
+/// التاريخ الميلادي كاملًا: «السبت ١٩ ديسمبر ٢٠٢٦ م» بنظام
+/// الأرقام المختار، ليُعرض بجانب التاريخ الهجري. دون
+/// [includeWeekday] يصير «١٩ ديسمبر ٢٠٢٦ م» للأماكن الضيقة
+/// كالودجت.
+String formatGregorianLabel(
+  DateTime date,
+  NumeralSystem system, {
+  bool includeWeekday = true,
+}) {
+  final core =
+      '${formatNumber(date.day, system)} ${_months[date.month - 1]} '
+      '${formatNumber(date.year, system)} م';
+  return includeWeekday ? '${_weekdays[date.weekday - 1]} $core' : core;
+}
 
 /// اسم يوم الأسبوع بالعربية (الاثنين = ١ كما في DateTime.weekday).
 String weekdayName(int weekday) => _weekdays[weekday - 1];

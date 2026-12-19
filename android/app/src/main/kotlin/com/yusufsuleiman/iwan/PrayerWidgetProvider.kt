@@ -105,12 +105,15 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         val data = readData(context)
         val snapshot = data?.let { computeSnapshot(it, System.currentTimeMillis()) }
         if (data == null || snapshot == null) {
-            views.setTextViewText(R.id.widget_label, "إيوان")
+            // لا تاريخين بعد: اسم التطبيق وحده في ركن البداية.
+            views.setTextViewText(R.id.widget_gregorian, "إيوان")
+            views.setTextViewText(R.id.widget_label, "")
             views.setTextViewText(R.id.widget_prayer_name, "افتح التطبيق")
             views.setTextViewText(
                 R.id.widget_detail,
                 "لتحميل مواقيت الصلاة وعرضها هنا",
             )
+            views.setViewVisibility(R.id.widget_gregorian, View.VISIBLE)
             views.setViewVisibility(R.id.widget_progress, View.GONE)
             views.setViewVisibility(R.id.widget_next_line, View.GONE)
             return views
@@ -135,6 +138,17 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             R.id.widget_label,
             snapshot.hijri?.let { num(it) } ?: "إيوان",
         )
+        // الميلادي في الركن المقابل للهجري؛ بيانات قديمة بلا
+        // الحقل تخفيه حتى يفتح التطبيق ويكتب البيانات من جديد.
+        if (snapshot.gregorian != null) {
+            views.setViewVisibility(R.id.widget_gregorian, View.VISIBLE)
+            views.setTextViewText(
+                R.id.widget_gregorian,
+                num(snapshot.gregorian),
+            )
+        } else {
+            views.setViewVisibility(R.id.widget_gregorian, View.GONE)
+        }
 
         if (snapshot.current != null) {
             val name = PRAYER_NAMES[snapshot.current] ?: snapshot.current
@@ -207,6 +221,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         val next: String?,
         val nextTime: Long?,
         val hijri: String?,
+        val gregorian: String?,
     )
 
     private fun computeSnapshot(data: JSONObject, now: Long): Snapshot? {
@@ -296,6 +311,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             next = next,
             nextTime = nextTime,
             hijri = todayDay.optString("hijri").takeIf { it.isNotEmpty() && it != "null" },
+            gregorian = todayDay.optString("gregorian")
+                .takeIf { it.isNotEmpty() && it != "null" },
         )
     }
 

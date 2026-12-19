@@ -13,6 +13,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
 import '../records/prayer_record.dart';
 
@@ -146,6 +147,13 @@ Map<String, dynamic> buildHomeWidgetData({
         {
           'dateKey': dateKeyOf(day.date),
           'hijri': day.hijriLabel,
+          // الميلادي بجانب الهجري في الودجت، دون اسم اليوم
+          // اختصارًا للمساحة، وبنظام الأرقام المختار.
+          'gregorian': formatGregorianLabel(
+            day.date,
+            numerals,
+            includeWeekday: false,
+          ),
           'times': {
             for (final prayer in PrayerId.values)
               prayer.name: day[prayer].millisecondsSinceEpoch,

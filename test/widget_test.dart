@@ -44,8 +44,9 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('صلوات اليوم'), findsOneWidget);
-    // مواقيت حقيقية بأرقام عربية مشرقية.
-    expect(find.text('٠٥:١٢'), findsOneWidget);
-    expect(find.text('١٨:٢١'), findsOneWidget);
+    // مواقيت حقيقية بأرقام عربية مشرقية. قد يتكرر وقت الصلاة
+    // الحالية بين القوس والقائمة حسب وقت تشغيل الاختبار.
+    expect(find.text('٠٥:١٢'), findsWidgets);
+    expect(find.text('١٨:٢١'), findsWidgets);
   });
 }

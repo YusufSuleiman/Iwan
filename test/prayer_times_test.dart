@@ -23,6 +23,61 @@ void main() {
       );
     });
 
+    test('التاريخ الميلادي كاملًا بالعربية وبنظامي الأرقام', () {
+      // ١٩ ديسمبر ٢٠٢٦ يوم سبت.
+      expect(
+        formatGregorianLabel(DateTime(2026, 12, 19), NumeralSystem.arabicIndic),
+        'السبت ١٩ ديسمبر ٢٠٢٦ م',
+      );
+      expect(
+        formatGregorianLabel(DateTime(2026, 12, 19), NumeralSystem.western),
+        'السبت 19 ديسمبر 2026 م',
+      );
+      // دون اسم اليوم للأماكن الضيقة كالودجت.
+      expect(
+        formatGregorianLabel(
+          DateTime(2026, 12, 19),
+          NumeralSystem.arabicIndic,
+          includeWeekday: false,
+        ),
+        '١٩ ديسمبر ٢٠٢٦ م',
+      );
+      // أول السنة ويوم كبيس: أسماء الشهور والأيام صحيحة.
+      expect(
+        formatGregorianLabel(DateTime(2026, 1, 1), NumeralSystem.arabicIndic),
+        'الخميس ١ يناير ٢٠٢٦ م',
+      );
+      expect(
+        formatGregorianLabel(DateTime(2024, 2, 29), NumeralSystem.western),
+        'الخميس 29 فبراير 2024 م',
+      );
+      // كل الشهور الاثنا عشر بأسمائها العربية.
+      const months = [
+        'يناير',
+        'فبراير',
+        'مارس',
+        'أبريل',
+        'مايو',
+        'يونيو',
+        'يوليو',
+        'أغسطس',
+        'سبتمبر',
+        'أكتوبر',
+        'نوفمبر',
+        'ديسمبر',
+      ];
+      for (var month = 1; month <= 12; month++) {
+        expect(
+          formatGregorianLabel(
+            DateTime(2026, month, 15),
+            NumeralSystem.western,
+            includeWeekday: false,
+          ),
+          '15 ${months[month - 1]} 2026 م',
+        );
+      }
+    });
+
     test('غربية عند اختيارها', () {
       expect(
         formatTime(DateTime(2026, 12, 18, 5, 12), NumeralSystem.western),
