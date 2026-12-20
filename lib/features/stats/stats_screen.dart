@@ -11,6 +11,7 @@ import '../prayer_times/prayer_models.dart';
 import '../records/day_detail_screen.dart';
 import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
+import '../sunnah/sunnah_models.dart';
 import 'stats_models.dart';
 
 class StatsScreen extends StatefulWidget {
@@ -147,6 +148,28 @@ class _StatsScreenState extends State<StatsScreen> {
                 worship: worship,
                 numerals: numerals,
               ),
+              // السنن ملخص منفصل تمامًا عن نسب الفرائض،
+              // ولا يظهر أصلًا والتتبع مغلق.
+              if (state.settings.sunnahEnabled) ...[
+                const SizedBox(height: 20),
+                Text('السنن والنوافل', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  'ملخص مستقل لا يدخل في نسب الفرائض أعلاه.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _SunnahStatsCard(
+                  summary: computeSunnahStats(
+                    state.sunnahCheckIns,
+                    now,
+                    days: _period.days,
+                  ),
+                  numerals: numerals,
+                ),
+              ],
               const SizedBox(height: 20),
               Text('سجل الأيام', style: theme.textTheme.titleLarge),
               const SizedBox(height: 4),
@@ -988,6 +1011,92 @@ class _QadaWorshipCard extends StatelessWidget {
                 '، بلغت الهدف ${formatNumber(worship.wirdGoalDays30, numerals)} أيام'
                 '${worship.wirdStreak > 0 ? '، سلسلة ${formatDays(worship.wirdStreak, numerals)}' : ''}',
             progress: worship.wirdKhatmaProgress,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SunnahStatsCard extends StatelessWidget {
+  const _SunnahStatsCard({required this.summary, required this.numerals});
+
+  final SunnahStatsSummary summary;
+  final NumeralSystem numerals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (!summary.hasData) {
+      return Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text(
+            'لم تُسجَّل سنن بعد. ستظهر هنا بعد أول تسجيل من '
+            'بطاقة سنن اليوم.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+              height: 1.6,
+            ),
+          ),
+        ),
+      );
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          _ProgressRow(
+            icon: Icons.wb_twilight_outlined,
+            title: 'سنن آخر ${formatNumber(summary.days, numerals)} يومًا',
+            value:
+                '${formatNumber(summary.done, numerals)}/'
+                '${formatNumber(summary.possible, numerals)}'
+                '${summary.percent == null ? '' : '، ${formatPercent(summary.percent!, numerals)}'}',
+            detail:
+                'منذ أول تسجيل معروف داخل الفترة '
+                '(${formatDays(summary.trackedDays, numerals)}). '
+                'الرواتب ${formatNumber(summary.rawatibDone, numerals)}، '
+                'وأيام اكتملت فيها السنن السبع: '
+                '${formatNumber(summary.completeDays, numerals)}.',
+            progress: summary.percent == null ? null : summary.percent! / 100,
+          ),
+          Divider(height: 1, indent: 16, color: scheme.outlineVariant),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final item in SunnahItem.values)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.secondaryContainer.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: Text(
+                      '${item.arabicName}: '
+                      '${formatNumber(summary.perItem[item] ?? 0, numerals)}/'
+                      '${formatNumber(summary.trackedDays, numerals)}',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

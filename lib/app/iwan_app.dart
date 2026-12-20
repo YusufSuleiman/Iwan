@@ -60,8 +60,11 @@ class _IwanAppState extends State<IwanApp> with WidgetsBindingObserver {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        theme: iwanLightTheme(_state.settings.themeId),
-        darkTheme: iwanDarkTheme(_state.settings.themeId),
+        theme: iwanLightTheme(_state.settings.themeId, _state.settings.fontId),
+        darkTheme: iwanDarkTheme(
+          _state.settings.themeId,
+          _state.settings.fontId,
+        ),
         themeMode: ThemeMode.system,
         home: _state.onboardingCompleted
             ? HomeShell(state: _state)

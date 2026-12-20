@@ -258,6 +258,22 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               const SizedBox(height: 24),
 
+              _SectionTitle('خط التطبيق'),
+              _FontPicker(
+                selected: settings.fontId,
+                onChanged: (id) =>
+                    state.updateSettings(settings.copyWith(fontId: id)),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'الخط المختار يطبق على التطبيق كله حفاظًا على التناسق. '
+                'الويدجت على الشاشة الرئيسية يبقى بخط النظام.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 24),
+
               _SectionTitle('مصدر المواقيت'),
               SegmentedButton<PrayerTimesSourceKind>(
                 segments: const [
@@ -663,6 +679,66 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
               const SizedBox(height: 24),
 
+              _SectionTitle('السنن والنوافل'),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تتبع السنن اليومية'),
+                subtitle: const Text(
+                  'الرواتب والضحى والوتر في بطاقة أسفل صلوات اليوم. '
+                  'مغلقة افتراضيًا؛ عند إغلاقها تختفي تمامًا ولا '
+                  'تدخل في نسب الفرائض أبدًا، وإحصاؤها منفصل.',
+                ),
+                value: settings.sunnahEnabled,
+                onChanged: (value) => state.updateSettings(
+                  settings.copyWith(sunnahEnabled: value),
+                ),
+              ),
+              if (settings.sunnahEnabled) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'راتبة الظهر القبلية',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<int>(
+                  segments: [
+                    ButtonSegment(
+                      value: 4,
+                      label: Text(
+                        '${formatNumber(4, settings.numerals)} ركعات قبل الظهر',
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: 2,
+                      label: Text(
+                        '${formatNumber(2, settings.numerals)} ركعتان قبل الظهر',
+                      ),
+                    ),
+                  ],
+                  selected: {settings.sunnahDhuhrBeforeRakats},
+                  onSelectionChanged: (selection) => state.updateSettings(
+                    settings.copyWith(sunnahDhuhrBeforeRakats: selection.first),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  settings.sunnahDhuhrBeforeRakats == 4
+                      ? 'أربع قبل الظهر وركعتان بعدها، فيكتمل مجموع '
+                            'الرواتب ${formatNumber(12, settings.numerals)} ركعة: '
+                            'ركعتان قبل الفجر، و${formatNumber(6, settings.numerals)} '
+                            'مع الظهر، وركعتان بعد المغرب، وركعتان بعد العشاء.'
+                      : 'ركعتان قبل الظهر وركعتان بعدها، فيكون مجموع '
+                            'الرواتب ${formatNumber(10, settings.numerals)} ركعات.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.6,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
+
               _SectionTitle('النسخ الاحتياطي'),
               Text(
                 'ملف واحد فيه سجلات الصلاة والقضاء والعبادات '
@@ -942,6 +1018,103 @@ class _ThemePicker extends StatelessWidget {
                             ),
                           ),
                       ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// منتقي الخطوط: بطاقة لكل خط معروضة بخطها نفسه، والاختيار
+/// خط واحد يطبق فورًا على التطبيق كله.
+class _FontPicker extends StatelessWidget {
+  const _FontPicker({required this.selected, required this.onChanged});
+
+  final IwanFontId selected;
+  final ValueChanged<IwanFontId> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = IwanPalette.of(context);
+    return SizedBox(
+      height: 132,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: IwanFontId.values.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final id = IwanFontId.values[index];
+          final isSelected = id == selected;
+          return Semantics(
+            button: true,
+            selected: isSelected,
+            label: 'خط ${id.arabicName}، ${id.tagline}',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => onChanged(id),
+              child: Container(
+                width: 132,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: palette.card,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isSelected ? palette.accent : palette.line,
+                    width: isSelected ? 2.4 : 1,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            id.arabicName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: id.fontFamily,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: palette.ink,
+                            ),
+                          ),
+                        ),
+                        if (isSelected)
+                          Icon(
+                            Icons.check_circle,
+                            size: 20,
+                            color: palette.accent,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Expanded(
+                      child: Text(
+                        'صلاة الفجر\nتقبّل الله',
+                        style: TextStyle(
+                          fontFamily: id.fontFamily,
+                          fontSize: 16,
+                          height: 1.5,
+                          color: palette.primary,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      id.tagline,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: palette.muted,
+                        fontSize: 11,
+                      ),
                     ),
                   ],
                 ),

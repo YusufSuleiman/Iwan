@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import '../qada/qada_models.dart';
+import '../sunnah/sunnah_models.dart';
 import '../worship/wird_models.dart';
 import '../worship/worship_models.dart';
 import 'prayer_record.dart';
@@ -70,6 +71,18 @@ class WirdDayRows extends Table {
   Set<Column> get primaryKey => {dateKey};
 }
 
+/// تسجيل سنة يومية واحدة (راتبة أو ضحى أو وتر) في يوم واحد.
+/// المفتاح (اليوم، السنة) يضمن تسجيلًا واحدًا لكل سنة في اليوم.
+class SunnahCheckInRows extends Table {
+  TextColumn get dateKey => text()();
+  TextColumn get item => text()();
+  BoolColumn get done => boolean().withDefault(const Constant(false))();
+  IntColumn get recordedAtMs => integer()();
+
+  @override
+  Set<Column> get primaryKey => {dateKey, item};
+}
+
 @DriftDatabase(
   tables: [
     PrayerRecordRows,
@@ -77,6 +90,7 @@ class WirdDayRows extends Table {
     WorshipCheckInRows,
     WirdStateRows,
     WirdDayRows,
+    SunnahCheckInRows,
   ],
 )
 class RecordsDatabase extends _$RecordsDatabase {
@@ -84,7 +98,7 @@ class RecordsDatabase extends _$RecordsDatabase {
     : super(executor ?? driftDatabase(name: 'iwan_records'));
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   /// استبدال كل بيانات المستخدم في معاملة واحدة (استيراد نسخة
   /// احتياطية): إما تُستبدل الجداول الثلاثة كلها أو لا يتغير
@@ -95,6 +109,7 @@ class RecordsDatabase extends _$RecordsDatabase {
     required List<WorshipCheckIn> worshipCheckIns,
     WirdState wirdState = const WirdState(),
     List<WirdDayEntry> wirdEntries = const [],
+    List<SunnahCheckIn> sunnahCheckIns = const [],
   }) {
     return transaction(() async {
       await delete(prayerRecordRows).go();
@@ -102,6 +117,7 @@ class RecordsDatabase extends _$RecordsDatabase {
       await delete(worshipCheckInRows).go();
       await delete(wirdStateRows).go();
       await delete(wirdDayRows).go();
+      await delete(sunnahCheckInRows).go();
       await batch((batch) {
         batch.insertAll(prayerRecordRows, [
           for (final r in records)
@@ -143,6 +159,15 @@ class RecordsDatabase extends _$RecordsDatabase {
               recordedAtMs: e.recordedAt.millisecondsSinceEpoch,
             ),
         ]);
+        batch.insertAll(sunnahCheckInRows, [
+          for (final c in sunnahCheckIns)
+            SunnahCheckInRowsCompanion.insert(
+              dateKey: c.dateKey,
+              item: c.item.name,
+              done: Value(c.done),
+              recordedAtMs: c.recordedAt.millisecondsSinceEpoch,
+            ),
+        ]);
         batch.insertAll(worshipCheckInRows, [
           for (final c in worshipCheckIns)
             WorshipCheckInRowsCompanion.insert(
@@ -173,6 +198,10 @@ class RecordsDatabase extends _$RecordsDatabase {
         // الإصدار ٤: حالة ورد القرآن وسجل أيامه.
         await m.createTable(wirdStateRows);
         await m.createTable(wirdDayRows);
+      }
+      if (from < 5) {
+        // الإصدار ٥: تسجيلات السنن اليومية الاختيارية.
+        await m.createTable(sunnahCheckInRows);
       }
     },
   );

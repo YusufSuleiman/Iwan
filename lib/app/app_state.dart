@@ -15,6 +15,8 @@ import '../features/qada/qada_repository.dart';
 import '../features/records/prayer_record.dart';
 import '../features/records/records_database.dart';
 import '../features/records/records_repository.dart';
+import '../features/sunnah/sunnah_models.dart';
+import '../features/sunnah/sunnah_repository.dart';
 import '../features/notifications/worship_reminder_planner.dart';
 import '../features/widget/home_widget_data.dart';
 import '../features/worship/wird_models.dart';
@@ -39,6 +41,7 @@ class AppState extends ChangeNotifier {
     QadaRepository? qadaRepository,
     WorshipRepository? worshipRepository,
     WirdRepository? wirdRepository,
+    SunnahRepository? sunnahRepository,
     AppSettings? initialSettings,
     NotificationService? notificationService,
     this._onboardingCompleted = true,
@@ -50,13 +53,15 @@ class AppState extends ChangeNotifier {
     if (recordsRepository == null &&
         qadaRepository == null &&
         worshipRepository == null &&
-        wirdRepository == null) {
+        wirdRepository == null &&
+        sunnahRepository == null) {
       final database = RecordsDatabase();
       _database = database;
       _recordsRepository = DriftRecordsRepository(database);
       _qadaRepository = DriftQadaRepository(database);
       _worshipRepository = DriftWorshipRepository(database);
       _wirdRepository = DriftWirdRepository(database);
+      _sunnahRepository = DriftSunnahRepository(database);
     } else {
       // حقن جزئي (اختبارات ولقطات): غير المحقون ذاكرة، حتى لا
       // تفتح بيئة الاختبار قاعدة بيانات حقيقية على القرص.
@@ -64,6 +69,7 @@ class AppState extends ChangeNotifier {
       _qadaRepository = qadaRepository ?? InMemoryQadaRepository();
       _worshipRepository = worshipRepository ?? InMemoryWorshipRepository();
       _wirdRepository = wirdRepository ?? InMemoryWirdRepository();
+      _sunnahRepository = sunnahRepository ?? InMemorySunnahRepository();
     }
     notifications.onNotificationTap = () => todayTabRequests.value++;
     notifications.onWorshipTap = () => worshipTabRequests.value++;
@@ -85,6 +91,7 @@ class AppState extends ChangeNotifier {
   late final QadaRepository _qadaRepository;
   late final WorshipRepository _worshipRepository;
   late final WirdRepository _wirdRepository;
+  late final SunnahRepository _sunnahRepository;
 
   /// خدمة إشعارات الصلاة (تُحقن في الاختبارات عند الحاجة).
   final NotificationService notifications;
@@ -106,6 +113,7 @@ class AppState extends ChangeNotifier {
   List<WorshipCheckIn> _worshipCheckIns = const [];
   WirdState _wirdState = const WirdState();
   List<WirdDayEntry> _wirdEntries = const [];
+  List<SunnahCheckIn> _sunnahCheckIns = const [];
   AppSettings _settings;
   bool _onboardingCompleted;
   PrayerMonthResult? _month;
@@ -300,6 +308,31 @@ class AppState extends ChangeNotifier {
     await loadWird();
   }
 
+  /// تسجيلات السنن اليومية، الأحدث أولًا. تُحمَّل دائمًا حتى
+  /// لو كان التتبع مغلقًا، فلا تضيع عند إعادة تفعيله.
+  List<SunnahCheckIn> get sunnahCheckIns => _sunnahCheckIns;
+
+  Future<void> loadSunnah() async {
+    try {
+      _sunnahCheckIns = await _sunnahRepository.checkIns();
+    } catch (_) {
+      _sunnahCheckIns = const [];
+    }
+    notifyListeners();
+  }
+
+  bool sunnahDoneFor(DateTime date, SunnahItem item) =>
+      sunnahDoneOn(_sunnahCheckIns, date, item);
+
+  int sunnahDoneCountFor(DateTime date) =>
+      sunnahDoneCountOn(_sunnahCheckIns, date);
+
+  /// تسجيل سنة يوم [date] أو التراجع عنها.
+  Future<void> setSunnahDone(DateTime date, SunnahItem item, bool done) async {
+    await _sunnahRepository.setDone(date, item, done);
+    await loadSunnah();
+  }
+
   /// تسجيل صلاة مؤدّاة الآن (أو في [at] عند تعديل يوم سابق).
   Future<void> markPrayed(
     DateTime date,
@@ -454,6 +487,7 @@ class AppState extends ChangeNotifier {
       if ((await _qadaRepository.movements()).isNotEmpty) return true;
       if ((await _worshipRepository.checkIns()).isNotEmpty) return true;
       if ((await _wirdRepository.entries()).isNotEmpty) return true;
+      if ((await _sunnahRepository.checkIns()).isNotEmpty) return true;
     } catch (_) {
       // تعذّر الفحص: الأقرب أنه تشغيل أول.
     }
@@ -545,6 +579,7 @@ class AppState extends ChangeNotifier {
     await loadQada();
     await loadWorship();
     await loadWird();
+    await loadSunnah();
     _loading = false;
     notifyListeners();
     await rescheduleReminders();
@@ -690,6 +725,7 @@ class AppState extends ChangeNotifier {
       worshipCheckIns: await _worshipRepository.checkIns(),
       wirdState: await _wirdRepository.state(),
       wirdEntries: await _wirdRepository.entries(),
+      sunnahCheckIns: await _sunnahRepository.checkIns(),
     );
   }
 
@@ -711,17 +747,20 @@ class AppState extends ChangeNotifier {
         worshipCheckIns: backup.worshipCheckIns,
         wirdState: backup.wirdState,
         wirdEntries: backup.wirdEntries,
+        sunnahCheckIns: backup.sunnahCheckIns,
       );
     } else {
       await _recordsRepository.replaceAll(backup.records);
       await _qadaRepository.replaceAll(backup.qadaMovements);
       await _worshipRepository.replaceAll(backup.worshipCheckIns);
       await _wirdRepository.replaceAll(backup.wirdState, backup.wirdEntries);
+      await _sunnahRepository.replaceAll(backup.sunnahCheckIns);
     }
     await loadRecords();
     await loadQada();
     await loadWorship();
     await loadWird();
+    await loadSunnah();
     if (!_onboardingCompleted) {
       _onboardingCompleted = true;
       _persistOnboardingFlag();

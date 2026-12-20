@@ -303,13 +303,21 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
   };
 }
 
-ThemeData iwanLightTheme([IwanThemeId id = IwanThemeId.emerald]) =>
-    _themeFor(iwanPalette(id, Brightness.light), Brightness.light);
+ThemeData iwanLightTheme([
+  IwanThemeId id = IwanThemeId.emerald,
+  IwanFontId font = IwanFontId.system,
+]) => _themeFor(iwanPalette(id, Brightness.light), Brightness.light, font);
 
-ThemeData iwanDarkTheme([IwanThemeId id = IwanThemeId.emerald]) =>
-    _themeFor(iwanPalette(id, Brightness.dark), Brightness.dark);
+ThemeData iwanDarkTheme([
+  IwanThemeId id = IwanThemeId.emerald,
+  IwanFontId font = IwanFontId.system,
+]) => _themeFor(iwanPalette(id, Brightness.dark), Brightness.dark, font);
 
-ThemeData _themeFor(IwanPalette palette, Brightness brightness) {
+ThemeData _themeFor(
+  IwanPalette palette,
+  Brightness brightness,
+  IwanFontId font,
+) {
   final scheme =
       ColorScheme.fromSeed(
         seedColor: palette.primary,
@@ -337,6 +345,8 @@ ThemeData _themeFor(IwanPalette palette, Brightness brightness) {
       );
   return ThemeData(
     useMaterial3: true,
+    // خط واحد للتطبيق كله؛ null يعني خط النظام.
+    fontFamily: font.fontFamily,
     colorScheme: scheme,
     scaffoldBackgroundColor: palette.background,
     extensions: [palette],

@@ -59,6 +59,30 @@ enum IwanThemeId {
   final String tagline;
 }
 
+/// خط التطبيق: اختيار واحد يطبق على التطبيق كله حفاظًا
+/// على التناسق. خط النظام هو الافتراضي حتى لا يتغير شكل
+/// التطبيق على المستخدم فجأة؛ والمراعي هو الموصى به.
+/// الخطوط المضمّنة كلها بترخيص OFL المفتوح (انظر
+/// assets/fonts/LICENSES.md).
+enum IwanFontId {
+  system('خط النظام', 'الافتراضي', null),
+  almarai('المراعي', 'عصري — موصى به', 'Almarai'),
+  arefRuqaa('عارف رقعة', 'رقعة مزخرفة', 'ArefRuqaa'),
+  amiri('أميري', 'نسخ كلاسيكي', 'Amiri'),
+  readexPro('ريديكس برو', 'مقروئية عالية', 'ReadexPro'),
+  cairo('القاهرة', 'هندسي حديث', 'Cairo'),
+  tajawal('تجوّل', 'بسيط هادئ', 'Tajawal'),
+  notoKufi('نوتو كوفي', 'كوفي عصري', 'NotoKufiArabic'),
+  mirza('ميرزا', 'رقعة هادئة', 'Mirza');
+
+  const IwanFontId(this.arabicName, this.tagline, this.fontFamily);
+  final String arabicName;
+  final String tagline;
+
+  /// اسم عائلة الخط في pubspec؛ null لخط النظام.
+  final String? fontFamily;
+}
+
 /// إيقاع الصدقة: أسبوعي في يوم مختار، أو شهري.
 enum CharityCadence {
   weekly('أسبوعيًا'),
@@ -254,6 +278,9 @@ class AppSettings {
     this.wirdGoalUnit = WirdGoalUnit.pages,
     this.wirdReminderEnabled = false,
     this.wirdReminderHour = 20,
+    this.sunnahEnabled = false,
+    this.sunnahDhuhrBeforeRakats = 4,
+    this.fontId = IwanFontId.system,
   });
 
   final PrayerTimesSourceKind source;
@@ -314,6 +341,18 @@ class AppSettings {
   final bool wirdReminderEnabled;
   final int wirdReminderHour;
 
+  /// تتبع السنن والنوافل اليومية (الرواتب والضحى والوتر).
+  /// مغلق افتراضيًا: عند إغلاقه لا تظهر السنن في أي شاشة
+  /// ولا تدخل أي نسبة؛ وإحصاؤها منفصل عن الفرائض دائمًا.
+  final bool sunnahEnabled;
+
+  /// ركعات راتبة الظهر القبلية: أربع (الافتراضي، فيكتمل
+  /// مجموع الرواتب اثنتي عشرة ركعة) أو ركعتان.
+  final int sunnahDhuhrBeforeRakats;
+
+  /// خط التطبيق كله؛ خط النظام افتراضيًا.
+  final IwanFontId fontId;
+
   static const defaultLateThresholdMinutes = 40;
 
   bool get hasCoordinates => latitude != null && longitude != null;
@@ -358,6 +397,9 @@ class AppSettings {
     WirdGoalUnit? wirdGoalUnit,
     bool? wirdReminderEnabled,
     int? wirdReminderHour,
+    bool? sunnahEnabled,
+    int? sunnahDhuhrBeforeRakats,
+    IwanFontId? fontId,
     bool clearCoordinates = false,
   }) {
     return AppSettings(
@@ -391,6 +433,10 @@ class AppSettings {
       wirdGoalUnit: wirdGoalUnit ?? this.wirdGoalUnit,
       wirdReminderEnabled: wirdReminderEnabled ?? this.wirdReminderEnabled,
       wirdReminderHour: wirdReminderHour ?? this.wirdReminderHour,
+      sunnahEnabled: sunnahEnabled ?? this.sunnahEnabled,
+      sunnahDhuhrBeforeRakats:
+          sunnahDhuhrBeforeRakats ?? this.sunnahDhuhrBeforeRakats,
+      fontId: fontId ?? this.fontId,
     );
   }
 
@@ -440,6 +486,9 @@ class AppSettings {
     'wirdGoalUnit': wirdGoalUnit.name,
     'wirdReminderEnabled': wirdReminderEnabled,
     'wirdReminderHour': wirdReminderHour,
+    'sunnahEnabled': sunnahEnabled,
+    'sunnahDhuhrBeforeRakats': sunnahDhuhrBeforeRakats,
+    'fontId': fontId.name,
   };
 
   static AppSettings fromJson(Map<String, dynamic> json) {
@@ -526,6 +575,16 @@ class AppSettings {
       ),
       wirdReminderEnabled: json['wirdReminderEnabled'] as bool? ?? false,
       wirdReminderHour: _clampInt(json['wirdReminderHour'], 0, 23, 20),
+      // غائبة في النسخ الأقدم (والنسخ الاحتياطية القديمة):
+      // السنن مغلقة، وقبل الظهر أربع ركعات عند تفعيلها.
+      sunnahEnabled: json['sunnahEnabled'] as bool? ?? false,
+      sunnahDhuhrBeforeRakats: json['sunnahDhuhrBeforeRakats'] == 2 ? 2 : 4,
+      // غائب في النسخ الأقدم: خط النظام الافتراضي.
+      fontId: enumByName(
+        IwanFontId.values,
+        json['fontId'] as String?,
+        IwanFontId.system,
+      ),
     );
   }
 }

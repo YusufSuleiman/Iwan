@@ -11,6 +11,7 @@ import '../qibla/qibla.dart';
 import '../records/day_detail_screen.dart';
 import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
+import '../sunnah/sunnah_card.dart';
 import 'arch_sky.dart';
 
 enum _PrayerState { prayed, current, next, missed, upcoming }
@@ -306,6 +307,11 @@ class _TodayScreenState extends State<TodayScreen> {
                     ],
                   ),
                 ),
+                // السنن أسفل الفرائض ولا تظهر أصلًا إلا مفعّلة.
+                if (settings.sunnahEnabled) ...[
+                  const SizedBox(height: 20),
+                  SunnahCard(state: state, date: _now),
+                ],
               ],
             ],
           );

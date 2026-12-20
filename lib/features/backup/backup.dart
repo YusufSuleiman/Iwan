@@ -16,6 +16,7 @@ import 'dart:convert';
 import '../prayer_times/prayer_models.dart';
 import '../qada/qada_models.dart';
 import '../records/prayer_record.dart';
+import '../sunnah/sunnah_models.dart';
 import '../worship/wird_models.dart';
 import '../worship/worship_models.dart';
 
@@ -49,6 +50,7 @@ class IwanBackup {
     required this.worshipCheckIns,
     this.wirdState = const WirdState(),
     this.wirdEntries = const [],
+    this.sunnahCheckIns = const [],
   });
 
   final DateTime exportedAt;
@@ -61,6 +63,10 @@ class IwanBackup {
   /// الأقدم فيرجع لبداية ختمة بلا سجل.
   final WirdState wirdState;
   final List<WirdDayEntry> wirdEntries;
+
+  /// تسجيلات السنن اليومية. غائبة في النسخ الأقدم فترجع فارغة،
+  /// وإعداد تفعيلها غائب هناك أيضًا فيرجع مغلقًا افتراضيًا.
+  final List<SunnahCheckIn> sunnahCheckIns;
 
   String encode() {
     final json = {
@@ -103,6 +109,15 @@ class IwanBackup {
             },
         ],
       },
+      'sunnahCheckIns': [
+        for (final c in sunnahCheckIns)
+          {
+            'dateKey': c.dateKey,
+            'item': c.item.name,
+            'done': c.done,
+            'recordedAtMs': c.recordedAt.millisecondsSinceEpoch,
+          },
+      ],
       'worshipCheckIns': [
         for (final c in worshipCheckIns)
           {
@@ -301,6 +316,31 @@ class IwanBackup {
       }
     }
 
+    // السنن اختيارية في الصيغة: نسخة أقدم بلا قسمها تُستورد
+    // بلا تسجيلات (وإعدادها يرجع مغلقًا)، وحاضرًا يُتحقق منه
+    // بصرامة كالباقي.
+    final sunnahCheckIns = <SunnahCheckIn>[];
+    if (json['sunnahCheckIns'] != null) {
+      final seenSunnah = <String>{};
+      for (final entry in _list(json, 'sunnahCheckIns')) {
+        final dateKey = _dateKey(entry['dateKey']);
+        final item = SunnahItem.values
+            .where((i) => i.name == entry['item'])
+            .firstOrNull;
+        if (item == null || !seenSunnah.add('$dateKey/${item.name}')) {
+          throw const _Corrupt();
+        }
+        sunnahCheckIns.add(
+          SunnahCheckIn(
+            dateKey: dateKey,
+            item: item,
+            done: _bool(entry['done']),
+            recordedAt: _moment(entry['recordedAtMs']),
+          ),
+        );
+      }
+    }
+
     return IwanBackup(
       exportedAt: exportedAt,
       settings: settings,
@@ -309,6 +349,7 @@ class IwanBackup {
       worshipCheckIns: checkIns,
       wirdState: wirdState,
       wirdEntries: wirdEntries,
+      sunnahCheckIns: sunnahCheckIns,
     );
   }
 

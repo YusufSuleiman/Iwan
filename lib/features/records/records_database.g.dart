@@ -1769,6 +1769,324 @@ class WirdDayRowsCompanion extends UpdateCompanion<WirdDayRow> {
   }
 }
 
+class $SunnahCheckInRowsTable extends SunnahCheckInRows
+    with TableInfo<$SunnahCheckInRowsTable, SunnahCheckInRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SunnahCheckInRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dateKeyMeta = const VerificationMeta(
+    'dateKey',
+  );
+  @override
+  late final GeneratedColumn<String> dateKey = GeneratedColumn<String>(
+    'date_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemMeta = const VerificationMeta('item');
+  @override
+  late final GeneratedColumn<String> item = GeneratedColumn<String>(
+    'item',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _doneMeta = const VerificationMeta('done');
+  @override
+  late final GeneratedColumn<bool> done = GeneratedColumn<bool>(
+    'done',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("done" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _recordedAtMsMeta = const VerificationMeta(
+    'recordedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> recordedAtMs = GeneratedColumn<int>(
+    'recorded_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [dateKey, item, done, recordedAtMs];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sunnah_check_in_rows';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SunnahCheckInRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('date_key')) {
+      context.handle(
+        _dateKeyMeta,
+        dateKey.isAcceptableOrUnknown(data['date_key']!, _dateKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateKeyMeta);
+    }
+    if (data.containsKey('item')) {
+      context.handle(
+        _itemMeta,
+        item.isAcceptableOrUnknown(data['item']!, _itemMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemMeta);
+    }
+    if (data.containsKey('done')) {
+      context.handle(
+        _doneMeta,
+        done.isAcceptableOrUnknown(data['done']!, _doneMeta),
+      );
+    }
+    if (data.containsKey('recorded_at_ms')) {
+      context.handle(
+        _recordedAtMsMeta,
+        recordedAtMs.isAcceptableOrUnknown(
+          data['recorded_at_ms']!,
+          _recordedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_recordedAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {dateKey, item};
+  @override
+  SunnahCheckInRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SunnahCheckInRow(
+      dateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date_key'],
+      )!,
+      item: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item'],
+      )!,
+      done: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}done'],
+      )!,
+      recordedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recorded_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $SunnahCheckInRowsTable createAlias(String alias) {
+    return $SunnahCheckInRowsTable(attachedDatabase, alias);
+  }
+}
+
+class SunnahCheckInRow extends DataClass
+    implements Insertable<SunnahCheckInRow> {
+  final String dateKey;
+  final String item;
+  final bool done;
+  final int recordedAtMs;
+  const SunnahCheckInRow({
+    required this.dateKey,
+    required this.item,
+    required this.done,
+    required this.recordedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['date_key'] = Variable<String>(dateKey);
+    map['item'] = Variable<String>(item);
+    map['done'] = Variable<bool>(done);
+    map['recorded_at_ms'] = Variable<int>(recordedAtMs);
+    return map;
+  }
+
+  SunnahCheckInRowsCompanion toCompanion(bool nullToAbsent) {
+    return SunnahCheckInRowsCompanion(
+      dateKey: Value(dateKey),
+      item: Value(item),
+      done: Value(done),
+      recordedAtMs: Value(recordedAtMs),
+    );
+  }
+
+  factory SunnahCheckInRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SunnahCheckInRow(
+      dateKey: serializer.fromJson<String>(json['dateKey']),
+      item: serializer.fromJson<String>(json['item']),
+      done: serializer.fromJson<bool>(json['done']),
+      recordedAtMs: serializer.fromJson<int>(json['recordedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'dateKey': serializer.toJson<String>(dateKey),
+      'item': serializer.toJson<String>(item),
+      'done': serializer.toJson<bool>(done),
+      'recordedAtMs': serializer.toJson<int>(recordedAtMs),
+    };
+  }
+
+  SunnahCheckInRow copyWith({
+    String? dateKey,
+    String? item,
+    bool? done,
+    int? recordedAtMs,
+  }) => SunnahCheckInRow(
+    dateKey: dateKey ?? this.dateKey,
+    item: item ?? this.item,
+    done: done ?? this.done,
+    recordedAtMs: recordedAtMs ?? this.recordedAtMs,
+  );
+  SunnahCheckInRow copyWithCompanion(SunnahCheckInRowsCompanion data) {
+    return SunnahCheckInRow(
+      dateKey: data.dateKey.present ? data.dateKey.value : this.dateKey,
+      item: data.item.present ? data.item.value : this.item,
+      done: data.done.present ? data.done.value : this.done,
+      recordedAtMs: data.recordedAtMs.present
+          ? data.recordedAtMs.value
+          : this.recordedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SunnahCheckInRow(')
+          ..write('dateKey: $dateKey, ')
+          ..write('item: $item, ')
+          ..write('done: $done, ')
+          ..write('recordedAtMs: $recordedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(dateKey, item, done, recordedAtMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SunnahCheckInRow &&
+          other.dateKey == this.dateKey &&
+          other.item == this.item &&
+          other.done == this.done &&
+          other.recordedAtMs == this.recordedAtMs);
+}
+
+class SunnahCheckInRowsCompanion extends UpdateCompanion<SunnahCheckInRow> {
+  final Value<String> dateKey;
+  final Value<String> item;
+  final Value<bool> done;
+  final Value<int> recordedAtMs;
+  final Value<int> rowid;
+  const SunnahCheckInRowsCompanion({
+    this.dateKey = const Value.absent(),
+    this.item = const Value.absent(),
+    this.done = const Value.absent(),
+    this.recordedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SunnahCheckInRowsCompanion.insert({
+    required String dateKey,
+    required String item,
+    this.done = const Value.absent(),
+    required int recordedAtMs,
+    this.rowid = const Value.absent(),
+  }) : dateKey = Value(dateKey),
+       item = Value(item),
+       recordedAtMs = Value(recordedAtMs);
+  static Insertable<SunnahCheckInRow> custom({
+    Expression<String>? dateKey,
+    Expression<String>? item,
+    Expression<bool>? done,
+    Expression<int>? recordedAtMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (dateKey != null) 'date_key': dateKey,
+      if (item != null) 'item': item,
+      if (done != null) 'done': done,
+      if (recordedAtMs != null) 'recorded_at_ms': recordedAtMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SunnahCheckInRowsCompanion copyWith({
+    Value<String>? dateKey,
+    Value<String>? item,
+    Value<bool>? done,
+    Value<int>? recordedAtMs,
+    Value<int>? rowid,
+  }) {
+    return SunnahCheckInRowsCompanion(
+      dateKey: dateKey ?? this.dateKey,
+      item: item ?? this.item,
+      done: done ?? this.done,
+      recordedAtMs: recordedAtMs ?? this.recordedAtMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (dateKey.present) {
+      map['date_key'] = Variable<String>(dateKey.value);
+    }
+    if (item.present) {
+      map['item'] = Variable<String>(item.value);
+    }
+    if (done.present) {
+      map['done'] = Variable<bool>(done.value);
+    }
+    if (recordedAtMs.present) {
+      map['recorded_at_ms'] = Variable<int>(recordedAtMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SunnahCheckInRowsCompanion(')
+          ..write('dateKey: $dateKey, ')
+          ..write('item: $item, ')
+          ..write('done: $done, ')
+          ..write('recordedAtMs: $recordedAtMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$RecordsDatabase extends GeneratedDatabase {
   _$RecordsDatabase(QueryExecutor e) : super(e);
   $RecordsDatabaseManager get managers => $RecordsDatabaseManager(this);
@@ -1782,6 +2100,8 @@ abstract class _$RecordsDatabase extends GeneratedDatabase {
       $WorshipCheckInRowsTable(this);
   late final $WirdStateRowsTable wirdStateRows = $WirdStateRowsTable(this);
   late final $WirdDayRowsTable wirdDayRows = $WirdDayRowsTable(this);
+  late final $SunnahCheckInRowsTable sunnahCheckInRows =
+      $SunnahCheckInRowsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1792,6 +2112,7 @@ abstract class _$RecordsDatabase extends GeneratedDatabase {
     worshipCheckInRows,
     wirdStateRows,
     wirdDayRows,
+    sunnahCheckInRows,
   ];
 }
 
@@ -2864,6 +3185,211 @@ typedef $$WirdDayRowsTableProcessedTableManager =
       WirdDayRow,
       PrefetchHooks Function()
     >;
+typedef $$SunnahCheckInRowsTableCreateCompanionBuilder =
+    SunnahCheckInRowsCompanion Function({
+      required String dateKey,
+      required String item,
+      Value<bool> done,
+      required int recordedAtMs,
+      Value<int> rowid,
+    });
+typedef $$SunnahCheckInRowsTableUpdateCompanionBuilder =
+    SunnahCheckInRowsCompanion Function({
+      Value<String> dateKey,
+      Value<String> item,
+      Value<bool> done,
+      Value<int> recordedAtMs,
+      Value<int> rowid,
+    });
+
+class $$SunnahCheckInRowsTableFilterComposer
+    extends Composer<_$RecordsDatabase, $SunnahCheckInRowsTable> {
+  $$SunnahCheckInRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get item => $composableBuilder(
+    column: $table.item,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get done => $composableBuilder(
+    column: $table.done,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get recordedAtMs => $composableBuilder(
+    column: $table.recordedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SunnahCheckInRowsTableOrderingComposer
+    extends Composer<_$RecordsDatabase, $SunnahCheckInRowsTable> {
+  $$SunnahCheckInRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get item => $composableBuilder(
+    column: $table.item,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get done => $composableBuilder(
+    column: $table.done,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get recordedAtMs => $composableBuilder(
+    column: $table.recordedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SunnahCheckInRowsTableAnnotationComposer
+    extends Composer<_$RecordsDatabase, $SunnahCheckInRowsTable> {
+  $$SunnahCheckInRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get dateKey =>
+      $composableBuilder(column: $table.dateKey, builder: (column) => column);
+
+  GeneratedColumn<String> get item =>
+      $composableBuilder(column: $table.item, builder: (column) => column);
+
+  GeneratedColumn<bool> get done =>
+      $composableBuilder(column: $table.done, builder: (column) => column);
+
+  GeneratedColumn<int> get recordedAtMs => $composableBuilder(
+    column: $table.recordedAtMs,
+    builder: (column) => column,
+  );
+}
+
+class $$SunnahCheckInRowsTableTableManager
+    extends
+        RootTableManager<
+          _$RecordsDatabase,
+          $SunnahCheckInRowsTable,
+          SunnahCheckInRow,
+          $$SunnahCheckInRowsTableFilterComposer,
+          $$SunnahCheckInRowsTableOrderingComposer,
+          $$SunnahCheckInRowsTableAnnotationComposer,
+          $$SunnahCheckInRowsTableCreateCompanionBuilder,
+          $$SunnahCheckInRowsTableUpdateCompanionBuilder,
+          (
+            SunnahCheckInRow,
+            BaseReferences<
+              _$RecordsDatabase,
+              $SunnahCheckInRowsTable,
+              SunnahCheckInRow
+            >,
+          ),
+          SunnahCheckInRow,
+          PrefetchHooks Function()
+        > {
+  $$SunnahCheckInRowsTableTableManager(
+    _$RecordsDatabase db,
+    $SunnahCheckInRowsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SunnahCheckInRowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SunnahCheckInRowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SunnahCheckInRowsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> dateKey = const Value.absent(),
+                Value<String> item = const Value.absent(),
+                Value<bool> done = const Value.absent(),
+                Value<int> recordedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SunnahCheckInRowsCompanion(
+                dateKey: dateKey,
+                item: item,
+                done: done,
+                recordedAtMs: recordedAtMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String dateKey,
+                required String item,
+                Value<bool> done = const Value.absent(),
+                required int recordedAtMs,
+                Value<int> rowid = const Value.absent(),
+              }) => SunnahCheckInRowsCompanion.insert(
+                dateKey: dateKey,
+                item: item,
+                done: done,
+                recordedAtMs: recordedAtMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SunnahCheckInRowsTable, SunnahCheckInRow>(table),
+                  BaseReferences<
+                    _$RecordsDatabase,
+                    $SunnahCheckInRowsTable,
+                    SunnahCheckInRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SunnahCheckInRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecordsDatabase,
+      $SunnahCheckInRowsTable,
+      SunnahCheckInRow,
+      $$SunnahCheckInRowsTableFilterComposer,
+      $$SunnahCheckInRowsTableOrderingComposer,
+      $$SunnahCheckInRowsTableAnnotationComposer,
+      $$SunnahCheckInRowsTableCreateCompanionBuilder,
+      $$SunnahCheckInRowsTableUpdateCompanionBuilder,
+      (
+        SunnahCheckInRow,
+        BaseReferences<
+          _$RecordsDatabase,
+          $SunnahCheckInRowsTable,
+          SunnahCheckInRow
+        >,
+      ),
+      SunnahCheckInRow,
+      PrefetchHooks Function()
+    >;
 
 class $RecordsDatabaseManager {
   final _$RecordsDatabase _db;
@@ -2878,4 +3404,6 @@ class $RecordsDatabaseManager {
       $$WirdStateRowsTableTableManager(_db, _db.wirdStateRows);
   $$WirdDayRowsTableTableManager get wirdDayRows =>
       $$WirdDayRowsTableTableManager(_db, _db.wirdDayRows);
+  $$SunnahCheckInRowsTableTableManager get sunnahCheckInRows =>
+      $$SunnahCheckInRowsTableTableManager(_db, _db.sunnahCheckInRows);
 }

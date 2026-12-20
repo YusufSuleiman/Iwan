@@ -46,6 +46,7 @@ IwanBackup _sampleBackup() {
       worshipRemindersEnabled: true,
       lateThresholdMinutes: 55,
       themeId: IwanThemeId.andalusi,
+      fontId: IwanFontId.arefRuqaa,
     ),
     records: [
       PrayerRecord(
@@ -147,6 +148,7 @@ void main() {
       expect(settings.worshipRemindersEnabled, isTrue);
       expect(settings.lateThresholdMinutes, 55);
       expect(settings.themeId, IwanThemeId.andalusi);
+      expect(settings.fontId, IwanFontId.arefRuqaa);
     });
 
     test('old backup without late threshold defaults to 40', () {
@@ -167,6 +169,18 @@ void main() {
       final json = _tampered((j) => (j['settings'] as Map)['themeId'] = 'neon');
       final restored = IwanBackup.decode(jsonEncode(json));
       expect(restored.settings.themeId, IwanThemeId.emerald);
+    });
+
+    test('old backup without font defaults to system font', () {
+      final json = _tampered((j) => (j['settings'] as Map).remove('fontId'));
+      final restored = IwanBackup.decode(jsonEncode(json));
+      expect(restored.settings.fontId, IwanFontId.system);
+    });
+
+    test('unknown font in backup defaults to system font', () {
+      final json = _tampered((j) => (j['settings'] as Map)['fontId'] = 'neon');
+      final restored = IwanBackup.decode(jsonEncode(json));
+      expect(restored.settings.fontId, IwanFontId.system);
     });
 
     test('rejects non-backup and corrupt files', () {
