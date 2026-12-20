@@ -221,7 +221,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ],
                 ),
               const SizedBox(height: 8),
-              _Legend(numerals: numerals),
+              const _Legend(),
               const SizedBox(height: 16),
               _SelectedDayCard(
                 state: widget.state,
@@ -375,9 +375,7 @@ class _DayCell extends StatelessWidget {
 }
 
 class _Legend extends StatelessWidget {
-  const _Legend({required this.numerals});
-
-  final NumeralSystem numerals;
+  const _Legend();
 
   @override
   Widget build(BuildContext context) {
@@ -395,6 +393,14 @@ class _Legend extends StatelessWidget {
         Text(label, style: theme.textTheme.bodySmall),
       ],
     );
+    Widget moon(IconData icon, String label) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: scheme.secondary),
+        const SizedBox(width: 4),
+        Text(label, style: theme.textTheme.bodySmall),
+      ],
+    );
     return Wrap(
       spacing: 14,
       runSpacing: 6,
@@ -403,14 +409,8 @@ class _Legend extends StatelessWidget {
         item(const Color(0xFFC2A15C), 'في المسجد'),
         item(scheme.error, 'غير مؤدّاة'),
         item(scheme.outlineVariant, 'غير مسجلة'),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.nightlight_outlined, size: 14, color: scheme.secondary),
-            const SizedBox(width: 4),
-            Text('صيام مجدول', style: theme.textTheme.bodySmall),
-          ],
-        ),
+        moon(Icons.nightlight_outlined, 'صيام مجدول'),
+        moon(Icons.nightlight, 'صيام مسجل'),
       ],
     );
   }

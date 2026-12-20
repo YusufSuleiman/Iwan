@@ -5,14 +5,25 @@ import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iwan/app/app_state.dart';
 import 'package:iwan/features/backup/backup.dart';
 import 'package:iwan/features/calendar/calendar_models.dart';
+import 'package:iwan/features/calendar/calendar_screen.dart';
 import 'package:iwan/features/notifications/worship_reminder_planner.dart';
+import 'package:iwan/features/prayer_times/numerals.dart';
 import 'package:iwan/features/prayer_times/prayer_models.dart';
+import 'package:iwan/features/prayer_times/prayer_repository.dart';
 import 'package:iwan/features/records/prayer_record.dart';
 import 'package:iwan/features/records/records_database.dart';
+import 'package:iwan/features/records/records_repository.dart';
 import 'package:iwan/features/worship/wird_models.dart';
 import 'package:iwan/features/worship/wird_repository.dart';
+import 'package:iwan/features/worship/worship_repository.dart';
+import 'package:iwan/features/worship/worship_screen.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_prayer_source.dart';
 
 WirdDayEntry _entry(DateTime date, int pages) =>
     WirdDayEntry(dateKey: dateKeyOf(date), pages: pages, recordedAt: date);
@@ -287,6 +298,102 @@ void main() {
         DayPrayerDot.unrecorded,
         DayPrayerDot.unrecorded,
       ]);
+    });
+  });
+
+  group('wird and calendar numerals follow the setting', () {
+    AppState stateWith(NumeralSystem numerals) => AppState(
+      repository: PrayerRepository(apiSource: FakePrayerSource()),
+      recordsRepository: InMemoryRecordsRepository(),
+      worshipRepository: InMemoryWorshipRepository(),
+      wirdRepository: InMemoryWirdRepository(),
+      initialSettings: AppSettings(numerals: numerals),
+    );
+
+    Future<List<String>> pumpScreen(WidgetTester tester, Widget screen) async {
+      tester.view.physicalSize = const Size(800, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          home: Scaffold(body: screen),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      return tester
+          .widgetList<Text>(find.byType(Text))
+          .map((text) => text.data ?? '')
+          .toList();
+    }
+
+    testWidgets('eastern by default: no western digits on either screen', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final state = stateWith(NumeralSystem.arabicIndic);
+      await state.refresh();
+
+      final wirdTexts = await pumpScreen(tester, WorshipScreen(state: state));
+      // هدف الورد الافتراضي ٥ صفحات، والتسميتان مختصرتان.
+      expect(wirdTexts, contains('٥'));
+      expect(wirdTexts, contains('هدف الورد اليومي'));
+      expect(wirdTexts, containsAll(['بالصفحات', 'بالأجزاء']));
+      expect(
+        wirdTexts.where((text) => RegExp(r'[0-9]').hasMatch(text)),
+        isEmpty,
+      );
+
+      final calendarTexts = await pumpScreen(
+        tester,
+        CalendarScreen(state: state),
+      );
+      final now = DateTime.now();
+      expect(
+        calendarTexts,
+        contains(formatNumber(now.day, NumeralSystem.arabicIndic)),
+      );
+      expect(
+        calendarTexts.any(
+          (text) => text.contains(
+            formatGregorianLabel(now, NumeralSystem.arabicIndic),
+          ),
+        ),
+        isTrue,
+      );
+      expect(calendarTexts, containsAll(['صيام مجدول', 'صيام مسجل']));
+      expect(
+        calendarTexts.where((text) => RegExp(r'[0-9]').hasMatch(text)),
+        isEmpty,
+      );
+    });
+
+    testWidgets('western setting: no eastern digits on either screen', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final state = stateWith(NumeralSystem.western);
+      await state.refresh();
+
+      final wirdTexts = await pumpScreen(tester, WorshipScreen(state: state));
+      expect(wirdTexts, contains('5'));
+      expect(wirdTexts, contains('13 و14 و15 من كل شهر هجري'));
+      expect(
+        wirdTexts.where((text) => RegExp(r'[٠-٩]').hasMatch(text)),
+        isEmpty,
+      );
+
+      final calendarTexts = await pumpScreen(
+        tester,
+        CalendarScreen(state: state),
+      );
+      final now = DateTime.now();
+      expect(calendarTexts, contains('${now.day}'));
+      expect(
+        calendarTexts.where((text) => RegExp(r'[٠-٩]').hasMatch(text)),
+        isEmpty,
+      );
     });
   });
 }

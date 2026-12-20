@@ -339,7 +339,10 @@ class _FastingCard extends StatelessWidget {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('الأيام البيض'),
-              subtitle: const Text('١٣ و١٤ و١٥ من كل شهر هجري'),
+              subtitle: Text(
+                '${formatNumber(13, numerals)} و${formatNumber(14, numerals)} '
+                'و${formatNumber(15, numerals)} من كل شهر هجري',
+              ),
               value: settings.fastingWhiteDays,
               onChanged: (value) => state.updateSettings(
                 settings.copyWith(fastingWhiteDays: value),
@@ -578,10 +581,7 @@ class _WirdCard extends StatelessWidget {
               icon: Icons.menu_book_outlined,
               title: 'ورد القرآن',
               trailing: goalMet
-                  ? Icon(
-                      Icons.check_circle,
-                      color: theme.colorScheme.primary,
-                    )
+                  ? Icon(Icons.check_circle, color: theme.colorScheme.primary)
                   : null,
             ),
             const SizedBox(height: 14),
@@ -693,15 +693,17 @@ class _WirdCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
+            Text('هدف الورد اليومي', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
             SegmentedButton<WirdGoalUnit>(
               segments: const [
                 ButtonSegment(
                   value: WirdGoalUnit.pages,
-                  label: Text('الهدف بالصفحات'),
+                  label: Text('بالصفحات'),
                 ),
                 ButtonSegment(
                   value: WirdGoalUnit.ajza,
-                  label: Text('الهدف بالأجزاء'),
+                  label: Text('بالأجزاء'),
                 ),
               ],
               selected: {settings.wirdGoalUnit},
@@ -741,7 +743,8 @@ class _WirdCard extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               title: const Text('تذكير الورد'),
               subtitle: Text(
-                'إشعار الساعة ${formatNumber(settings.wirdReminderHour, numerals)}:٠٠ '
+                'إشعار الساعة ${formatNumber(settings.wirdReminderHour, numerals)}'
+                ':${formatNumber(0, numerals, pad: 2)} '
                 'إن لم يكتمل هدف اليوم.',
               ),
               value: settings.wirdReminderEnabled,
@@ -815,7 +818,7 @@ class _WirdCard extends StatelessWidget {
 
   Future<void> _customPages(BuildContext context, int todayPages) async {
     final controller = TextEditingController(
-      text: todayPages == 0 ? '' : '$todayPages',
+      text: todayPages == 0 ? '' : formatNumber(todayPages, numerals),
     );
     final result = await showDialog<int>(
       context: context,
@@ -825,8 +828,9 @@ class _WirdCard extends StatelessWidget {
           controller: controller,
           keyboardType: TextInputType.number,
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'المجموع اليوم (٠ للتراجع الكامل)',
+          decoration: InputDecoration(
+            labelText:
+                'المجموع اليوم (${formatNumber(0, numerals)} للتراجع الكامل)',
           ),
         ),
         actions: [
@@ -847,10 +851,10 @@ class _WirdCard extends StatelessWidget {
 
   Future<void> _setPosition(BuildContext context) async {
     final pageController = TextEditingController(
-      text: '${state.wirdState.nextPage}',
+      text: formatNumber(state.wirdState.nextPage, numerals),
     );
     final khatmasController = TextEditingController(
-      text: '${state.wirdState.completedKhatmas}',
+      text: formatNumber(state.wirdState.completedKhatmas, numerals),
     );
     var surah = state.wirdState.surah;
     final result = await showDialog<(int, int)>(
@@ -879,15 +883,21 @@ class _WirdCard extends StatelessWidget {
                   onChanged: (value) {
                     if (value == null) return;
                     setState(() => surah = value);
-                    pageController.text = '${value.startPage}';
+                    pageController.text = formatNumber(
+                      value.startPage,
+                      numerals,
+                    );
                   },
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: pageController,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'الصفحة التالية للقراءة (١–٦٠٤)',
+                  decoration: InputDecoration(
+                    labelText:
+                        'الصفحة التالية للقراءة '
+                        '(${formatNumber(1, numerals)}–'
+                        '${formatNumber(mushafPages, numerals)})',
                   ),
                 ),
                 const SizedBox(height: 12),
