@@ -346,6 +346,31 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ),
                 ),
               ],
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('حديث مع التنبيهات'),
+                subtitle: const Text(
+                  'الأذان وحده، وبعده بخمس دقائق أول حديث، '
+                  'وحديث مختلف مع كل تنبيه ما دامت الصلاة '
+                  'لم تُسجَّل. لا قائمة أحاديث للتصفح.',
+                ),
+                value: settings.hadithEnabled,
+                onChanged: (value) => state.updateSettings(
+                  settings.copyWith(hadithEnabled: value),
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تذكير القضاء'),
+                subtitle: const Text(
+                  'ثلاث مرات أسبوعيًا مساءً إن كان عليك قضاء، '
+                  'ويصمت في يوم قضيت فيه.',
+                ),
+                value: settings.qadaReminderEnabled,
+                onChanged: (value) => state.updateSettings(
+                  settings.copyWith(qadaReminderEnabled: value),
+                ),
+              ),
               const SizedBox(height: 12),
               _PermissionRow(
                 label: 'إذن الإشعارات',

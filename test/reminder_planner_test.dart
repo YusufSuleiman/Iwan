@@ -56,10 +56,11 @@ void main() {
       planned.where((r) => r.prayer == prayer && r.dateKey == dateKey).toList();
 
   group('النمط المتوازن', () {
-    test('العصر: أذان +٣٠ وقبل المغرب بـ٣٠ و١٥', () {
+    test('العصر: أذان و+٥ و+٣٠ وقبل المغرب بـ٣٠ و١٥', () {
       final asr = forPrayer(plan(), PrayerId.asr);
       expect(asr.map((r) => r.fireAt), [
         DateTime(2026, 12, 18, 14, 40),
+        DateTime(2026, 12, 18, 14, 45),
         DateTime(2026, 12, 18, 15, 10),
         DateTime(2026, 12, 18, 16, 28),
         DateTime(2026, 12, 18, 16, 43),
@@ -73,6 +74,7 @@ void main() {
       final fajr = forPrayer(plan(), PrayerId.fajr);
       expect(fajr.map((r) => r.fireAt), [
         DateTime(2026, 12, 18, 5, 12),
+        DateTime(2026, 12, 18, 5, 17),
         DateTime(2026, 12, 18, 5, 42),
         DateTime(2026, 12, 18, 6, 15),
         DateTime(2026, 12, 18, 6, 30),
@@ -89,6 +91,7 @@ void main() {
       final maghrib = forPrayer(plan(), PrayerId.maghrib);
       expect(maghrib.map((r) => r.fireAt), [
         DateTime(2026, 12, 18, 16, 58),
+        DateTime(2026, 12, 18, 17, 3),
         DateTime(2026, 12, 18, 17, 28),
         DateTime(2026, 12, 18, 17, 51),
         DateTime(2026, 12, 18, 18, 6),
@@ -113,9 +116,8 @@ void main() {
       final shortMaghrib = forPrayer(planned, PrayerId.maghrib);
       expect(shortMaghrib.map((r) => r.fireAt), [
         DateTime(2026, 12, 18, 17, 40),
-        DateTime(2026, 12, 18, 17, 50),
+        DateTime(2026, 12, 18, 17, 45),
         DateTime(2026, 12, 18, 18, 5),
-        DateTime(2026, 12, 18, 18, 10),
       ]);
       expect(
         shortMaghrib.every(
@@ -132,6 +134,7 @@ void main() {
       expect(windowEnd.hour, 23);
       expect(isha.map((r) => r.fireAt), [
         DateTime(2026, 12, 18, 18, 21),
+        DateTime(2026, 12, 18, 18, 26),
         DateTime(2026, 12, 18, 18, 51),
         windowEnd.subtract(const Duration(minutes: 30)),
         windowEnd.subtract(const Duration(minutes: 15)),
@@ -142,24 +145,26 @@ void main() {
   });
 
   group('الأنماط الأخرى', () {
-    test('الهادئ: أذان وقبل نهاية الوقت بـ٣٠ فقط', () {
+    test('الهادئ: أذان و+٥ وقبل نهاية الوقت بـ٣٠', () {
       final asr = forPrayer(
         plan(pattern: ReminderPattern.gentle),
         PrayerId.asr,
       );
       expect(asr.map((r) => r.fireAt), [
         DateTime(2026, 12, 18, 14, 40),
+        DateTime(2026, 12, 18, 14, 45),
         DateTime(2026, 12, 18, 16, 28),
       ]);
     });
 
-    test('المكثّف: كل ٣٠ دقيقة حتى نهاية الوقت', () {
+    test('المكثّف: +٥ ثم كل ٣٠ دقيقة حتى نهاية الوقت', () {
       final dhuhr = forPrayer(
         plan(pattern: ReminderPattern.intensive),
         PrayerId.dhuhr,
       );
       expect(dhuhr.map((r) => r.fireAt), [
         DateTime(2026, 12, 18, 11, 52),
+        DateTime(2026, 12, 18, 11, 57),
         DateTime(2026, 12, 18, 12, 22),
         DateTime(2026, 12, 18, 12, 52),
         DateTime(2026, 12, 18, 13, 22),

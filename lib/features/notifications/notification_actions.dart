@@ -12,12 +12,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../prayer_times/prayer_models.dart';
 import '../records/prayer_record.dart';
+import '../qada/qada_repository.dart';
 import '../records/records_repository.dart';
 import '../widget/home_widget_data.dart';
+import 'qada_reminder_planner.dart' show qadaReminderId;
 import 'reminder_planner.dart';
 
 const prayedActionId = 'prayed';
 const prayedMosqueActionId = 'prayed_mosque';
+const qadaPaidActionId = 'qada_paid';
 
 const _pendingActionsKey = 'pending_notification_actions_v1';
 
@@ -163,6 +166,22 @@ Future<int> drainPendingPrayerActions(RecordsRepository repository) async {
 /// التي يطبّقها التطبيق عند التشغيل.
 @pragma('vm:entry-point')
 void notificationBackgroundHandler(NotificationResponse response) async {
+  final qadaAction = NotificationQadaAction.fromResponse(response);
+  if (qadaAction != null) {
+    try {
+      DartPluginRegistrant.ensureInitialized();
+    } catch (_) {}
+    try {
+      await DriftQadaRepository().deduct(qadaAction.prayer);
+    } catch (_) {
+      // الرصيد صفر أو فشل: إعادة الجدولة عند التشغيل تحسم.
+    }
+    try {
+      final plugin = FlutterLocalNotificationsPlugin();
+      await plugin.cancel(id: qadaReminderId(qadaAction.dateKey));
+    } catch (_) {}
+    return;
+  }
   final action = NotificationPrayerAction.fromResponse(response);
   if (action == null) return;
   try {
@@ -189,5 +208,22 @@ void notificationBackgroundHandler(NotificationResponse response) async {
     }
   } catch (_) {
     // إعادة الجدولة عند تشغيل التطبيق ستلغيها على أي حال.
+  }
+}
+
+/// إجراء «قضيت واحدة» من إشعار القضاء.
+class NotificationQadaAction {
+  const NotificationQadaAction({required this.dateKey, required this.prayer});
+
+  final String dateKey;
+  final PrayerId prayer;
+
+  static NotificationQadaAction? fromResponse(NotificationResponse response) {
+    if (response.actionId != qadaPaidActionId) return null;
+    final parts = (response.payload ?? '').split('|');
+    if (parts.length != 3 || parts[0] != 'qada') return null;
+    final prayer = PrayerId.values.where((p) => p.name == parts[2]).firstOrNull;
+    if (prayer == null) return null;
+    return NotificationQadaAction(dateKey: parts[1], prayer: prayer);
   }
 }

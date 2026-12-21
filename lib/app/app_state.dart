@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/backup/backup.dart';
+import '../features/notifications/hadith_selector.dart';
 import '../features/notifications/notification_actions.dart';
+import '../features/notifications/qada_reminder_planner.dart';
 import '../features/notifications/notification_service.dart';
 import '../features/notifications/reminder_planner.dart';
 import '../features/prayer_times/prayer_models.dart';
@@ -73,6 +75,15 @@ class AppState extends ChangeNotifier {
     }
     notifications.onNotificationTap = () => todayTabRequests.value++;
     notifications.onWorshipTap = () => worshipTabRequests.value++;
+    notifications.onQadaAction = (action) async {
+      try {
+        await _qadaRepository.deduct(action.prayer);
+      } catch (_) {
+        // الرصيد صفر: لا شيء يُخصم.
+      }
+      await loadQada();
+      await rescheduleReminders();
+    };
     notifications.onPrayerAction = (action) async {
       await applyPrayerAction(_recordsRepository, action);
       await loadRecords();
@@ -115,6 +126,7 @@ class AppState extends ChangeNotifier {
   List<WirdDayEntry> _wirdEntries = const [];
   List<SunnahCheckIn> _sunnahCheckIns = const [];
   AppSettings _settings;
+  HadithRotationState _hadithRotation = HadithRotationState();
   bool _onboardingCompleted;
   PrayerMonthResult? _month;
   PrayerMonthResult? _nextMonth;
@@ -201,6 +213,7 @@ class AppState extends ChangeNotifier {
   }) async {
     await _qadaRepository.addBalances(amounts, note: note);
     await loadQada();
+    await rescheduleReminders();
   }
 
   /// خصم صلاة قضاء؛ يعيد الحركة للتراجع.
@@ -208,17 +221,20 @@ class AppState extends ChangeNotifier {
   Future<QadaMovement> deductQada(PrayerId prayer) async {
     final movement = await _qadaRepository.deduct(prayer);
     await loadQada();
+    await rescheduleReminders();
     return movement;
   }
 
   Future<void> adjustQada(PrayerId prayer, int delta, {String? note}) async {
     await _qadaRepository.adjust(prayer, delta, note: note);
     await loadQada();
+    await rescheduleReminders();
   }
 
   Future<void> deleteQadaMovement(int id) async {
     await _qadaRepository.deleteMovement(id);
     await loadQada();
+    await rescheduleReminders();
   }
 
   /// تسجيلات العبادات المتكررة (صدقة وصيام)، الأحدث أولًا.
@@ -424,6 +440,7 @@ class AppState extends ChangeNotifier {
   String? get error => _error;
 
   static const _settingsKey = 'app_settings_v1';
+  static const _hadithRotationKey = 'hadith_rotation_v1';
 
   /// تحميل الإعدادات المحفوظة ثم مواقيت الشهر الحالي والتالي
   /// (التالي لازم لعدّ الفجر بعد العشاء ولأواخر الشهر).
@@ -440,6 +457,12 @@ class AppState extends ChangeNotifier {
         );
       }
       onboardingFlag = prefs.getBool(_onboardingKey);
+      final rawRotation = prefs.getString(_hadithRotationKey);
+      if (rawRotation != null) {
+        _hadithRotation = HadithRotationState.fromJson(
+          jsonDecode(rawRotation) as Map<String, dynamic>,
+        );
+      }
     } catch (_) {
       // إعدادات تالفة: نكمل بالافتراضيات.
     }
@@ -541,6 +564,25 @@ class AppState extends ChangeNotifier {
       enabled: _settings.remindersEnabled,
       now: now,
       numerals: _settings.numerals,
+      hadithEnabled: _settings.hadithEnabled,
+      hadithSelector: HadithSelector(_hadithRotation),
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _hadithRotationKey,
+        jsonEncode(_hadithRotation.toJson()),
+      );
+    } catch (_) {
+      // حفظ الدوران فشل؛ التعيينات تعمل في هذه الجلسة.
+    }
+    final qadaPlanned = planQadaReminders(
+      enabled: _settings.qadaReminderEnabled,
+      hour: _settings.qadaReminderHour,
+      balances: qadaBalances,
+      movements: _qadaMovements,
+      now: now,
+      numerals: _settings.numerals,
     );
     final worshipPlanned = planWorshipReminders(
       settings: _settings,
@@ -548,7 +590,11 @@ class AppState extends ChangeNotifier {
       now: now,
       wirdEntries: _wirdEntries,
     );
-    await notifications.scheduleAll(planned, worshipReminders: worshipPlanned);
+    await notifications.scheduleAll(
+      planned,
+      worshipReminders: worshipPlanned,
+      qadaReminders: qadaPlanned,
+    );
     // ودجت الشاشة الرئيسية تتبع نفس لحظات التغيير: تسجيل صلاة،
     // تغيير موقع/مصدر/أرقام، ومنتصف الليل.
     await updateHomeWidgetData(

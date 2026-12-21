@@ -261,6 +261,9 @@ class AppSettings {
     this.adjustments = const {},
     this.remindersEnabled = true,
     this.reminderPattern = ReminderPattern.balanced,
+    this.hadithEnabled = true,
+    this.qadaReminderEnabled = false,
+    this.qadaReminderHour = 20,
     this.charityCadence = CharityCadence.weekly,
     this.charityWeekday = DateTime.friday,
     this.charityMonthDay = 1,
@@ -302,6 +305,14 @@ class AppSettings {
   /// تذكيرات الصلاة: مفتاح عام ونمط (المتوازن افتراضيًا).
   final bool remindersEnabled;
   final ReminderPattern reminderPattern;
+
+  /// حديث مع تنبيهات الصلاة بعد الأذان؛ مفتوح افتراضيًا.
+  final bool hadithEnabled;
+
+  /// تذكير قضاء اختياري مسائي ثلاث مرات أسبوعيًا؛
+  /// مقفل افتراضيًا.
+  final bool qadaReminderEnabled;
+  final int qadaReminderHour;
 
   /// الصدقة: إيقاع أسبوعي (يوم مختار، الجمعة افتراضيًا) أو شهري
   /// (يوم من الشهر). لا تُسجَّل مبالغ إطلاقًا.
@@ -380,6 +391,9 @@ class AppSettings {
     Map<PrayerId, int>? adjustments,
     bool? remindersEnabled,
     ReminderPattern? reminderPattern,
+    bool? hadithEnabled,
+    bool? qadaReminderEnabled,
+    int? qadaReminderHour,
     CharityCadence? charityCadence,
     int? charityWeekday,
     int? charityMonthDay,
@@ -415,6 +429,9 @@ class AppSettings {
       adjustments: adjustments ?? this.adjustments,
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       reminderPattern: reminderPattern ?? this.reminderPattern,
+      hadithEnabled: hadithEnabled ?? this.hadithEnabled,
+      qadaReminderEnabled: qadaReminderEnabled ?? this.qadaReminderEnabled,
+      qadaReminderHour: qadaReminderHour ?? this.qadaReminderHour,
       charityCadence: charityCadence ?? this.charityCadence,
       charityWeekday: charityWeekday ?? this.charityWeekday,
       charityMonthDay: charityMonthDay ?? this.charityMonthDay,
@@ -469,6 +486,9 @@ class AppSettings {
     },
     'remindersEnabled': remindersEnabled,
     'reminderPattern': reminderPattern.name,
+    'hadithEnabled': hadithEnabled,
+    'qadaReminderEnabled': qadaReminderEnabled,
+    'qadaReminderHour': qadaReminderHour,
     'charityCadence': charityCadence.name,
     'charityWeekday': charityWeekday,
     'charityMonthDay': charityMonthDay,
@@ -537,6 +557,9 @@ class AppSettings {
         json['reminderPattern'] as String?,
         ReminderPattern.balanced,
       ),
+      hadithEnabled: json['hadithEnabled'] as bool? ?? true,
+      qadaReminderEnabled: json['qadaReminderEnabled'] as bool? ?? false,
+      qadaReminderHour: _clampInt(json['qadaReminderHour'], 0, 23, 20),
       charityCadence: enumByName(
         CharityCadence.values,
         json['charityCadence'] as String?,
