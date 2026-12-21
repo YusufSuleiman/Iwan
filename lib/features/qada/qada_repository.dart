@@ -126,7 +126,7 @@ class DriftQadaRepository implements QadaRepository {
     if (await _balanceOf(prayer) <= 0) {
       throw QadaBalanceException(
         prayer,
-        'رصيد قضاء ${prayer.arabicName} صفر الآن، '
+        'المتبقي من قضاء ${prayer.arabicName} صفر الآن، '
         'فلا شيء يُخصم منه.',
       );
     }
@@ -145,7 +145,7 @@ class DriftQadaRepository implements QadaRepository {
     if (await _balanceOf(prayer) + delta < 0) {
       throw QadaBalanceException(
         prayer,
-        'هذا التعديل يجعل رصيد ${prayer.arabicName} أقل من صفر.',
+        'هذا التعديل يجعل المتبقي من ${prayer.arabicName} أقل من صفر.',
       );
     }
     return _insert(QadaMovementType.adjust, prayer, delta, note);
@@ -160,7 +160,7 @@ class DriftQadaRepository implements QadaRepository {
     if (remaining[target.prayer] < 0) {
       throw QadaBalanceException(
         target.prayer,
-        'حذف هذه الحركة يجعل رصيد ${target.prayer.arabicName} '
+        'حذف هذه الحركة يجعل المتبقي من ${target.prayer.arabicName} '
         'أقل من صفر، فأبقيناها كما هي.',
       );
     }
@@ -262,7 +262,7 @@ class InMemoryQadaRepository implements QadaRepository {
     if (_balanceOf(prayer) <= 0) {
       throw QadaBalanceException(
         prayer,
-        'رصيد قضاء ${prayer.arabicName} صفر الآن، '
+        'المتبقي من قضاء ${prayer.arabicName} صفر الآن، '
         'فلا شيء يُخصم منه.',
       );
     }
@@ -281,7 +281,7 @@ class InMemoryQadaRepository implements QadaRepository {
     if (_balanceOf(prayer) + delta < 0) {
       throw QadaBalanceException(
         prayer,
-        'هذا التعديل يجعل رصيد ${prayer.arabicName} أقل من صفر.',
+        'هذا التعديل يجعل المتبقي من ${prayer.arabicName} أقل من صفر.',
       );
     }
     return _insert(QadaMovementType.adjust, prayer, delta, note);
@@ -297,7 +297,7 @@ class InMemoryQadaRepository implements QadaRepository {
     if (remaining[target.prayer] < 0) {
       throw QadaBalanceException(
         target.prayer,
-        'حذف هذه الحركة يجعل رصيد ${target.prayer.arabicName} '
+        'حذف هذه الحركة يجعل المتبقي من ${target.prayer.arabicName} '
         'أقل من صفر، فأبقيناها كما هي.',
       );
     }

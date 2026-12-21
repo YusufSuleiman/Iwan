@@ -91,13 +91,13 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
       final balance = state.qadaBalances[prayer];
       if (balance > 0) {
         final choice = await _askQada(
-          title: 'رصيد القضاء',
+          title: 'المتبقي من القضاء',
           body:
-              'لديك رصيد قضاء من ${prayer.arabicName}. إن كنت '
+              'عليك قضاء متبقٍّ من ${prayer.arabicName}. إن كنت '
               'أضفت هذه الصلاة إليه عندما فاتت، فخصم واحدة الآن '
               'يمنع احتسابها مرتين.',
           primary: 'اخصم واحدة من القضاء',
-          secondary: 'اترك الرصيد كما هو',
+          secondary: 'اترك المتبقي كما هو',
         );
         if (choice == null || !mounted) return;
         if (choice) {
@@ -115,7 +115,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
         title: 'إضافة إلى القضاء؟',
         body:
             'ستصبح ${prayer.arabicName} في هذا اليوم غير مؤدّاة. '
-            'هل تُضاف واحدة إلى رصيد قضائها؟',
+            'هل تُضاف واحدة إلى ما عليك من قضائها؟',
         primary: 'أضف إلى القضاء',
         secondary: 'لا تضف',
       );
@@ -402,7 +402,7 @@ class _EditPrayerSheetState extends State<_EditPrayerSheet> {
           content: Text(
             _status == _RecordStatus.unrecorded
                 ? 'سيُحذف السجل وتعود الصلاة «غير مسجلة» في '
-                      'هذا اليوم. لا يتغير رصيد القضاء تلقائيًا.'
+                      'هذا اليوم. لا يتغير ما عليك من القضاء تلقائيًا.'
                 : 'ستتغير حالة الصلاة في هذا اليوم إلى '
                       '«مسجلة غير مؤدّاة».',
           ),

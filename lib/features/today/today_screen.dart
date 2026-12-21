@@ -341,7 +341,7 @@ class _TodayScreenState extends State<TodayScreen> {
       prayer: 1,
     }, note: 'فات وقتها ولم تُسجَّل مؤدّاة');
     messenger.showSnackBar(
-      SnackBar(content: Text('أُضيفت ${prayer.arabicName} إلى رصيد القضاء.')),
+      SnackBar(content: Text('أُضيفت ${prayer.arabicName} إلى ما عليك من القضاء.')),
     );
   }
 

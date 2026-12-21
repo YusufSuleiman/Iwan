@@ -940,10 +940,10 @@ class _QadaWorshipCard extends StatelessWidget {
             icon: Icons.history_outlined,
             title: 'القضاء',
             value: balances.totalAdded == 0 && balances.isEmpty
-                ? 'لا رصيد مضاف بعد'
+                ? 'لا فوائت مسجلة بعد'
                 : 'المتبقي ${formatNumber(balances.totalRemaining, numerals)}',
             detail: balances.totalAdded == 0
-                ? 'عند إضافة رصيد سيظهر تقدمك هنا.'
+                ? 'عند تسجيل فوائت سيظهر تقدمك هنا.'
                 : 'قضيتَ ${formatNumber(balances.totalPaid, numerals)} من '
                       '${formatNumber(balances.totalAdded, numerals)} أُضيفت'
                       '${qadaProgress == null ? '' : '، ${formatPercent(qadaProgress * 100, numerals)}'}',

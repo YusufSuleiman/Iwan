@@ -1,4 +1,4 @@
-// شاشة قضاء الفوائت: أرصدة لكل صلاة، إضافة بمعاينة واضحة،
+// شاشة قضاء الفوائت: المتبقي لكل صلاة، إضافة بمعاينة واضحة،
 // خصم سريع مع تراجع، تعديل يدوي بسبب، وسجل حركة كامل.
 // اللغة هادئة ومشجعة، والاقتراح تنظيمي فقط لا فتوى.
 import 'package:material_ui/material_ui.dart';
@@ -40,7 +40,7 @@ class QadaScreen extends StatelessWidget {
                   FilledButton.icon(
                     onPressed: () => _showAddSheet(context),
                     icon: const Icon(Icons.add),
-                    label: const Text('إضافة رصيد'),
+                    label: const Text('إضافة فوائت'),
                   ),
                 ],
               ),
@@ -58,7 +58,7 @@ class QadaScreen extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 18),
-              Text('أرصدة الصلوات', style: theme.textTheme.titleMedium),
+              Text('المتبقي لكل صلاة', style: theme.textTheme.titleMedium),
               const SizedBox(height: 10),
               Container(
                 decoration: BoxDecoration(
@@ -101,7 +101,7 @@ class QadaScreen extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'لا حركات بعد. أضف رصيدًا بالصلوات أو الأيام أو '
+                      'لا حركات بعد. أضف فوائت بالصلوات أو الأيام أو '
                       'الشهور، وكل قضاء تسجّله سيظهر هنا.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyLarge?.copyWith(height: 1.7),
@@ -168,8 +168,8 @@ class QadaScreen extends StatelessWidget {
     }
   }
 
-  /// الرصيد صفر: نشرح بهدوء ونعرض إضافة صلاة ثم خصمها
-  /// (حركتان في السجل) بدل رصيد سالب لا معنى له.
+  /// المتبقي صفر: نشرح بهدوء ونعرض إضافة صلاة ثم خصمها
+  /// (حركتان في السجل) بدل متبقٍّ سالب لا معنى له.
   Future<void> _showZeroBalanceDialog(
     BuildContext context,
     PrayerId prayer,
@@ -177,11 +177,11 @@ class QadaScreen extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('رصيد ${prayer.arabicName} صفر'),
+        title: Text('لا متبقي من ${prayer.arabicName}'),
         content: Text(
-          'لا يوجد رصيد قضاء مسجل لصلاة ${prayer.arabicName} الآن. '
-          'إن كنت قضيتَها فعلًا، نضيفها إلى الرصيد ثم نخصمها، '
-          'فيبقى السجل واضحًا والرصيد صفرًا كما هو.',
+          'لا يوجد قضاء متبقٍّ مسجل لصلاة ${prayer.arabicName} الآن. '
+          'إن كنت قضيتَها فعلًا، نضيفها إلى المتبقي ثم نخصمها، '
+          'فيبقى السجل واضحًا والمتبقي صفرًا كما هو.',
           style: const TextStyle(height: 1.7),
         ),
         actions: [
@@ -199,7 +199,7 @@ class QadaScreen extends StatelessWidget {
     if (confirmed != true || !context.mounted) return;
     await state.addQadaBalances({
       prayer: 1,
-    }, note: 'أُضيفت عند تسجيل قضاء بلا رصيد سابق');
+    }, note: 'أُضيفت عند تسجيل قضاء بلا متبقٍّ سابق');
     await state.deductQada(prayer);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -253,11 +253,11 @@ class _SummaryHero extends StatelessWidget {
     const fg = IwanColors.heroForeground;
     final progress = balances.progress;
     return ArchCard(
-      padding: const EdgeInsets.fromLTRB(28, 40, 28, 20),
+      padding: const EdgeInsets.fromLTRB(28, 66, 28, 20),
       child: Column(
         children: [
           Text(
-            balances.isEmpty ? 'لا رصيد قضاء متبقٍّ' : 'المتبقي من القضاء',
+            balances.isEmpty ? 'لا شيء عليك من القضاء' : 'المتبقي عليك من القضاء',
             style: theme.textTheme.titleMedium?.copyWith(
               color: fg.withValues(alpha: 0.85),
             ),
@@ -564,7 +564,7 @@ class _MovementTile extends StatelessWidget {
   }
 }
 
-/// ورقة إضافة رصيد: وضع الإدخال، مدخلاته، معاينة حية، تأكيد.
+/// ورقة إضافة الفوائت: وضع الإدخال، مدخلاته، معاينة حية، تأكيد.
 class _AddBalanceSheet extends StatefulWidget {
   const _AddBalanceSheet({required this.state});
 
@@ -631,10 +631,10 @@ class _AddBalanceSheetState extends State<_AddBalanceSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('إضافة رصيد قضاء', style: theme.textTheme.titleLarge),
+            Text('إضافة فوائت للقضاء', style: theme.textTheme.titleLarge),
             const SizedBox(height: 6),
             Text(
-              'التقدير يكفي؛ يمكنك تعديل الرصيد في أي وقت.',
+              'التقدير يكفي؛ يمكنك تعديل المتبقي في أي وقت.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -768,12 +768,12 @@ class _AddBalanceSheetState extends State<_AddBalanceSheet> {
     if (!mounted) return;
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('أُضيف الرصيد. خطوة بخطوة، بلا عجلة.')),
+      const SnackBar(content: Text('أُضيفت الفوائت. خطوة بخطوة، بلا عجلة.')),
     );
   }
 }
 
-/// حوار التعديل اليدوي لصلاة واحدة مع سبب ومعاينة الرصيد الجديد.
+/// حوار التعديل اليدوي لصلاة واحدة مع سبب ومعاينة المتبقي الجديد.
 class _AdjustDialog extends StatefulWidget {
   const _AdjustDialog({required this.state, required this.prayer});
 
@@ -801,13 +801,13 @@ class _AdjustDialogState extends State<_AdjustDialog> {
     final balance = widget.state.qadaBalances[widget.prayer];
     final newBalance = balance + _delta;
     return AlertDialog(
-      title: Text('تعديل رصيد ${widget.prayer.arabicName}'),
+      title: Text('تعديل متبقي ${widget.prayer.arabicName}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'الرصيد الحالي ${formatNumber(balance, numerals)}، '
+            'المتبقي الحالي ${formatNumber(balance, numerals)}، '
             'وسيصبح ${formatNumber(newBalance, numerals)}.',
           ),
           const SizedBox(height: 14),
