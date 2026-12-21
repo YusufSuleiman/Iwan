@@ -255,6 +255,9 @@ void main() {
       // المتبقي ١٤٩، والفجر ٢٩، والاقتراح للظهر (أكبر رصيد ٣٠).
       expect(find.text('المتبقي عليك من القضاء'), findsOneWidget);
       expect(find.text('١٤٩'), findsOneWidget);
+      // صف الفجر أسفل الشاشة في قائمة كسولة؛ نمرّر حتى يظهر.
+      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.textContaining('متبقٍّ ٢٩'), findsOneWidget);
       expect(find.textContaining('اقتراح اليوم: قضاء الظهر'), findsOneWidget);
 
