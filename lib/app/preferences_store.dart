@@ -13,6 +13,9 @@ typedef StoredPreferences = ({
   bool hadSavedSettings,
   bool? onboardingCompleted,
   HadithRotationState? hadithRotation,
+
+  /// حدّ تفعيل الإضافة التلقائية للقضاء؛ null قبل أول تفعيل.
+  DateTime? autoQadaSince,
 });
 
 /// حدود التخزين الخفيف للتطبيق.
@@ -27,12 +30,14 @@ class PreferencesStore {
   static const _settingsKey = 'app_settings_v1';
   static const _onboardingKey = 'onboarding_completed_v1';
   static const _hadithRotationKey = 'hadith_rotation_v1';
+  static const _autoQadaSinceKey = 'auto_qada_since_v1';
 
   Future<StoredPreferences> load() async {
     AppSettings? settings;
     var hadSavedSettings = false;
     bool? onboardingCompleted;
     HadithRotationState? hadithRotation;
+    DateTime? autoQadaSince;
     try {
       final prefs = await SharedPreferences.getInstance();
       final rawSettings = prefs.getString(_settingsKey);
@@ -43,6 +48,10 @@ class PreferencesStore {
         );
       }
       onboardingCompleted = prefs.getBool(_onboardingKey);
+      final rawAutoQadaSince = prefs.getInt(_autoQadaSinceKey);
+      if (rawAutoQadaSince != null) {
+        autoQadaSince = DateTime.fromMillisecondsSinceEpoch(rawAutoQadaSince);
+      }
       final rawRotation = prefs.getString(_hadithRotationKey);
       if (rawRotation != null) {
         hadithRotation = HadithRotationState.fromJson(
@@ -58,6 +67,7 @@ class PreferencesStore {
       hadSavedSettings: hadSavedSettings,
       onboardingCompleted: onboardingCompleted,
       hadithRotation: hadithRotation,
+      autoQadaSince: autoQadaSince,
     );
   }
 
@@ -82,6 +92,15 @@ class PreferencesStore {
 
   void persistOnboardingCompleted() {
     saveOnboardingCompleted();
+  }
+
+  Future<void> saveAutoQadaSince(DateTime since) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_autoQadaSinceKey, since.millisecondsSinceEpoch);
+    } catch (e, stack) {
+      logAppError('حفظ حدّ الإضافة التلقائية للقضاء', e, stack);
+    }
   }
 
   Future<void> saveHadithRotation(HadithRotationState rotation) async {

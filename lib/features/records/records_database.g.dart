@@ -491,6 +491,28 @@ class $QadaMovementRowsTable extends QadaMovementRows
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _originDateKeyMeta = const VerificationMeta(
+    'originDateKey',
+  );
+  @override
+  late final GeneratedColumn<String> originDateKey = GeneratedColumn<String>(
+    'origin_date_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceKeyMeta = const VerificationMeta(
+    'sourceKey',
+  );
+  @override
+  late final GeneratedColumn<String> sourceKey = GeneratedColumn<String>(
+    'source_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -499,6 +521,8 @@ class $QadaMovementRowsTable extends QadaMovementRows
     delta,
     createdAtMs,
     note,
+    originDateKey,
+    sourceKey,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -556,6 +580,21 @@ class $QadaMovementRowsTable extends QadaMovementRows
         note.isAcceptableOrUnknown(data['note']!, _noteMeta),
       );
     }
+    if (data.containsKey('origin_date_key')) {
+      context.handle(
+        _originDateKeyMeta,
+        originDateKey.isAcceptableOrUnknown(
+          data['origin_date_key']!,
+          _originDateKeyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source_key')) {
+      context.handle(
+        _sourceKeyMeta,
+        sourceKey.isAcceptableOrUnknown(data['source_key']!, _sourceKeyMeta),
+      );
+    }
     return context;
   }
 
@@ -589,6 +628,14 @@ class $QadaMovementRowsTable extends QadaMovementRows
         DriftSqlType.string,
         data['${effectivePrefix}note'],
       ),
+      originDateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origin_date_key'],
+      ),
+      sourceKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_key'],
+      ),
     );
   }
 
@@ -605,6 +652,8 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
   final int delta;
   final int createdAtMs;
   final String? note;
+  final String? originDateKey;
+  final String? sourceKey;
   const QadaMovementRow({
     required this.id,
     required this.type,
@@ -612,6 +661,8 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
     required this.delta,
     required this.createdAtMs,
     this.note,
+    this.originDateKey,
+    this.sourceKey,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -624,6 +675,12 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
     }
+    if (!nullToAbsent || originDateKey != null) {
+      map['origin_date_key'] = Variable<String>(originDateKey);
+    }
+    if (!nullToAbsent || sourceKey != null) {
+      map['source_key'] = Variable<String>(sourceKey);
+    }
     return map;
   }
 
@@ -635,6 +692,12 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
       delta: Value(delta),
       createdAtMs: Value(createdAtMs),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      originDateKey: originDateKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(originDateKey),
+      sourceKey: sourceKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceKey),
     );
   }
 
@@ -650,6 +713,8 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
       delta: serializer.fromJson<int>(json['delta']),
       createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
       note: serializer.fromJson<String?>(json['note']),
+      originDateKey: serializer.fromJson<String?>(json['originDateKey']),
+      sourceKey: serializer.fromJson<String?>(json['sourceKey']),
     );
   }
   @override
@@ -662,6 +727,8 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
       'delta': serializer.toJson<int>(delta),
       'createdAtMs': serializer.toJson<int>(createdAtMs),
       'note': serializer.toJson<String?>(note),
+      'originDateKey': serializer.toJson<String?>(originDateKey),
+      'sourceKey': serializer.toJson<String?>(sourceKey),
     };
   }
 
@@ -672,6 +739,8 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
     int? delta,
     int? createdAtMs,
     Value<String?> note = const Value.absent(),
+    Value<String?> originDateKey = const Value.absent(),
+    Value<String?> sourceKey = const Value.absent(),
   }) => QadaMovementRow(
     id: id ?? this.id,
     type: type ?? this.type,
@@ -679,6 +748,10 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
     delta: delta ?? this.delta,
     createdAtMs: createdAtMs ?? this.createdAtMs,
     note: note.present ? note.value : this.note,
+    originDateKey: originDateKey.present
+        ? originDateKey.value
+        : this.originDateKey,
+    sourceKey: sourceKey.present ? sourceKey.value : this.sourceKey,
   );
   QadaMovementRow copyWithCompanion(QadaMovementRowsCompanion data) {
     return QadaMovementRow(
@@ -690,6 +763,10 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
           ? data.createdAtMs.value
           : this.createdAtMs,
       note: data.note.present ? data.note.value : this.note,
+      originDateKey: data.originDateKey.present
+          ? data.originDateKey.value
+          : this.originDateKey,
+      sourceKey: data.sourceKey.present ? data.sourceKey.value : this.sourceKey,
     );
   }
 
@@ -701,13 +778,24 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
           ..write('prayer: $prayer, ')
           ..write('delta: $delta, ')
           ..write('createdAtMs: $createdAtMs, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('originDateKey: $originDateKey, ')
+          ..write('sourceKey: $sourceKey')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, type, prayer, delta, createdAtMs, note);
+  int get hashCode => Object.hash(
+    id,
+    type,
+    prayer,
+    delta,
+    createdAtMs,
+    note,
+    originDateKey,
+    sourceKey,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -717,7 +805,9 @@ class QadaMovementRow extends DataClass implements Insertable<QadaMovementRow> {
           other.prayer == this.prayer &&
           other.delta == this.delta &&
           other.createdAtMs == this.createdAtMs &&
-          other.note == this.note);
+          other.note == this.note &&
+          other.originDateKey == this.originDateKey &&
+          other.sourceKey == this.sourceKey);
 }
 
 class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
@@ -727,6 +817,8 @@ class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
   final Value<int> delta;
   final Value<int> createdAtMs;
   final Value<String?> note;
+  final Value<String?> originDateKey;
+  final Value<String?> sourceKey;
   const QadaMovementRowsCompanion({
     this.id = const Value.absent(),
     this.type = const Value.absent(),
@@ -734,6 +826,8 @@ class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
     this.delta = const Value.absent(),
     this.createdAtMs = const Value.absent(),
     this.note = const Value.absent(),
+    this.originDateKey = const Value.absent(),
+    this.sourceKey = const Value.absent(),
   });
   QadaMovementRowsCompanion.insert({
     this.id = const Value.absent(),
@@ -742,6 +836,8 @@ class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
     required int delta,
     required int createdAtMs,
     this.note = const Value.absent(),
+    this.originDateKey = const Value.absent(),
+    this.sourceKey = const Value.absent(),
   }) : type = Value(type),
        prayer = Value(prayer),
        delta = Value(delta),
@@ -753,6 +849,8 @@ class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
     Expression<int>? delta,
     Expression<int>? createdAtMs,
     Expression<String>? note,
+    Expression<String>? originDateKey,
+    Expression<String>? sourceKey,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -761,6 +859,8 @@ class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
       if (delta != null) 'delta': delta,
       if (createdAtMs != null) 'created_at_ms': createdAtMs,
       if (note != null) 'note': note,
+      if (originDateKey != null) 'origin_date_key': originDateKey,
+      if (sourceKey != null) 'source_key': sourceKey,
     });
   }
 
@@ -771,6 +871,8 @@ class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
     Value<int>? delta,
     Value<int>? createdAtMs,
     Value<String?>? note,
+    Value<String?>? originDateKey,
+    Value<String?>? sourceKey,
   }) {
     return QadaMovementRowsCompanion(
       id: id ?? this.id,
@@ -779,6 +881,8 @@ class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
       delta: delta ?? this.delta,
       createdAtMs: createdAtMs ?? this.createdAtMs,
       note: note ?? this.note,
+      originDateKey: originDateKey ?? this.originDateKey,
+      sourceKey: sourceKey ?? this.sourceKey,
     );
   }
 
@@ -803,6 +907,12 @@ class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (originDateKey.present) {
+      map['origin_date_key'] = Variable<String>(originDateKey.value);
+    }
+    if (sourceKey.present) {
+      map['source_key'] = Variable<String>(sourceKey.value);
+    }
     return map;
   }
 
@@ -814,7 +924,9 @@ class QadaMovementRowsCompanion extends UpdateCompanion<QadaMovementRow> {
           ..write('prayer: $prayer, ')
           ..write('delta: $delta, ')
           ..write('createdAtMs: $createdAtMs, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('originDateKey: $originDateKey, ')
+          ..write('sourceKey: $sourceKey')
           ..write(')'))
         .toString();
   }
@@ -2366,6 +2478,8 @@ typedef $$QadaMovementRowsTableCreateCompanionBuilder =
       required int delta,
       required int createdAtMs,
       Value<String?> note,
+      Value<String?> originDateKey,
+      Value<String?> sourceKey,
     });
 typedef $$QadaMovementRowsTableUpdateCompanionBuilder =
     QadaMovementRowsCompanion Function({
@@ -2375,6 +2489,8 @@ typedef $$QadaMovementRowsTableUpdateCompanionBuilder =
       Value<int> delta,
       Value<int> createdAtMs,
       Value<String?> note,
+      Value<String?> originDateKey,
+      Value<String?> sourceKey,
     });
 
 class $$QadaMovementRowsTableFilterComposer
@@ -2413,6 +2529,16 @@ class $$QadaMovementRowsTableFilterComposer
 
   ColumnFilters<String> get note => $composableBuilder(
     column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originDateKey => $composableBuilder(
+    column: $table.originDateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceKey => $composableBuilder(
+    column: $table.sourceKey,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2455,6 +2581,16 @@ class $$QadaMovementRowsTableOrderingComposer
     column: $table.note,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get originDateKey => $composableBuilder(
+    column: $table.originDateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceKey => $composableBuilder(
+    column: $table.sourceKey,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$QadaMovementRowsTableAnnotationComposer
@@ -2485,6 +2621,14 @@ class $$QadaMovementRowsTableAnnotationComposer
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get originDateKey => $composableBuilder(
+    column: $table.originDateKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceKey =>
+      $composableBuilder(column: $table.sourceKey, builder: (column) => column);
 }
 
 class $$QadaMovementRowsTableTableManager
@@ -2530,6 +2674,8 @@ class $$QadaMovementRowsTableTableManager
                 Value<int> delta = const Value.absent(),
                 Value<int> createdAtMs = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<String?> originDateKey = const Value.absent(),
+                Value<String?> sourceKey = const Value.absent(),
               }) => QadaMovementRowsCompanion(
                 id: id,
                 type: type,
@@ -2537,6 +2683,8 @@ class $$QadaMovementRowsTableTableManager
                 delta: delta,
                 createdAtMs: createdAtMs,
                 note: note,
+                originDateKey: originDateKey,
+                sourceKey: sourceKey,
               ),
           createCompanionCallback:
               ({
@@ -2546,6 +2694,8 @@ class $$QadaMovementRowsTableTableManager
                 required int delta,
                 required int createdAtMs,
                 Value<String?> note = const Value.absent(),
+                Value<String?> originDateKey = const Value.absent(),
+                Value<String?> sourceKey = const Value.absent(),
               }) => QadaMovementRowsCompanion.insert(
                 id: id,
                 type: type,
@@ -2553,6 +2703,8 @@ class $$QadaMovementRowsTableTableManager
                 delta: delta,
                 createdAtMs: createdAtMs,
                 note: note,
+                originDateKey: originDateKey,
+                sourceKey: sourceKey,
               ),
           withReferenceMapper: (p0) => p0
               .map(

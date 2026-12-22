@@ -10,9 +10,12 @@ import '../features/notifications/notification_actions.dart';
 import '../features/notifications/notification_service.dart';
 import '../features/prayer_times/prayer_models.dart';
 import '../features/prayer_times/prayer_repository.dart';
+import '../features/qada/auto_qada_planner.dart';
 import '../features/qada/qada_models.dart';
 import '../features/qada/qada_repository.dart';
+import '../features/records/prayer_classification.dart';
 import '../features/records/prayer_record.dart';
+import '../shared/app_log.dart';
 import '../features/records/records_repository.dart';
 import '../features/sunnah/sunnah_models.dart';
 import '../features/sunnah/sunnah_repository.dart';
@@ -107,10 +110,14 @@ class AppState extends ChangeNotifier {
   final ValueNotifier<int> worshipTabRequests = ValueNotifier(0);
 
   Timer? _midnightTimer;
+  Timer? _autoQadaTimer;
+  DateTime? _autoQadaSince;
+  PrayerMonthResult? _previousMonth;
 
   @override
   void dispose() {
     _midnightTimer?.cancel();
+    _autoQadaTimer?.cancel();
     super.dispose();
   }
 
@@ -147,6 +154,10 @@ class AppState extends ChangeNotifier {
   /// الإعدادات المختارة إن وُجدت. لا يظهر بعدها أبدًا.
   Future<void> completeOnboarding([AppSettings? settings]) async {
     _onboardingCompleted = true;
+    // الإضافة التلقائية تبدأ من لحظة الإعداد، فلا تُحسب صلوات
+    // يوم التثبيت قبل أن يعرف التطبيق موقع المستخدم ومواقيته.
+    _autoQadaSince ??= DateTime.now();
+    await _preferences.saveAutoQadaSince(_autoQadaSince!);
     notifyListeners();
     await _preferences.saveOnboardingCompleted();
     if (settings != null) await updateSettings(settings);
@@ -165,6 +176,7 @@ class AppState extends ChangeNotifier {
     if (stored.hadithRotation != null) {
       _hadithRotation = stored.hadithRotation!;
     }
+    _autoQadaSince = stored.autoQadaSince;
     if (onboardingFlag != null) {
       _onboardingCompleted = onboardingFlag;
     } else {
@@ -179,6 +191,13 @@ class AppState extends ChangeNotifier {
         hasExistingData: hasData,
       );
       if (_onboardingCompleted) _preferences.persistOnboardingCompleted();
+    }
+    if (_autoQadaSince == null && _onboardingCompleted) {
+      // أول تفعيل لمستخدم قائم: من بداية اليوم فقط، فلا فوائت
+      // قديمة بأثر رجعي ولا ازدواج مع إدخال يدوي سابق.
+      final now = DateTime.now();
+      _autoQadaSince = DateTime(now.year, now.month, now.day);
+      await _preferences.saveAutoQadaSince(_autoQadaSince!);
     }
     notifyListeners();
     await notifications.initialize();
@@ -204,6 +223,7 @@ class AppState extends ChangeNotifier {
   Future<void> onResumed() async {
     final applied = await drainPendingPrayerActions(_repositories.records);
     await loadRecords();
+    await loadQada();
     final now = DateTime.now();
     final dayChanged = _lastSeenDateKey != dateKeyOf(now);
     final zoneChanged = _lastUtcOffset != now.timeZoneOffset;
@@ -212,8 +232,12 @@ class AppState extends ChangeNotifier {
     if (dayChanged || zoneChanged) {
       _armMidnightTimer();
       await refresh();
-    } else if (applied > 0) {
-      await rescheduleReminders();
+    } else {
+      // صلاة خرج وقتها أثناء بقاء التطبيق في الخلفية تُضاف الآن.
+      final added = await syncAutoQada();
+      if (applied > 0 || added > 0) {
+        await rescheduleReminders();
+      }
     }
   }
 
@@ -257,11 +281,26 @@ class AppState extends ChangeNotifier {
       _month = await _repository.month(now.year, now.month, _settings);
       final next = DateTime(now.year, now.month + 1);
       _nextMonth = await _repository.month(next.year, next.month, _settings);
+      // الشهر السابق لعشاء أمس عند أول الشهر ولغياب طويل،
+      // حتى تُضاف فوائته بتاريخها لا أن تضيع عند حدّ الشهر.
+      final previous = DateTime(now.year, now.month - 1);
+      try {
+        _previousMonth = await _repository.month(
+          previous.year,
+          previous.month,
+          _settings,
+        );
+      } catch (_) {
+        // الشهر السابق مساعد للإضافة التلقائية فقط؛ فشله لا
+        // يكسر مواقيت الشهر الحالي المحمّلة.
+        _previousMonth = null;
+      }
     } catch (_) {
       _error = 'تعذّر تحميل المواقيت الآن. حاول مرة أخرى بعد قليل.';
     }
     await loadRecords();
     await loadQada();
+    await syncAutoQada();
     await loadWorship();
     await loadWird();
     await loadSunnah();
@@ -295,6 +334,7 @@ class AppState extends ChangeNotifier {
   DayPrayerTimes? dayFor(DateTime date) {
     for (final result in [
       ..._scheduleCache.historyMonths,
+      ?_previousMonth,
       ?_month,
       ?_nextMonth,
     ]) {
@@ -308,6 +348,7 @@ class AppState extends ChangeNotifier {
   Map<String, DayPrayerTimes> get loadedSchedules => {
     for (final result in [
       ..._scheduleCache.historyMonths,
+      ?_previousMonth,
       ?_month,
       ?_nextMonth,
     ])

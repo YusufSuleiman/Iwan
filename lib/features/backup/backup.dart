@@ -94,6 +94,8 @@ class IwanBackup {
             'delta': m.delta,
             'createdAtMs': m.createdAt.millisecondsSinceEpoch,
             'note': m.note,
+            'originDateKey': m.originDateKey,
+            'sourceKey': m.sourceKey,
           },
       ],
       'wird': {
@@ -213,6 +215,7 @@ class IwanBackup {
 
     final movements = <QadaMovement>[];
     final seenIds = <int>{};
+    final seenSourceKeys = <String>{};
     for (final entry in _list(json, 'qadaMovements')) {
       final type = QadaMovementType.values
           .where((t) => t.name == entry['type'])
@@ -222,7 +225,8 @@ class IwanBackup {
         throw const _Corrupt();
       }
       // اتساق الإشارة مع النوع كما ينتجه التطبيق دائمًا.
-      if ((type == QadaMovementType.add && delta < 0) ||
+      if (((type == QadaMovementType.add || type == QadaMovementType.autoAdd) &&
+              delta < 0) ||
           (type == QadaMovementType.deduct && delta > 0)) {
         throw const _Corrupt();
       }
@@ -232,6 +236,19 @@ class IwanBackup {
       }
       final note = entry['note'];
       if (note != null && note is! String) throw const _Corrupt();
+      // تاريخ الصلاة الأصلي ومفتاح المصدر: غائبان في النسخ
+      // الأقدم، وحاضران يُتحقق منهما ولا يتكرر مفتاح مصدر.
+      final originDateKey = entry['originDateKey'] == null
+          ? null
+          : _dateKey(entry['originDateKey']);
+      final sourceKey = entry['sourceKey'];
+      if (sourceKey != null &&
+          (sourceKey is! String ||
+              sourceKey.isEmpty ||
+              sourceKey.length > 120 ||
+              !seenSourceKeys.add(sourceKey))) {
+        throw const _Corrupt();
+      }
       movements.add(
         QadaMovement(
           id: id as int?,
@@ -240,6 +257,8 @@ class IwanBackup {
           delta: delta,
           createdAt: _moment(entry['createdAtMs']),
           note: note as String?,
+          originDateKey: originDateKey,
+          sourceKey: sourceKey as String?,
         ),
       );
     }

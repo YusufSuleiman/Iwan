@@ -165,7 +165,7 @@ void main() {
 
       final migrated = RecordsDatabase(NativeDatabase(file));
       addTearDown(migrated.close);
-      expect(migrated.schemaVersion, 5);
+      expect(migrated.schemaVersion, 6);
       final records = await migrated.select(migrated.prayerRecordRows).get();
       expect(records, hasLength(1));
       final repo = DriftSunnahRepository(migrated);

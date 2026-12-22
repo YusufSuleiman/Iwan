@@ -54,6 +54,8 @@ extension AppStateRecords on AppState {
       ),
     );
     await loadRecords();
+    // كانت أُضيفت تلقائيًا للقضاء؟ تسجيلها مؤدّاة يلغي الإضافة.
+    await cancelAutoQadaFor(date, prayer);
     await rescheduleReminders();
     // إخفاء إشعار الصلاة المعروض حاليًا إن وجد.
     await notifications.cancelPrayer(dateKeyOf(date), prayer);
@@ -62,6 +64,10 @@ extension AppStateRecords on AppState {
   Future<void> unmarkPrayed(DateTime date, PrayerId prayer) async {
     await _repositories.records.delete(dateKeyOf(date), prayer);
     await loadRecords();
+    // إلغاء التسجيل بعد خروج الوقت يعيدها فائتة في القضاء.
+    if (_autoQadaSince != null) {
+      await ensureAutoQadaFor(date, prayer, explicit: true, respectSince: true);
+    }
     await rescheduleReminders();
   }
 
@@ -89,6 +95,13 @@ extension AppStateRecords on AppState {
   Future<void> saveRecord(PrayerRecord record) async {
     await _repositories.records.upsert(record);
     await loadRecords();
+    final date = dateFromKey(record.dateKey);
+    if (record.prayed) {
+      await cancelAutoQadaFor(date, record.prayer);
+    } else {
+      // تسجيل صريح بأنها غير مؤدّاة: تُضاف لقضائها بتاريخها.
+      await ensureAutoQadaFor(date, record.prayer, explicit: true);
+    }
     await rescheduleReminders();
     if (record.prayed) {
       await notifications.cancelPrayer(record.dateKey, record.prayer);
@@ -111,6 +124,7 @@ extension AppStateRecords on AppState {
       ),
     );
     await loadRecords();
+    await ensureAutoQadaFor(date, prayer, explicit: true);
     await rescheduleReminders();
   }
 
@@ -118,6 +132,9 @@ extension AppStateRecords on AppState {
   Future<void> deleteRecord(DateTime date, PrayerId prayer) async {
     await _repositories.records.delete(dateKeyOf(date), prayer);
     await loadRecords();
+    if (_autoQadaSince != null) {
+      await ensureAutoQadaFor(date, prayer, explicit: true, respectSince: true);
+    }
     await rescheduleReminders();
   }
 }

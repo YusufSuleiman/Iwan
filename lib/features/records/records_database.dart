@@ -26,6 +26,8 @@ class PrayerRecordRows extends Table {
 }
 
 /// حركة قضاء واحدة: إضافة/خصم/تعديل بمقدار موقّع وملحوظة اختيارية.
+/// الإضافة التلقائية تحمل تاريخ الصلاة الفائتة الأصلي ومفتاح
+/// مصدر فريدًا يمنع ازدواجها عند إعادة الفتح أو الجدولة.
 class QadaMovementRows extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get type => text()();
@@ -33,6 +35,10 @@ class QadaMovementRows extends Table {
   IntColumn get delta => integer()();
   IntColumn get createdAtMs => integer()();
   TextColumn get note => text().nullable()();
+  TextColumn get originDateKey => text().nullable()();
+  // الفرادة بفهرس لا بقيد عمود: SQLite لا يقبل إضافة عمود
+  // UNIQUE بترحيل، والفهرس يُنشأ في beforeOpen لكل قاعدة.
+  TextColumn get sourceKey => text().nullable()();
 }
 
 /// تسجيل عبادة متكررة في فترة واحدة (صدقة أسبوعية/شهرية أو يوم
@@ -98,7 +104,7 @@ class RecordsDatabase extends _$RecordsDatabase {
     : super(executor ?? driftDatabase(name: 'iwan_records'));
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   /// استبدال كل بيانات المستخدم في معاملة واحدة (استيراد نسخة
   /// احتياطية): إما تُستبدل الجداول الثلاثة كلها أو لا يتغير
@@ -139,6 +145,8 @@ class RecordsDatabase extends _$RecordsDatabase {
               delta: m.delta,
               createdAtMs: m.createdAt.millisecondsSinceEpoch,
               note: Value(m.note),
+              originDateKey: Value(m.originDateKey),
+              sourceKey: Value(m.sourceKey),
             ),
         ]);
         batch.insertAll(wirdStateRows, [
@@ -185,6 +193,14 @@ class RecordsDatabase extends _$RecordsDatabase {
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
+    beforeOpen: (details) async {
+      // مفتاح مصدر واحد لكل إضافة تلقائية، حتى بين isolate
+      // الخلفية والواجهة. القيم الفارغة لا تتعارض في SQLite.
+      await customStatement(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_qada_source_key '
+        'ON qada_movement_rows (source_key)',
+      );
+    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         // الإصدار ٢: جدول سجل حركات القضاء.
@@ -202,6 +218,23 @@ class RecordsDatabase extends _$RecordsDatabase {
       if (from < 5) {
         // الإصدار ٥: تسجيلات السنن اليومية الاختيارية.
         await m.createTable(sunnahCheckInRows);
+      }
+      if (from >= 2 && from < 6) {
+        // الإصدار ٦: تاريخ الصلاة الفائتة ومفتاح مصدر الإضافة
+        // التلقائية في سجل حركات القضاء. (من قبل الإصدار ٢
+        // يُنشأ الجدول أعلاه بصيغته الحالية فلا أعمدة تُضاف.)
+        // التحقق من الأعمدة أولًا: ترحيل جزئي سابق أو جدول
+        // أُنشئ بصيغته الحالية لا يجب أن يكسر الترقية.
+        final columns = await customSelect(
+          'PRAGMA table_info(qada_movement_rows)',
+        ).get();
+        final names = {for (final row in columns) row.read<String>('name')};
+        if (!names.contains('origin_date_key')) {
+          await m.addColumn(qadaMovementRows, qadaMovementRows.originDateKey);
+        }
+        if (!names.contains('source_key')) {
+          await m.addColumn(qadaMovementRows, qadaMovementRows.sourceKey);
+        }
       }
     },
   );

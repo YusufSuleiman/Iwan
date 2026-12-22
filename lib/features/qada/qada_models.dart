@@ -4,6 +4,7 @@ import '../prayer_times/prayer_models.dart';
 
 enum QadaMovementType {
   add('إضافة'),
+  autoAdd('إضافة تلقائية'),
   deduct('قضاء'),
   adjust('تعديل');
 
@@ -21,6 +22,8 @@ class QadaMovement {
     required this.delta,
     required this.createdAt,
     this.note,
+    this.originDateKey,
+    this.sourceKey,
   });
 
   final int? id;
@@ -29,6 +32,16 @@ class QadaMovement {
   final int delta;
   final DateTime createdAt;
   final String? note;
+
+  /// تاريخ الصلاة الفائتة الأصلي «2026-12-22» للإضافة التلقائية
+  /// وتراجعها؛ null للإدخال اليدوي المجمل.
+  final String? originDateKey;
+
+  /// مفتاح مصدر فريد يمنع ازدواج الإضافة التلقائية عند إعادة
+  /// فتح التطبيق أو إعادة الجدولة، ويُبقي التراجع مانعًا لإعادتها.
+  final String? sourceKey;
+
+  bool get isAutoAdd => type == QadaMovementType.autoAdd;
 }
 
 /// أرصدة القضاء المشتقة من سجل الحركة.
@@ -42,7 +55,9 @@ class QadaBalances {
     for (final movement in movements) {
       byPrayer[movement.prayer] =
           (byPrayer[movement.prayer] ?? 0) + movement.delta;
-      if (movement.type == QadaMovementType.add && movement.delta > 0) {
+      if ((movement.type == QadaMovementType.add ||
+              movement.type == QadaMovementType.autoAdd) &&
+          movement.delta > 0) {
         added += movement.delta;
       }
       if (movement.type == QadaMovementType.deduct && movement.delta < 0) {

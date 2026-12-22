@@ -93,11 +93,13 @@ class _MovementTile extends StatelessWidget {
     required this.movement,
     required this.numerals,
     required this.onDelete,
+    required this.onUndoAuto,
   });
 
   final QadaMovement movement;
   final NumeralSystem numerals;
   final VoidCallback onDelete;
+  final VoidCallback onUndoAuto;
 
   @override
   Widget build(BuildContext context) {
@@ -111,9 +113,20 @@ class _MovementTile extends StatelessWidget {
         '${formatTime(date, numerals)}';
     final icon = switch (movement.type) {
       QadaMovementType.add => Icons.add_circle_outline,
+      QadaMovementType.autoAdd => Icons.schedule_outlined,
       QadaMovementType.deduct => Icons.check_circle_outline,
       QadaMovementType.adjust => Icons.tune_outlined,
     };
+    // تاريخ الصلاة الفائتة الأصلي يظهر صراحة، لا تاريخ الإضافة فقط.
+    final origin = movement.originDateKey == null
+        ? null
+        : 'تاريخ الصلاة الفائتة: '
+              '${formatGregorianLabel(dateFromKey(movement.originDateKey!), numerals)}';
+    final subtitle = [
+      ?origin,
+      when,
+      if (movement.note != null && movement.note!.isNotEmpty) movement.note!,
+    ].join('\n');
     return Card(
       child: ListTile(
         leading: Icon(icon, color: scheme.secondary),
@@ -121,18 +134,19 @@ class _MovementTile extends StatelessWidget {
           '${movement.type.arabicName} ${movement.prayer.arabicName} '
           '$sign$amount',
         ),
-        subtitle: Text(
-          movement.note == null || movement.note!.isEmpty
-              ? when
-              : '$when\n${movement.note}',
-          style: const TextStyle(height: 1.5),
-        ),
-        isThreeLine: movement.note != null && movement.note!.isNotEmpty,
-        trailing: IconButton(
-          tooltip: 'حذف الحركة',
-          onPressed: onDelete,
-          icon: const Icon(Icons.delete_outline),
-        ),
+        subtitle: Text(subtitle, style: const TextStyle(height: 1.5)),
+        isThreeLine: subtitle.contains('\n'),
+        trailing: movement.isAutoAdd
+            ? TextButton.icon(
+                onPressed: onUndoAuto,
+                icon: const Icon(Icons.undo_outlined),
+                label: const Text('تراجع'),
+              )
+            : IconButton(
+                tooltip: 'حذف الحركة',
+                onPressed: onDelete,
+                icon: const Icon(Icons.delete_outline),
+              ),
       ),
     );
   }

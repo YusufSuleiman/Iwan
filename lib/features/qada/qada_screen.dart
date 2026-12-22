@@ -8,6 +8,7 @@ import '../../app/theme.dart';
 import '../../shared/widgets/arch_card.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
+import '../records/prayer_record.dart';
 import 'qada_models.dart';
 import 'qada_repository.dart';
 
@@ -106,8 +107,9 @@ class QadaScreen extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'لا حركات بعد. أضف فوائت بالصلوات أو الأيام أو '
-                      'الشهور، وكل قضاء تسجّله سيظهر هنا.',
+                      'لا حركات بعد. الصلاة الفائتة دون تسجيل تُضاف '
+                      'هنا تلقائيًا بتاريخها، ويمكنك أيضًا إضافة '
+                      'فوائت بالصلوات أو الأيام أو الشهور.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyLarge?.copyWith(height: 1.7),
                     ),
@@ -119,6 +121,7 @@ class QadaScreen extends StatelessWidget {
                     movement: movement,
                     numerals: numerals,
                     onDelete: () => _deleteMovement(context, movement),
+                    onUndoAuto: () => _undoAuto(context, movement),
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -135,7 +138,9 @@ class QadaScreen extends StatelessWidget {
     var paid = 0;
     for (final movement in movements) {
       if (movement.prayer != prayer) continue;
-      if (movement.type == QadaMovementType.add && movement.delta > 0) {
+      if ((movement.type == QadaMovementType.add ||
+              movement.type == QadaMovementType.autoAdd) &&
+          movement.delta > 0) {
         added += movement.delta;
       }
       if (movement.type == QadaMovementType.deduct && movement.delta < 0) {
@@ -223,6 +228,25 @@ class QadaScreen extends StatelessWidget {
       }
       messenger.showSnackBar(
         const SnackBar(content: Text('حُذفت الحركة من السجل.')),
+      );
+    } on QadaBalanceException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  /// التراجع عن إضافة تلقائية: صلّاها ونسي التسجيل أو كان
+  /// معذورًا، فتُلغى ولا تعود عند إعادة فتح التطبيق.
+  Future<void> _undoAuto(BuildContext context, QadaMovement movement) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await state.undoAutoQada(movement);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'أُلغيت الإضافة التلقائية لصلاة ${movement.prayer.arabicName}، '
+            'ولن تعود عند إعادة فتح التطبيق.',
+          ),
+        ),
       );
     } on QadaBalanceException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));

@@ -203,7 +203,7 @@ void main() {
       // إعادة الفتح تُشغّل الترقية من v1 إلى الإصدار الحالي.
       final migrated = RecordsDatabase(NativeDatabase(file));
       addTearDown(migrated.close);
-      expect(migrated.schemaVersion, 5);
+      expect(migrated.schemaVersion, 6);
       final records = await migrated.select(migrated.prayerRecordRows).get();
       expect(records, hasLength(1));
       expect(records.single.prayer, 'fajr');
