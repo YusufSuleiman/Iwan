@@ -1,0 +1,123 @@
+part of 'app_state.dart';
+
+/// عمليات سجلات الصلاة في حالة التطبيق.
+///
+/// امتداد على [AppState] حتى تبقى الواجهة العامة واحدة، بينما
+/// يعيش كل مجال في ملفه. لا حالة جديدة هنا؛ الحقول في الحالة.
+extension AppStateRecords on AppState {
+  /// سجلات آخر ٦٠ يومًا المحمّلة (لليوم والتاريخ والإحصائيات).
+  List<PrayerRecord> get records => _records;
+
+  PrayerRecord? recordFor(DateTime date, PrayerId prayer) {
+    final key = dateKeyOf(date);
+    for (final record in _records) {
+      if (record.dateKey == key && record.prayer == prayer) return record;
+    }
+    return null;
+  }
+
+  Future<void> loadRecords() async {
+    _scheduleCache.invalidateCalendarRecords();
+    try {
+      final now = DateTime.now();
+      final from = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).subtract(const Duration(days: 59));
+      _records = await _repositories.records.recordsBetween(
+        dateKeyOf(from),
+        dateKeyOf(now),
+      );
+    } catch (_) {
+      _records = const [];
+    }
+    _notifyListeners();
+  }
+
+  Future<void> markPrayed(
+    DateTime date,
+    PrayerId prayer,
+    DateTime scheduledAt, {
+    DateTime? at,
+    bool mosque = false,
+  }) async {
+    final existing = recordFor(date, prayer);
+    await _repositories.records.upsert(
+      PrayerRecord(
+        dateKey: dateKeyOf(date),
+        prayer: prayer,
+        prayed: true,
+        scheduledAt: scheduledAt,
+        prayedAt: at ?? DateTime.now(),
+        mosque: mosque || (existing?.mosque ?? false),
+      ),
+    );
+    await loadRecords();
+    await rescheduleReminders();
+    // إخفاء إشعار الصلاة المعروض حاليًا إن وجد.
+    await notifications.cancelPrayer(dateKeyOf(date), prayer);
+  }
+
+  Future<void> unmarkPrayed(DateTime date, PrayerId prayer) async {
+    await _repositories.records.delete(dateKeyOf(date), prayer);
+    await loadRecords();
+    await rescheduleReminders();
+  }
+
+  Future<void> setMosque(DateTime date, PrayerId prayer, bool mosque) async {
+    final existing = recordFor(date, prayer);
+    if (existing == null) return;
+    await _repositories.records.upsert(existing.copyWith(mosque: mosque));
+    await loadRecords();
+  }
+
+  Future<void> setPrayedAt(
+    DateTime date,
+    PrayerId prayer,
+    DateTime prayedAt,
+  ) async {
+    final existing = recordFor(date, prayer);
+    if (existing == null) return;
+    await _repositories.records.upsert(
+      existing.copyWith(prayed: true, prayedAt: prayedAt),
+    );
+    await loadRecords();
+  }
+
+  /// حفظ سجل معدَّل كما هو (تحرير يوم سابق): حالة ومسجد ووقت أداء.
+  Future<void> saveRecord(PrayerRecord record) async {
+    await _repositories.records.upsert(record);
+    await loadRecords();
+    await rescheduleReminders();
+    if (record.prayed) {
+      await notifications.cancelPrayer(record.dateKey, record.prayer);
+    }
+  }
+
+  /// تسجيل صلاة «غير مؤدّاة» صراحة (يبقى سجل يميّزها عن
+  /// غير المسجلة في الإحصائيات).
+  Future<void> markNotPrayed(
+    DateTime date,
+    PrayerId prayer,
+    DateTime scheduledAt,
+  ) async {
+    await _repositories.records.upsert(
+      PrayerRecord(
+        dateKey: dateKeyOf(date),
+        prayer: prayer,
+        prayed: false,
+        scheduledAt: scheduledAt,
+      ),
+    );
+    await loadRecords();
+    await rescheduleReminders();
+  }
+
+  /// حذف سجل صلاة نهائيًا (تعود «غير مسجلة»).
+  Future<void> deleteRecord(DateTime date, PrayerId prayer) async {
+    await _repositories.records.delete(dateKeyOf(date), prayer);
+    await loadRecords();
+    await rescheduleReminders();
+  }
+}

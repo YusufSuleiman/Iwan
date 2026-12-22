@@ -1,0 +1,91 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../features/notifications/hadith_selector.dart';
+import '../features/prayer_times/prayer_models.dart';
+
+/// القيم المقروءة من تخزين التفضيلات عند بدء التشغيل.
+typedef StoredPreferences = ({
+  AppSettings? settings,
+  bool hadSavedSettings,
+  bool? onboardingCompleted,
+  HadithRotationState? hadithRotation,
+});
+
+/// حدود التخزين الخفيف للتطبيق.
+///
+/// يملك هذا المكوّن مفاتيح [SharedPreferences] وصيغ JSON الخاصة
+/// بالإعدادات وحالة دوران الأحاديث، حتى لا تعرف حالة التطبيق
+/// تفاصيل التخزين. الفشل في القراءة يعيد قيمًا فارغة، والفشل في
+/// الكتابة صامت عمدًا: تستمر الجلسة الحالية بالقيم في الذاكرة.
+class PreferencesStore {
+  const PreferencesStore();
+
+  static const _settingsKey = 'app_settings_v1';
+  static const _onboardingKey = 'onboarding_completed_v1';
+  static const _hadithRotationKey = 'hadith_rotation_v1';
+
+  Future<StoredPreferences> load() async {
+    AppSettings? settings;
+    var hadSavedSettings = false;
+    bool? onboardingCompleted;
+    HadithRotationState? hadithRotation;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rawSettings = prefs.getString(_settingsKey);
+      if (rawSettings != null) {
+        hadSavedSettings = true;
+        settings = AppSettings.fromJson(
+          jsonDecode(rawSettings) as Map<String, dynamic>,
+        );
+      }
+      onboardingCompleted = prefs.getBool(_onboardingKey);
+      final rawRotation = prefs.getString(_hadithRotationKey);
+      if (rawRotation != null) {
+        hadithRotation = HadithRotationState.fromJson(
+          jsonDecode(rawRotation) as Map<String, dynamic>,
+        );
+      }
+    } catch (_) {
+      // إعدادات تالفة: نكمل بالافتراضيات.
+    }
+    return (
+      settings: settings,
+      hadSavedSettings: hadSavedSettings,
+      onboardingCompleted: onboardingCompleted,
+      hadithRotation: hadithRotation,
+    );
+  }
+
+  Future<void> saveSettings(AppSettings settings) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+    } catch (_) {
+      // الحفظ فشل؛ الإعداد يعمل في هذه الجلسة على الأقل.
+    }
+  }
+
+  Future<void> saveOnboardingCompleted() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_onboardingKey, true);
+    } catch (_) {
+      // الحفظ فشل؛ لن تظهر شاشة الإعداد في هذه الجلسة على الأقل.
+    }
+  }
+
+  void persistOnboardingCompleted() {
+    saveOnboardingCompleted();
+  }
+
+  Future<void> saveHadithRotation(HadithRotationState rotation) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_hadithRotationKey, jsonEncode(rotation.toJson()));
+    } catch (_) {
+      // حفظ الدوران فشل؛ التعيينات تعمل في هذه الجلسة.
+    }
+  }
+}

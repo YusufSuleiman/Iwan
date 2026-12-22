@@ -1,0 +1,136 @@
+part of '../qada_screen.dart';
+
+// جزء من شاشة القضاء: صف المتبقي لكل صلاة وعنصر سجل الحركة.
+
+class _BalanceRow extends StatelessWidget {
+  const _BalanceRow({
+    required this.prayer,
+    required this.balance,
+    required this.progress,
+    required this.numerals,
+    required this.onDeduct,
+    required this.onAdjust,
+  });
+
+  final PrayerId prayer;
+  final int balance;
+  final double? progress;
+  final NumeralSystem numerals;
+  final VoidCallback onDeduct;
+  final VoidCallback onAdjust;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        prayer.arabicName,
+                        style: theme.textTheme.titleMedium,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        balance == 0
+                            ? 'لا متبقٍّ'
+                            : 'متبقٍّ ${formatNumber(balance, numerals)}',
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (progress != null) ...[
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 5,
+                      color: scheme.secondary,
+                      backgroundColor: scheme.surfaceContainerHighest,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'تعديل يدوي',
+            onPressed: onAdjust,
+            icon: const Icon(Icons.tune_outlined),
+          ),
+          FilledButton.tonal(
+            onPressed: onDeduct,
+            child: const Text('سجّلت قضاء'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MovementTile extends StatelessWidget {
+  const _MovementTile({
+    required this.movement,
+    required this.numerals,
+    required this.onDelete,
+  });
+
+  final QadaMovement movement;
+  final NumeralSystem numerals;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final sign = movement.delta > 0 ? '+' : '−';
+    final amount = formatNumber(movement.delta.abs(), numerals);
+    final date = movement.createdAt;
+    final when =
+        '${formatDayLabel(date, numerals)} • '
+        '${formatTime(date, numerals)}';
+    final icon = switch (movement.type) {
+      QadaMovementType.add => Icons.add_circle_outline,
+      QadaMovementType.deduct => Icons.check_circle_outline,
+      QadaMovementType.adjust => Icons.tune_outlined,
+    };
+    return Card(
+      child: ListTile(
+        leading: Icon(icon, color: scheme.secondary),
+        title: Text(
+          '${movement.type.arabicName} ${movement.prayer.arabicName} '
+          '$sign$amount',
+        ),
+        subtitle: Text(
+          movement.note == null || movement.note!.isEmpty
+              ? when
+              : '$when\n${movement.note}',
+          style: const TextStyle(height: 1.5),
+        ),
+        isThreeLine: movement.note != null && movement.note!.isNotEmpty,
+        trailing: IconButton(
+          tooltip: 'حذف الحركة',
+          onPressed: onDelete,
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ),
+    );
+  }
+}
