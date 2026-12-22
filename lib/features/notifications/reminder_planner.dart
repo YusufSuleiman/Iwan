@@ -231,6 +231,12 @@ List<PlannedReminder> planReminders({
                 fireAt: fireAt,
                 hadithOrdinal: slot - 1,
                 windowExpired: !fireAt.isBefore(windowEnd),
+                previousPrayerMissed: PrayerId.obligatory.any(
+                  (earlier) =>
+                      earlier.index < prayer.index &&
+                      !prayedKeys.contains('$dateKey/${earlier.name}') &&
+                      !reminderWindowEnd(day, nextDay, earlier).isAfter(fireAt),
+                ),
               )
             : null;
         planned.add(

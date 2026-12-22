@@ -34,6 +34,8 @@ class PrayerHadith {
     this.jamaahContext = false,
     this.severeWarning = false,
     this.propheticSaying = true,
+    this.contextGated = false,
+    this.firstHadithOnly = false,
   });
 
   final String id;
@@ -58,6 +60,15 @@ class PrayerHadith {
 
   /// false لرواية فعل لا قول، حتى لا تُنسب بصيغة «قال ﷺ».
   final bool propheticSaying;
+
+  /// مقيد بسياق لا يعرفه التطبيق (كوجوب الجمعة على
+  /// المستخدم): يخضع لإعداد أحاديث المسجد والجماعة، فمن
+  /// أغلقه لا يصله، كالنساء والمعذورين.
+  final bool contextGated;
+
+  /// لا يظهر إلا في أول تنبيه حديث للصلاة (+٥ دقائق)،
+  /// أقرب خانة ممكنة قبل وقتها إذ لا خانة قبل الأذان بعد.
+  final bool firstHadithOnly;
 
   bool get mosqueOrJamaah =>
       jamaahContext ||
@@ -177,6 +188,9 @@ const encouragementHadiths = <PrayerHadith>[
     source: 'رواه مسلم',
     tone: HadithTone.encouragement,
     category: HadithCategory.general,
+    note:
+        'توزيعها عند الترمذي: أربع قبل الظهر، وركعتان بعدها، '
+        'وركعتان بعد المغرب، وركعتان بعد العشاء، وركعتان قبل الفجر.',
     sunnah: true,
   ),
   PrayerHadith(
@@ -395,7 +409,8 @@ const encouragementHadiths = <PrayerHadith>[
     source: 'رواه مسلم',
     tone: HadithTone.encouragement,
     category: HadithCategory.jumuah,
-    note: 'يُعرض قبل الجمعة بوقت كافٍ؛ والغسل لا يُقدَّم فرضًا متفقًا عليه.',
+    note: 'والغسل لا يُقدَّم فرضًا متفقًا عليه.',
+    firstHadithOnly: true,
   ),
   PrayerHadith(
     id: 'e40',
@@ -414,7 +429,7 @@ const encouragementHadiths = <PrayerHadith>[
   ),
   PrayerHadith(
     id: 'e42',
-    text: '«مَنْ صَلَّى الصُّبْحَ فَهُوَ فِي ذِمَّةِ اللَّهِ، فَلَا يَطْلُبَنَّكُمُ اللَّهُ مِنْ ذِمَّتِهِ بِشَيْءٍ، فَإِنَّهُ مَنْ يَطْلُبْهُ مِنْ ذِمَّتِهِ بِشَيْءٍ يُدْرِكْهُ، ثُمَّ يَكُبَّهُ عَلَى وَجْهِهِ فِي نَارِ جَهَنَّمَ».',
+    text: '«مَنْ صَلَّى صَلَاةَ الصُّبْحِ فَهُوَ فِي ذِمَّةِ اللَّهِ، فَلَا يَطْلُبَنَّكُمُ اللَّهُ مِنْ ذِمَّتِهِ بِشَيْءٍ، فَإِنَّهُ مَنْ يَطْلُبْهُ مِنْ ذِمَّتِهِ بِشَيْءٍ يُدْرِكْهُ، ثُمَّ يَكُبَّهُ عَلَى وَجْهِهِ فِي نَارِ جَهَنَّمَ».',
     source: 'رواه مسلم',
     tone: HadithTone.encouragement,
     category: HadithCategory.fajr,
@@ -459,7 +474,7 @@ const warningHadiths = <PrayerHadith>[
     source: 'رواه مسلم',
     tone: HadithTone.warning,
     category: HadithCategory.asr,
-    note: 'في تأخير العصر إلى آخر وقتها.',
+    note: 'في تأخير العصر ونقرها آخر وقتها.',
     severeWarning: true,
   ),
   PrayerHadith(
@@ -468,6 +483,7 @@ const warningHadiths = <PrayerHadith>[
     source: 'رواه أبو داود والترمذي والنسائي وابن ماجه',
     tone: HadithTone.warning,
     category: HadithCategory.jumuah,
+    contextGated: true,
   ),
   PrayerHadith(
     id: 'w10',
@@ -475,6 +491,7 @@ const warningHadiths = <PrayerHadith>[
     source: 'رواه مسلم',
     tone: HadithTone.warning,
     category: HadithCategory.jumuah,
+    contextGated: true,
   ),
   PrayerHadith(
     id: 'w11',
@@ -494,7 +511,7 @@ const warningHadiths = <PrayerHadith>[
   ),
   PrayerHadith(
     id: 'w13',
-    text: '«لَا تُجْزِئُ صَلَاةٌ لَا يُقِيمُ فِيهَا الرَّجُلُ صُلْبَهُ فِي الرُّكُوعِ وَالسُّجُودِ»',
+    text: '«لَا تُجْزِئُ صَلَاةٌ لَا يُقِيمُ فِيهَا الرَّجُلُ ـ يَعْنِي ـ صُلْبَهُ فِي الرُّكُوعِ وَالسُّجُودِ»',
     source: 'رواه أبو داود والترمذي والنسائي وابن ماجه',
     tone: HadithTone.warning,
     category: HadithCategory.general,
@@ -502,7 +519,7 @@ const warningHadiths = <PrayerHadith>[
   PrayerHadith(
     id: 'w14',
     text: '«إِنَّ الرَّجُلَ لَيَنْصَرِفُ وَمَا كُتِبَ لَهُ إِلَّا عُشْرُ صَلَاتِهِ، تُسْعُهَا، ثُمُنُهَا، سُبْعُهَا، سُدُسُهَا، خُمُسُهَا، رُبُعُهَا، ثُلُثُهَا، نِصْفُهَا»',
-    source: 'رواه أبو داود',
+    source: 'رواه أبو داود، وهو حسن وصحح بمجموع طرقه',
     tone: HadithTone.warning,
     category: HadithCategory.general,
   ),

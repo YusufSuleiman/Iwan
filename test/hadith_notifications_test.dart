@@ -230,6 +230,51 @@ void main() {
       expect(b.id, isNot('w9'));
     });
 
+    test('قيود المراجعة: توزيع الرواتب وغسل الجمعة وترهيبها', () {
+      expect(hadithById('e10')!.text, contains('تَطَوُّعًا غَيْرَ فَرِيضَةٍ'));
+      expect(hadithById('e10')!.note, contains('توزيعها عند الترمذي'));
+      expect(hadithById('e39')!.firstHadithOnly, true);
+      expect(hadithById('w9')!.contextGated, true);
+      expect(hadithById('w10')!.contextGated, true);
+      // غسل الجمعة في أول تنبيه فقط، وترهيب الجمعة لا يصل
+      // لمن أغلق أحاديث المسجد والجماعة.
+      final selector = HadithSelector(
+        HadithRotationState(),
+        random: Random(6),
+        mosqueJamaahHadithEnabled: false,
+      );
+      for (var i = 0; i < 500; i++) {
+        final fireAt = DateTime(2026, 12, 25, 12).add(Duration(minutes: i));
+        final hadith = selector.pick(
+          slotKey: 'fri-$i',
+          prayer: PrayerId.dhuhr,
+          date: DateTime(2026, 12, 25),
+          fireAt: fireAt,
+          hadithOrdinal: 1,
+        )!;
+        expect(hadith.id, isNot('e39'));
+        expect(hadith.contextGated, false, reason: hadith.id);
+        selector.settle(fireAt.add(const Duration(minutes: 1)));
+      }
+    });
+
+    test('حديث ترك الصلاة لا يظهر بعد فوات صلاة سابقة', () {
+      final selector = HadithSelector(HadithRotationState(), random: Random(8));
+      for (var i = 0; i < 500; i++) {
+        final fireAt = DateTime(2026, 12, 21, 12).add(Duration(minutes: i));
+        final hadith = selector.pick(
+          slotKey: 'slot-$i',
+          prayer: PrayerId.dhuhr,
+          date: DateTime(2026, 12, 21),
+          fireAt: fireAt,
+          hadithOrdinal: 1,
+          previousPrayerMissed: true,
+        )!;
+        expect(hadith.id, isNot('w1'));
+        selector.settle(fireAt.add(const Duration(minutes: 1)));
+      }
+    });
+
     test('التعيين ثابت عند إعادة الجدولة', () {
       final state = HadithRotationState();
       final first = HadithSelector(state, random: Random(1)).pick(

@@ -145,12 +145,17 @@ class HadithSelector {
     required DateTime fireAt,
     required int hadithOrdinal,
     bool windowExpired = false,
+    bool previousPrayerMissed = false,
   }) {
     bool eligible(PrayerHadith h) =>
         h.appliesTo(prayer, date) &&
         (hadithOrdinal <= 1 || !h.sunnah) &&
-        (mosqueJamaahHadithEnabled || !h.mosqueOrJamaah) &&
+        (!h.firstHadithOnly || hadithOrdinal == 0) &&
+        (mosqueJamaahHadithEnabled || !(h.mosqueOrJamaah || h.contextGated)) &&
         (!windowExpired || !h.severeWarning) &&
+        // حديث ترك الصلاة لا يظهر بعد فوات صلاة سابقة كحكم
+        // على المستخدم؛ الترهيب قبل خروج الوقت فقط.
+        (!previousPrayerMissed || h.id != 'w1') &&
         (hadithOrdinal > 0 || h.tone == HadithTone.encouragement);
 
     final existing = state.assignments[slotKey];

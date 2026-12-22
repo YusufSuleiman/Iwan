@@ -364,8 +364,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                   contentPadding: EdgeInsets.zero,
                   title: const Text('أحاديث المسجد والجماعة'),
                   subtitle: const Text(
-                    'أغلقها إن كنت تصلي في بيتك أو لك عذر، '
-                    'فتقتصر الأحاديث على غيرها.',
+                    'أغلقها إن كنت تصلي في بيتك أو لك عذر أو لا '
+                    'تجب عليك الجمعة، فتقتصر الأحاديث على غيرها.',
                   ),
                   value: settings.mosqueJamaahHadithEnabled,
                   onChanged: (value) => state.updateSettings(
