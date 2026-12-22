@@ -8,6 +8,7 @@ import '../prayer_times/prayer_models.dart';
 import '../qada/qada_models.dart';
 import '../records/prayer_record.dart' show dateKeyOf;
 import 'hadith_data.dart';
+import 'notification_ids.dart';
 
 class PlannedQadaReminder {
   const PlannedQadaReminder({
@@ -38,15 +39,7 @@ const qadaReminderWeekdays = {
   DateTime.friday,
 };
 
-int qadaReminderId(String dateKey) {
-  final input = 'qada/$dateKey';
-  var hash = 0x811c9dc5;
-  for (final unit in input.codeUnits) {
-    hash ^= unit;
-    hash = (hash * 0x01000193) & 0xffffffff;
-  }
-  return hash & 0x7fffffff;
-}
+int qadaReminderId(String dateKey) => qadaReminderIdFor(dateKey);
 
 List<PlannedQadaReminder> planQadaReminders({
   required bool enabled,

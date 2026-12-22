@@ -108,6 +108,12 @@ class AppState extends ChangeNotifier {
 
   Timer? _midnightTimer;
 
+  @override
+  void dispose() {
+    _midnightTimer?.cancel();
+    super.dispose();
+  }
+
   /// آخر يوم وإزاحة زمنية شوهدا، لكشف تغيّر اليوم أو المنطقة
   /// الزمنية أثناء بقاء التطبيق في الخلفية.
   String? _lastSeenDateKey;
@@ -261,7 +267,12 @@ class AppState extends ChangeNotifier {
     await loadSunnah();
     _loading = false;
     notifyListeners();
-    await rescheduleReminders();
+    // فشل جلب المواقيت بلا أي شهر محمّل: إبقاء الجدولة القديمة
+    // خير من إلغائها كلها، خصوصًا في إعادة جدولة الخلفية عند
+    // تغيّر المنطقة الزمنية وانقطاع الشبكة معًا.
+    if (_month != null || _nextMonth != null) {
+      await rescheduleReminders();
+    }
   }
 
   Future<void> updateSettings(AppSettings settings) async {

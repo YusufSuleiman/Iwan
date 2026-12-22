@@ -201,6 +201,20 @@ class _StateIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    // أيقونة الحالة بصرية فقط؛ قارئ الشاشة يحتاج اسم الحالة.
+    return Semantics(
+      label: switch (state) {
+        _PrayerState.prayed => 'مؤدّاة',
+        _PrayerState.current => 'وقتها الآن',
+        _PrayerState.next => 'التالية',
+        _PrayerState.missed => 'فات وقتها',
+        _PrayerState.upcoming => 'لم يدخل وقتها',
+      },
+      child: ExcludeSemantics(child: _icon(scheme, isDark)),
+    );
+  }
+
+  Widget _icon(ColorScheme scheme, bool isDark) {
     return switch (state) {
       _PrayerState.prayed => Container(
         width: 24,

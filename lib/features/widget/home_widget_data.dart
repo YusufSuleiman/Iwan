@@ -8,6 +8,8 @@
 // فتظل صحيحة دون فتح التطبيق ما دام الجدول لم ينفد.
 // لا مكتبة إضافية: قناة MethodChannel صغيرة لطلب تحديث فوري
 // عند تغيّر الحالة داخل التطبيق.
+import '../../shared/app_log.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -180,7 +182,8 @@ Future<void> updateHomeWidgetData({
       now: DateTime.now(),
     );
     await prefs.setString(homeWidgetDataKey, jsonEncode(data));
-  } catch (_) {
+  } catch (e, stack) {
+    logAppError('كتابة بيانات الودجت', e, stack);
     // الكتابة فشلت؛ الودجت تبقى على آخر بيانات صالحة.
   }
   // دون انتظار: في بيئة الاختبار لا يردّ أحد على القناة فيعلّق
@@ -209,7 +212,8 @@ Future<void> markPrayedInHomeWidgetData(String dateKey, PrayerId prayer) async {
       }
     }
     await prefs.setString(homeWidgetDataKey, jsonEncode(data));
-  } catch (_) {
+  } catch (e, stack) {
+    logAppError('تحديث بيانات الودجت', e, stack);
     // عند فتح التطبيق تُعاد كتابة البيانات كاملة على أي حال.
   }
 }

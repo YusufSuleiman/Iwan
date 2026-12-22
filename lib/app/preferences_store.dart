@@ -1,3 +1,5 @@
+import '../shared/app_log.dart';
+
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -47,7 +49,8 @@ class PreferencesStore {
           jsonDecode(rawRotation) as Map<String, dynamic>,
         );
       }
-    } catch (_) {
+    } catch (e, stack) {
+      logAppError('قراءة الإعدادات المحفوظة', e, stack);
       // إعدادات تالفة: نكمل بالافتراضيات.
     }
     return (
@@ -62,7 +65,8 @@ class PreferencesStore {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
-    } catch (_) {
+    } catch (e, stack) {
+      logAppError('حفظ الإعدادات', e, stack);
       // الحفظ فشل؛ الإعداد يعمل في هذه الجلسة على الأقل.
     }
   }
@@ -84,7 +88,8 @@ class PreferencesStore {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_hadithRotationKey, jsonEncode(rotation.toJson()));
-    } catch (_) {
+    } catch (e, stack) {
+      logAppError('حفظ دوران الأحاديث', e, stack);
       // حفظ الدوران فشل؛ التعيينات تعمل في هذه الجلسة.
     }
   }

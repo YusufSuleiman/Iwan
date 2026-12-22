@@ -93,6 +93,9 @@ class _HeroCard extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
           child: LinearProgressIndicator(
+            semanticsLabel:
+                'انقضى من وقت ${current!.arabicName} '
+                '${formatNumber((fraction * 100).round(), numerals)} بالمئة',
             value: fraction,
             minHeight: 6,
             color: const Color(0xFFE8C877),

@@ -19,6 +19,7 @@ import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
 import 'hadith_data.dart';
 import 'hadith_selector.dart';
+import 'notification_ids.dart';
 
 /// إشعار واحد مخطط، جاهز للجدولة كما هو.
 class PlannedReminder {
@@ -62,16 +63,9 @@ class PlannedReminder {
   String toString() => 'PlannedReminder($dateKey ${prayer.name}#$slot $fireAt)';
 }
 
-/// معرّف إشعار ثابت (FNV-1a مقصوص إلى ٣١ بت موجب).
-int reminderId(String dateKey, PrayerId prayer, int slot) {
-  final input = '$dateKey/${prayer.name}/$slot';
-  var hash = 0x811c9dc5;
-  for (final unit in input.codeUnits) {
-    hash ^= unit;
-    hash = (hash * 0x01000193) & 0xffffffff;
-  }
-  return hash & 0x7fffffff;
-}
+/// معرّف إشعار بنيوي بلا تصادم (انظر notification_ids.dart).
+int reminderId(String dateKey, PrayerId prayer, int slot) =>
+    prayerReminderId(dateKey, prayer, slot);
 
 /// أقصى خانات ممكنة لصلاة واحدة (لإلغاء تذكيراتها من الخلفية).
 const maxReminderSlots = 24;

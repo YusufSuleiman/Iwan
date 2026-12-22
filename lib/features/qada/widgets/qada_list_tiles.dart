@@ -59,6 +59,9 @@ class _BalanceRow extends StatelessWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(999),
                     child: LinearProgressIndicator(
+                      semanticsLabel:
+                          'تقدّم قضاء ${prayer.arabicName} '
+                          '${formatNumber((progress! * 100).round(), numerals)} بالمئة',
                       value: progress,
                       minHeight: 5,
                       color: scheme.secondary,

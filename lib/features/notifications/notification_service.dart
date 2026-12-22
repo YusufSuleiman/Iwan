@@ -12,6 +12,9 @@
 // - إعادة التشغيل: مستقبِل BOOT_COMPLETED في المانيفست يعيد جدولة
 //   الإشعارات المخزّنة لدى الإضافة؛ وعند فتح التطبيق نعيد التخطيط
 //   كاملًا من المواقيت والسجلات الحالية.
+// - تغيّر المنطقة الزمنية/الساعة: مستقبِل TimeChangeReceiver يشغّل
+//   إعادة تخطيط كاملة في الخلفية (timezone_reschedule.dart)، لأن
+//   اللحظات المخزّنة محسوبة بالمنطقة القديمة.
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -20,6 +23,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../shared/app_log.dart';
 import '../prayer_times/prayer_models.dart' show PrayerId;
 import 'notification_actions.dart';
 import 'qada_reminder_planner.dart';
@@ -96,15 +100,25 @@ class NotificationService {
     return _initializing ??= _initialize();
   }
 
-  Future<void> _initialize() async {
+  /// يعيد قراءة منطقة الجهاز الزمنية الحالية.
+  ///
+  /// تُستدعى قبل كل جدولة لا عند التهيئة فقط: إن تغيّرت المنطقة
+  /// والتطبيق حيّ (سفر/توقيت صيفي) تبقى tz.local القديمة وإلا
+  /// جُدولت اللحظات بإزاحة خاطئة رغم إعادة التخطيط.
+  Future<void> _refreshLocalTimezone() async {
     try {
       tz_data.initializeTimeZones();
       final local = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(local.identifier));
-    } catch (_) {
+    } catch (e, stack) {
       // منطقة زمنية غير معروفة: نكمل بالافتراضية، والجدولة
       // بالساعة المحلية للجهاز تظل صحيحة عبر TZDateTime.from.
+      logAppError('قراءة المنطقة الزمنية', e, stack);
     }
+  }
+
+  Future<void> _initialize() async {
+    await _refreshLocalTimezone();
     try {
       await _plugin.initialize(
         settings: const InitializationSettings(
@@ -219,9 +233,11 @@ class NotificationService {
   }) async {
     if (_inFlutterTest) return;
     await initialize();
+    await _refreshLocalTimezone();
     try {
       await _plugin.cancelAllPendingNotifications();
-    } catch (_) {
+    } catch (e, stack) {
+      logAppError('إلغاء الإشعارات المعلقة', e, stack);
       return;
     }
     if (planned.isEmpty && worshipReminders.isEmpty && qadaReminders.isEmpty) {
@@ -261,7 +277,7 @@ class NotificationService {
           androidScheduleMode: mode,
         );
       } catch (e) {
-        debugPrint('تعذّرت جدولة تذكير ${reminder.id}: $e');
+        logAppError('جدولة تذكير ${reminder.id}', e);
       }
     }
     // تذكير القضاء: قناة الصلاة نفسها وإجراء «قضيت واحدة».
@@ -291,7 +307,7 @@ class NotificationService {
           androidScheduleMode: mode,
         );
       } catch (e) {
-        debugPrint('تعذّرت جدولة تذكير قضاء ${reminder.id}: $e');
+        logAppError('جدولة تذكير قضاء ${reminder.id}', e);
       }
     }
     // تذكيرات العبادات: قناة أهدأ وبلا إجراءات.
@@ -317,7 +333,7 @@ class NotificationService {
           androidScheduleMode: mode,
         );
       } catch (e) {
-        debugPrint('تعذّرت جدولة تذكير عبادات ${reminder.id}: $e');
+        logAppError('جدولة تذكير عبادات ${reminder.id}', e);
       }
     }
   }

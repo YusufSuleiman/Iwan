@@ -7,6 +7,7 @@ import '../prayer_times/prayer_models.dart';
 import '../records/prayer_record.dart' show dateKeyOf;
 import '../worship/wird_models.dart';
 import '../worship/worship_models.dart';
+import 'notification_ids.dart';
 
 class PlannedWorshipReminder {
   const PlannedWorshipReminder({
@@ -24,16 +25,9 @@ class PlannedWorshipReminder {
   String get payload => 'worship|$id';
 }
 
-/// معرّف ثابت في نطاق مستقل عن تذكيرات الصلاة.
-int worshipReminderId(String key) {
-  final input = 'worship/$key';
-  var hash = 0x811c9dc5;
-  for (final unit in input.codeUnits) {
-    hash ^= unit;
-    hash = (hash * 0x01000193) & 0xffffffff;
-  }
-  return hash & 0x7fffffff;
-}
+/// معرّف بنيوي في نطاق مستقل عن تذكيرات الصلاة والقضاء.
+int worshipReminderId(WorshipReminderKind kind, String dateOrMonthKey) =>
+    worshipReminderIdFor(kind, dateOrMonthKey);
 
 List<PlannedWorshipReminder> planWorshipReminders({
   required AppSettings settings,
@@ -61,7 +55,7 @@ List<PlannedWorshipReminder> planWorshipReminders({
     if (!fireAt.isAfter(now)) continue;
     planned.add(
       PlannedWorshipReminder(
-        id: worshipReminderId('fasting/${dateKeyOf(date)}'),
+        id: worshipReminderId(WorshipReminderKind.fasting, dateKeyOf(date)),
         fireAt: fireAt,
         title: 'اليوم يوم صيام',
         body:
@@ -83,7 +77,12 @@ List<PlannedWorshipReminder> planWorshipReminders({
         !isDone(checkIns, WorshipType.charity, periodKey)) {
       planned.add(
         PlannedWorshipReminder(
-          id: worshipReminderId(periodKey),
+          id: worshipReminderId(
+            periodKey.startsWith('charity:month:')
+                ? WorshipReminderKind.charityMonth
+                : WorshipReminderKind.charityWeek,
+            periodKey.split(':').last,
+          ),
           fireAt: fireAt,
           title:
               'صدقة ${settings.charityCadence == CharityCadence.weekly ? 'الأسبوع' : 'الشهر'}',
@@ -113,7 +112,7 @@ List<PlannedWorshipReminder> planWorshipReminders({
       if (!fireAt.isAfter(now)) continue;
       planned.add(
         PlannedWorshipReminder(
-          id: worshipReminderId('wird/${dateKeyOf(date)}'),
+          id: worshipReminderId(WorshipReminderKind.wird, dateKeyOf(date)),
           fireAt: fireAt,
           title: 'وردك اليوم',
           body:

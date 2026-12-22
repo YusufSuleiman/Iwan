@@ -4,6 +4,8 @@
 // مغلق): نسجّل الصلاة مباشرة في قاعدة drift ونلغي بقية تذكيراتها.
 // إن فشل أي شيء في الخلفية يُحفظ الإجراء في قائمة انتظار
 // (SharedPreferences) ويطبّقه التطبيق عند أول تشغيل، فلا يضيع تسجيل.
+import '../../shared/app_log.dart';
+
 import 'dart:convert';
 import 'dart:ui' show DartPluginRegistrant;
 
@@ -148,13 +150,15 @@ Future<int> drainPendingPrayerActions(RecordsRepository repository) async {
           await applyPrayerAction(repository, action);
           applied++;
         }
-      } catch (_) {
+      } catch (e, stack) {
+        logAppError('تطبيق إجراء إشعار منتظر', e, stack);
         // إجراء تالف واحد لا يمنع الباقي.
       }
     }
     await prefs.remove(_pendingActionsKey);
     return applied;
-  } catch (_) {
+  } catch (e, stack) {
+    logAppError('قراءة إجراءات الإشعارات المنتظرة', e, stack);
     return 0;
   }
 }
