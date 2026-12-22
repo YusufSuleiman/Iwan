@@ -40,8 +40,8 @@ class _PrayerTimesSourceSection extends StatelessWidget {
           settings.source == PrayerTimesSourceKind.api
               ? 'تُجلب المواقيت من خدمة AlAdhan المجانية وتُخزَّن '
                     'على جهازك شهرًا كاملًا. يُرسَل للخدمة اسم '
-                    'المدينة والدولة أو إحداثياتك فقط، وفقط في '
-                    'هذا الوضع.'
+                    'المدينة والدولة أو إحداثيات تقريبية مقرَّبة '
+                    '(بدقة نحو كيلومتر) فقط، وفقط في هذا الوضع.'
               : 'تُحسب المواقيت فلكيًا على جهازك، دون إنترنت '
                     'ودون إرسال موقعك لأي جهة.',
           style: theme.textTheme.bodySmall?.copyWith(

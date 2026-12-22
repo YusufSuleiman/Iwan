@@ -126,6 +126,13 @@ class AlAdhanSource implements PrayerTimesSource {
     }
   }
 
+  /// تقريب الإحداثي لخانتين عشريتين (نحو كيلومتر) قبل إرساله
+  /// للخدمة، حمايةً للخصوصية؛ أثره في المواقيت ثوانٍ لا دقائق.
+  static String _roundedCoordinate(double value) {
+    final rounded = (value * 100).round() / 100;
+    return (rounded == 0 ? 0.0 : rounded).toStringAsFixed(2);
+  }
+
   Uri _uri(String path, AppSettings settings) {
     // مدينة يدوية من القائمة تحمل إحداثياتها أيضًا، فتُطلب
     // بالإحداثيات كـGPS تمامًا؛ الاسم للإدخال الحر فقط.
@@ -133,8 +140,8 @@ class AlAdhanSource implements PrayerTimesSource {
     return Uri.parse('$_base$path').replace(
       queryParameters: {
         if (useGps) ...{
-          'latitude': settings.latitude!.toString(),
-          'longitude': settings.longitude!.toString(),
+          'latitude': _roundedCoordinate(settings.latitude!),
+          'longitude': _roundedCoordinate(settings.longitude!),
         } else ...{
           'city': settings.city,
           'country': settings.country,
@@ -180,15 +187,27 @@ class AlAdhanSource implements PrayerTimesSource {
       firstDay = today.day > 1 ? today.day - 1 : 1;
     }
     final base = _useGps(settings) ? _timingsPath : _timingsByCityPath;
-    final days = <DayPrayerTimes>[];
-    for (var day = firstDay; day <= daysInMonth; day++) {
+
+    Future<DayPrayerTimes> fetchDay(int day) async {
       final date =
           '${day.toString().padLeft(2, '0')}-'
           '${month.toString().padLeft(2, '0')}-$year';
       final response = await _client
           .get(_uri('$base/$date', settings))
           .timeout(const Duration(seconds: 20));
-      days.add(parseTimingsResponse(response.body, response.statusCode));
+      return parseTimingsResponse(response.body, response.statusCode);
+    }
+
+    // دفعات متوازية محدودة (٥ طلبات) بدل التسلسل الكامل؛
+    // Future.wait يحفظ ترتيب الأيام، وأي فشل يرمي كما كان.
+    final days = <DayPrayerTimes>[];
+    for (var start = firstDay; start <= daysInMonth; start += 5) {
+      final end = start + 4 > daysInMonth ? daysInMonth : start + 4;
+      days.addAll(
+        await Future.wait([
+          for (var day = start; day <= end; day++) fetchDay(day),
+        ]),
+      );
     }
     return days;
   }
