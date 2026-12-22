@@ -14,7 +14,7 @@ class _PrayerRow extends StatelessWidget {
     required this.category,
     required this.onMark,
     required this.onUnmark,
-    required this.onAddToQada,
+    required this.autoAddedToQada,
     required this.onMosque,
   });
 
@@ -32,7 +32,9 @@ class _PrayerRow extends StatelessWidget {
   final PrayerTimingCategory? category;
   final VoidCallback onMark;
   final VoidCallback onUnmark;
-  final VoidCallback onAddToQada;
+
+  /// الفائتة أُضيفت إلى القضاء تلقائيًا، فلا زر إضافة يدوي.
+  final bool autoAddedToQada;
   final ValueChanged<bool> onMosque;
 
   @override
@@ -157,22 +159,13 @@ class _PrayerRow extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'لم تُسجَّل مؤدّاة',
+                      autoAddedToQada
+                          ? 'أُضيفت إلى القضاء تلقائيًا'
+                          : 'لم تُسجَّل مؤدّاة',
                       style: theme.textTheme.bodySmall?.copyWith(color: amber),
                     ),
                   ),
                   TextButton(onPressed: onMark, child: const Text('صلّيتها')),
-                  FilledButton.tonal(
-                    onPressed: onAddToQada,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 4,
-                      ),
-                      minimumSize: const Size(0, 34),
-                    ),
-                    child: const Text('أضف للقضاء'),
-                  ),
                 ],
               ),
             )

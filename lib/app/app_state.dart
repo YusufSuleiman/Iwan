@@ -154,13 +154,18 @@ class AppState extends ChangeNotifier {
   /// الإعدادات المختارة إن وُجدت. لا يظهر بعدها أبدًا.
   Future<void> completeOnboarding([AppSettings? settings]) async {
     _onboardingCompleted = true;
-    // الإضافة التلقائية تبدأ من لحظة الإعداد، فلا تُحسب صلوات
-    // يوم التثبيت قبل أن يعرف التطبيق موقع المستخدم ومواقيته.
-    _autoQadaSince ??= DateTime.now();
+    // الإضافة التلقائية تبدأ من بداية يوم الإعداد لا لحظته:
+    // صلاة فات وقتها اليوم قبل إنهاء الإعداد فائتة فعلًا،
+    // وتُضاف تلقائيًا كأي فائتة، لا تنتظر إضافة يدوية.
+    final now = DateTime.now();
+    _autoQadaSince ??= DateTime(now.year, now.month, now.day);
     await _preferences.saveAutoQadaSince(_autoQadaSince!);
     notifyListeners();
     await _preferences.saveOnboardingCompleted();
     if (settings != null) await updateSettings(settings);
+    // فوائت اليوم قبل الإعداد تُضاف الآن، لا عند إعادة الفتح.
+    final added = await syncAutoQada();
+    if (added > 0) await rescheduleReminders();
   }
 
   bool get loading => _loading;

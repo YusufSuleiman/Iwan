@@ -50,7 +50,17 @@ class PreferencesStore {
       onboardingCompleted = prefs.getBool(_onboardingKey);
       final rawAutoQadaSince = prefs.getInt(_autoQadaSinceKey);
       if (rawAutoQadaSince != null) {
-        autoQadaSince = DateTime.fromMillisecondsSinceEpoch(rawAutoQadaSince);
+        final stored = DateTime.fromMillisecondsSinceEpoch(rawAutoQadaSince);
+        // حدّ التفعيل بداية يومه دائمًا. نسخ سابقة حفظته لحظة
+        // إنهاء الإعداد، فبقيت فوائت ذلك اليوم قبل اللحظة
+        // خارج الإضافة التلقائية للأبد؛ يُطبَّع المحفوظ هنا.
+        autoQadaSince = DateTime(stored.year, stored.month, stored.day);
+        if (autoQadaSince != stored) {
+          await prefs.setInt(
+            _autoQadaSinceKey,
+            autoQadaSince.millisecondsSinceEpoch,
+          );
+        }
       }
       final rawRotation = prefs.getString(_hadithRotationKey);
       if (rawRotation != null) {

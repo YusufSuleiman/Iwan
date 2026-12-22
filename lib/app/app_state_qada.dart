@@ -11,6 +11,24 @@ extension AppStateQada on AppState {
   /// أرصدة القضاء المشتقة من سجل الحركة.
   QadaBalances get qadaBalances => QadaBalances.fromMovements(_qadaMovements);
 
+  /// هل صلاة يوم بعينه أُضيفت إلى القضاء تلقائيًا وما زالت
+  /// قائمة (لم يُتراجع عنها لأنه صلّاها ونسي التسجيل)؟
+  bool isAutoAddedToQada(DateTime date, PrayerId prayer) {
+    final origin = dateKeyOf(date);
+    final undoneSources = {
+      for (final m in _qadaMovements)
+        if (m.sourceKey != null && m.sourceKey!.contains(':undo:'))
+          m.sourceKey!.split(':undo:').first,
+    };
+    return _qadaMovements.any(
+      (m) =>
+          m.isAutoAdd &&
+          m.originDateKey == origin &&
+          m.prayer == prayer &&
+          !undoneSources.contains(m.sourceKey),
+    );
+  }
+
   Future<void> loadQada() async {
     try {
       _qadaMovements = await _repositories.qada.movements();

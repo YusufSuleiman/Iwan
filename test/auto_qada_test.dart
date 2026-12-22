@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iwan/app/app_state.dart';
+import 'package:iwan/app/preferences_store.dart';
 import 'package:iwan/features/backup/backup.dart';
 import 'package:iwan/features/calendar/calendar_models.dart';
 import 'package:iwan/features/prayer_times/prayer_models.dart';
@@ -17,6 +18,7 @@ import 'package:iwan/features/records/prayer_record.dart';
 import 'package:iwan/features/records/records_database.dart';
 import 'package:iwan/features/records/records_repository.dart';
 import 'package:iwan/features/stats/stats_models.dart';
+import 'package:iwan/features/today/today_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -368,4 +370,110 @@ void main() {
       );
     },
   );
+
+  test('stored activation moment normalizes to start of its day', () async {
+    // جهاز ثبّت النسخة السابقة وأنهى الإعداد مساءً: حدّ التفعيل
+    // المحفوظ لحظة الإعداد، فيُقرأ بداية ذلك اليوم حتى تدخل
+    // فوائته قبل اللحظة في الإضافة التلقائية.
+    final moment = DateTime(2026, 12, 22, 22, 13);
+    SharedPreferences.setMockInitialValues({
+      'auto_qada_since_v1': moment.millisecondsSinceEpoch,
+    });
+    final loaded = await const PreferencesStore().load();
+    expect(loaded.autoQadaSince, DateTime(2026, 12, 22));
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getInt('auto_qada_since_v1'),
+      DateTime(2026, 12, 22).millisecondsSinceEpoch,
+    );
+  });
+
+  test('finishing onboarding auto-adds prayers missed earlier today', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AppState(
+      repository: PrayerRepository(apiSource: FakePrayerSource()),
+      recordsRepository: InMemoryRecordsRepository(),
+      qadaRepository: InMemoryQadaRepository(),
+      onboardingCompleted: false,
+    );
+    addTearDown(state.dispose);
+    await state.refresh();
+    expect(state.qadaBalances.totalRemaining, 0);
+    await state.completeOnboarding();
+    final now = DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getInt('auto_qada_since_v1'),
+      DateTime(now.year, now.month, now.day).millisecondsSinceEpoch,
+    );
+    // كل فائتة خرج وقتها منذ بداية اليوم أُضيفت فعلًا.
+    DayPrayerTimes fakeDay(DateTime date) => DayPrayerTimes(
+      date: DateTime(date.year, date.month, date.day),
+      times: {
+        PrayerId.fajr: DateTime(date.year, date.month, date.day, 5, 12),
+        PrayerId.sunrise: DateTime(date.year, date.month, date.day, 6, 45),
+        PrayerId.dhuhr: DateTime(date.year, date.month, date.day, 11, 52),
+        PrayerId.asr: DateTime(date.year, date.month, date.day, 14, 40),
+        PrayerId.maghrib: DateTime(date.year, date.month, date.day, 16, 58),
+        PrayerId.isha: DateTime(date.year, date.month, date.day, 18, 21),
+      },
+    );
+    final expected = planAutoQada(
+      days: [
+        fakeDay(now.subtract(const Duration(days: 1))),
+        fakeDay(now),
+        fakeDay(now.add(const Duration(days: 1))),
+      ],
+      records: const [],
+      movements: const [],
+      now: now,
+      since: DateTime(now.year, now.month, now.day),
+    );
+    expect(state.qadaBalances.totalRemaining, expected.length);
+    for (final candidate in expected) {
+      expect(
+        state.isAutoAddedToQada(
+          dateFromKey(candidate.originDateKey),
+          candidate.prayer,
+        ),
+        isTrue,
+      );
+    }
+  });
+
+  testWidgets('missed row shows auto-added, no manual add button', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final now = DateTime.now();
+    final qada = InMemoryQadaRepository();
+    await qada.addAutoMissed(
+      prayer: PrayerId.fajr,
+      originDateKey: dateKeyOf(now),
+    );
+    final state = AppState(
+      repository: PrayerRepository(apiSource: FakePrayerSource()),
+      recordsRepository: InMemoryRecordsRepository(),
+      qadaRepository: qada,
+    );
+    addTearDown(state.dispose);
+    await state.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        home: Scaffold(
+          body: TodayScreen(
+            state: state,
+            nowOverride: DateTime(now.year, now.month, now.day, 13),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('فات وقتها'), findsOneWidget);
+    expect(find.text('أُضيفت إلى القضاء تلقائيًا'), findsOneWidget);
+    expect(find.text('أضف للقضاء'), findsNothing);
+  });
 }

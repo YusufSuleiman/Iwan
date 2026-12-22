@@ -291,7 +291,10 @@ class _TodayScreenState extends State<TodayScreen> {
                           ),
                           onUnmark: () =>
                               state.unmarkPrayed(_now, PrayerId.obligatory[i]),
-                          onAddToQada: () => _addToQada(PrayerId.obligatory[i]),
+                          autoAddedToQada: state.isAutoAddedToQada(
+                            _now,
+                            PrayerId.obligatory[i],
+                          ),
                           onMosque: (mosque) {
                             final prayer = PrayerId.obligatory[i];
                             final record = state.recordFor(_now, prayer);
@@ -336,18 +339,6 @@ class _TodayScreenState extends State<TodayScreen> {
       day: today,
       nextDay: tomorrow,
       lateThresholdMinutes: widget.state.settings.lateThresholdMinutes,
-    );
-  }
-
-  Future<void> _addToQada(PrayerId prayer) async {
-    final messenger = ScaffoldMessenger.of(context);
-    await widget.state.addQadaBalances({
-      prayer: 1,
-    }, note: 'فات وقتها ولم تُسجَّل مؤدّاة');
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('أُضيفت ${prayer.arabicName} إلى ما عليك من القضاء.'),
-      ),
     );
   }
 
