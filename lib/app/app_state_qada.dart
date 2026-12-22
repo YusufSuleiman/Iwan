@@ -134,17 +134,32 @@ extension AppStateQada on AppState {
     );
   }
 
-  /// التراجع عن إضافة تلقائية من شاشة القضاء: صلّاها ونسي
-  /// التسجيل أو كان معذورًا، فلا تعود عند إعادة الفتح.
-  Future<void> undoAutoQada(QadaMovement movement) async {
+  /// وقت أذان صلاة الإضافة التلقائية في تاريخها الأصلي:
+  /// من سجل قائم، أو مواقيت اليوم المحمّلة، أو جلب شهره،
+  /// واحتياطًا منتصف نهارها إن تعذّر كل ذلك.
+  Future<DateTime> _originScheduledAt(DateTime date, PrayerId prayer) async {
+    final existing = recordFor(date, prayer);
+    if (existing != null) return existing.scheduledAt;
+    final loaded = dayFor(date);
+    if (loaded != null) return loaded[prayer];
+    final fetched = await timesForDate(date);
+    if (fetched != null) return fetched[prayer];
+    return DateTime(date.year, date.month, date.day, 12);
+  }
+
+  /// التراجع عن إضافة تلقائية لأنه صلّاها ونسي التسجيل:
+  /// تُسجَّل مؤدّاة في تاريخها الأصلي عبر مسار السجلات نفسه،
+  /// فيلغي تسجيلُها الإضافةَ التلقائية مرة واحدة فقط، وتظهر
+  /// مؤدّاة في اليوم والتقويم والإحصائيات. وقت الأداء وقت
+  /// أذانها كما في تحرير يوم سابق، فلا تُصنَّف فائتة لمجرد
+  /// تأخر التسجيل عن وقتها.
+  Future<void> resolveAutoQadaAsPrayed(QadaMovement movement) async {
     final origin = movement.originDateKey;
     if (origin == null) return;
-    await _repositories.qada.undoAutoMissed(
-      prayer: movement.prayer,
-      originDateKey: origin,
-    );
+    final date = dateFromKey(origin);
+    final scheduledAt = await _originScheduledAt(date, movement.prayer);
+    await markPrayed(date, movement.prayer, scheduledAt, at: scheduledAt);
     await loadQada();
-    await rescheduleReminders();
   }
 
   /// ضمان إضافة فائتة بعينها بعد فعل صريح (تسجيلها غير مؤدّاة

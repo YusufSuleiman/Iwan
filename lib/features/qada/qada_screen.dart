@@ -234,17 +234,40 @@ class QadaScreen extends StatelessWidget {
     }
   }
 
-  /// التراجع عن إضافة تلقائية: صلّاها ونسي التسجيل أو كان
-  /// معذورًا، فتُلغى ولا تعود عند إعادة فتح التطبيق.
+  /// التراجع عن إضافة تلقائية لأنه صلّاها ونسي التسجيل:
+  /// تُسجَّل مؤدّاة في تاريخها وتُلغى الإضافة، فلا تعود عند
+  /// إعادة فتح التطبيق.
   Future<void> _undoAuto(BuildContext context, QadaMovement movement) async {
     final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('التراجع عن إضافة ${movement.prayer.arabicName}'),
+        content: const Text(
+          'أُضيفت هذه الصلاة إلى المتبقي عليك تلقائيًا بعد خروج '
+          'وقتها دون تسجيل.',
+          style: TextStyle(height: 1.7),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('صلّيتها ونسيت التسجيل'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
     try {
-      await state.undoAutoQada(movement);
+      await state.resolveAutoQadaAsPrayed(movement);
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            'أُلغيت الإضافة التلقائية لصلاة ${movement.prayer.arabicName}، '
-            'ولن تعود عند إعادة فتح التطبيق.',
+            'سجّلنا ${movement.prayer.arabicName} مؤدّاة في '
+            'تاريخها، وأُلغيت إضافتها إلى المتبقي عليك.',
           ),
         ),
       );

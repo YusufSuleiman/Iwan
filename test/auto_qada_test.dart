@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iwan/app/app_state.dart';
 import 'package:iwan/features/backup/backup.dart';
+import 'package:iwan/features/calendar/calendar_models.dart';
 import 'package:iwan/features/prayer_times/prayer_models.dart';
 import 'package:iwan/features/prayer_times/prayer_repository.dart';
 import 'package:iwan/features/qada/auto_qada_planner.dart';
@@ -15,6 +16,7 @@ import 'package:iwan/features/qada/qada_screen.dart';
 import 'package:iwan/features/records/prayer_record.dart';
 import 'package:iwan/features/records/records_database.dart';
 import 'package:iwan/features/records/records_repository.dart';
+import 'package:iwan/features/stats/stats_models.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -297,7 +299,73 @@ void main() {
     await tester.tap(find.text('تراجع'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    // التراجع خيار واحد فقط: صلّاها ونسي التسجيل، وإلغاء لا يغيّر شيئًا.
+    expect(find.text('صلّيتها ونسيت التسجيل'), findsOneWidget);
+    expect(find.text('كنت معذورًا'), findsNothing);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(state.qadaBalances[PrayerId.fajr], 1);
+    await tester.tap(find.text('تراجع'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('صلّيتها ونسيت التسجيل'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(state.qadaBalances[PrayerId.fajr], 0);
+    final record = state.recordFor(DateTime(2026, 12, 21), PrayerId.fajr);
+    expect(record?.prayed, isTrue);
     state.dispose();
   });
+
+  test(
+    'prayed-forgot undo marks performed and cancels qada exactly once',
+    () async {
+      final qada = InMemoryQadaRepository();
+      final movement = await qada.addAutoMissed(
+        prayer: PrayerId.fajr,
+        originDateKey: '2026-12-21',
+      );
+      final state = AppState(
+        repository: PrayerRepository(apiSource: FakePrayerSource()),
+        recordsRepository: InMemoryRecordsRepository(),
+        qadaRepository: qada,
+      );
+      await state.refresh();
+      addTearDown(state.dispose);
+      expect(state.qadaBalances[PrayerId.fajr], 1);
+
+      await state.resolveAutoQadaAsPrayed(movement!);
+      expect(state.qadaBalances[PrayerId.fajr], 0);
+      final record = state.recordFor(DateTime(2026, 12, 21), PrayerId.fajr);
+      expect(record?.prayed, isTrue);
+      expect(record?.dateKey, '2026-12-21');
+      // وقت الأداء أذان يومها، فلا تُصنَّف فائتة لتأخر التسجيل.
+      expect(record?.prayedAt, DateTime(2026, 12, 21, 5, 12));
+      final undos = (await qada.movements())
+          .where((x) => x.sourceKey?.contains(':undo:') ?? false)
+          .toList();
+      expect(undos, hasLength(1));
+
+      // تكرار التراجع لا يخصم ثانية ولا يضيف حركة أخرى.
+      await state.resolveAutoQadaAsPrayed(movement);
+      expect(state.qadaBalances[PrayerId.fajr], 0);
+      expect(
+        (await qada.movements()).where(
+          (x) => x.sourceKey?.contains(':undo:') ?? false,
+        ),
+        hasLength(1),
+      );
+      final stats = computePrayerStats(
+        state.records,
+        DateTime(2026, 12, 22, 7),
+      );
+      expect(stats.prayed, 1);
+      expect(stats.missedCount, 0);
+      expect(
+        dayPrayerDots(state.records, DateTime(2026, 12, 21)).first,
+        DayPrayerDot.prayed,
+      );
+    },
+  );
 }
