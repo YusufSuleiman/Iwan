@@ -2,9 +2,12 @@
 // قادمة + سجلات الأداء + النمط المختار إلى قائمة إشعارات مخططة.
 //
 // قواعد محسومة (انظر docs/PLAN.md):
-// - المتوازن: عند الأذان، +٣٠ دقيقة، وقبل نهاية الوقت بـ٣٠ و١٥ دقيقة.
-// - الهادئ: عند الأذان، وقبل نهاية الوقت بـ٣٠ دقيقة.
-// - المكثّف: عند الأذان، ثم كل ٣٠ دقيقة حتى نهاية الوقت.
+// - الأذان وحده بلا حديث، وبعده بخمس دقائق أول تنبيه حديث.
+// - المتوازن: الأذان، +٥، +٣٠ دقيقة، وقبل نهاية الوقت بـ٣٠ و١٥.
+// - الهادئ: الأذان، +٥، وقبل نهاية الوقت بـ٣٠ دقيقة.
+// - المكثّف: الأذان، +٥، ثم كل ٣٠ دقيقة حتى نهاية الوقت.
+// - كل تنبيه بعد الأذان يحمل حديثًا إن كان مفتاحه مفتوحًا،
+//   وتُدمج المواعيد المتقاربة في النوافذ القصيرة.
 // - تتوقف تذكيرات الصلاة فور تسجيلها، وتُتخطّى خارج وقتها.
 // - نهاية وقت الفجر الشروق، ونهاية وقت العشاء للتذكيرات «منتصف الليل
 //   الشرعي» (منتصف المسافة بين المغرب وفجر اليوم التالي) حتى لا تأتي
@@ -14,6 +17,9 @@ import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
 import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
+import 'hadith_data.dart';
+import 'hadith_selector.dart';
+import 'notification_ids.dart';
 
 /// إشعار واحد مخطط، جاهز للجدولة كما هو.
 class PlannedReminder {
@@ -26,6 +32,7 @@ class PlannedReminder {
     required this.scheduledAt,
     required this.title,
     required this.body,
+    this.hadith,
   });
 
   /// معرّف ثابت مشتق من (اليوم، الصلاة، الخانة) حتى تلغي إعادة
@@ -43,6 +50,9 @@ class PlannedReminder {
   final String title;
   final String body;
 
+  /// حديث هذا التنبيه؛ null في الأذان أو عند إغلاق المفتاح.
+  final PrayerHadith? hadith;
+
   bool get isAdhan => slot == 0;
 
   /// حمولة الإشعار: كل ما يحتاجه معالج الإجراء لتسجيل الصلاة.
@@ -53,16 +63,9 @@ class PlannedReminder {
   String toString() => 'PlannedReminder($dateKey ${prayer.name}#$slot $fireAt)';
 }
 
-/// معرّف إشعار ثابت (FNV-1a مقصوص إلى ٣١ بت موجب).
-int reminderId(String dateKey, PrayerId prayer, int slot) {
-  final input = '$dateKey/${prayer.name}/$slot';
-  var hash = 0x811c9dc5;
-  for (final unit in input.codeUnits) {
-    hash ^= unit;
-    hash = (hash * 0x01000193) & 0xffffffff;
-  }
-  return hash & 0x7fffffff;
-}
+/// معرّف إشعار بنيوي بلا تصادم (انظر notification_ids.dart).
+int reminderId(String dateKey, PrayerId prayer, int slot) =>
+    prayerReminderId(dateKey, prayer, slot);
 
 /// أقصى خانات ممكنة لصلاة واحدة (لإلغاء تذكيراتها من الخلفية).
 const maxReminderSlots = 24;
@@ -137,7 +140,7 @@ List<DateTime> _offsetsFor(
   DateTime adhan,
   DateTime windowEnd,
 ) {
-  final times = <DateTime>{adhan};
+  final times = <DateTime>{adhan, adhan.add(const Duration(minutes: 5))};
   switch (pattern) {
     case ReminderPattern.balanced:
       times
@@ -154,10 +157,20 @@ List<DateTime> _offsetsFor(
       }
   }
   // لا تذكير عند نهاية الوقت أو بعدها، ولا قبل الأذان.
-  return times
-      .where((t) => !t.isBefore(adhan) && t.isBefore(windowEnd))
-      .toList()
-    ..sort();
+  final sorted =
+      times.where((t) => !t.isBefore(adhan) && t.isBefore(windowEnd)).toList()
+        ..sort();
+  // دمج المتقارب في النوافذ القصيرة (المغرب خصوصًا): لا
+  // تنبيهين في أقل من عشر دقائق، والأذان و+٥ محفوظان.
+  final merged = <DateTime>[];
+  for (final t in sorted) {
+    // الأذان و+٥ محفوظان دائمًا رغم قربهما؛ الدمج لما بعدهما.
+    if (merged.length < 2 ||
+        t.difference(merged.last) >= const Duration(minutes: 10)) {
+      merged.add(t);
+    }
+  }
+  return merged;
 }
 
 /// يخطط تذكيرات الأيام المعطاة (مرتبة زمنيًا، ويُفضَّل أن تشمل يومًا
@@ -173,8 +186,11 @@ List<PlannedReminder> planReminders({
   required DateTime now,
   NumeralSystem numerals = NumeralSystem.arabicIndic,
   int horizonDays = 7,
+  bool hadithEnabled = true,
+  HadithSelector? hadithSelector,
 }) {
   if (!enabled || days.isEmpty) return const [];
+  hadithSelector?.settle(now);
   final prayedKeys = {
     for (final r in records)
       if (r.prayed) '${r.dateKey}/${r.prayer.name}',
@@ -201,6 +217,22 @@ List<PlannedReminder> planReminders({
           targetTime.difference(fireAt),
           numerals,
         );
+        final hadith = (slot > 0 && hadithEnabled && hadithSelector != null)
+            ? hadithSelector.pick(
+                slotKey: '$dateKey/${prayer.name}/$slot',
+                prayer: prayer,
+                date: day.date,
+                fireAt: fireAt,
+                hadithOrdinal: slot - 1,
+                windowExpired: !fireAt.isBefore(windowEnd),
+                previousPrayerMissed: PrayerId.obligatory.any(
+                  (earlier) =>
+                      earlier.index < prayer.index &&
+                      !prayedKeys.contains('$dateKey/${earlier.name}') &&
+                      !reminderWindowEnd(day, nextDay, earlier).isAfter(fireAt),
+                ),
+              )
+            : null;
         planned.add(
           PlannedReminder(
             id: reminderId(dateKey, prayer, slot),
@@ -215,8 +247,11 @@ List<PlannedReminder> planReminders({
             body: slot == 0
                 ? 'أذان ${prayer.arabicName} ${formatTime(adhan, numerals)}'
                       '، ومتبقٍّ $remaining على $targetName.'
+                : hadith != null
+                ? 'متبقٍّ $remaining على $targetName.\n${hadith.line}'
                 : 'متبقٍّ $remaining على $targetName. '
                       'سجّلها متى صلّيت، وتتوقف التذكيرات.',
+            hadith: hadith,
           ),
         );
       }

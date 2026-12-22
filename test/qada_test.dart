@@ -203,7 +203,7 @@ void main() {
       // إعادة الفتح تُشغّل الترقية من v1 إلى الإصدار الحالي.
       final migrated = RecordsDatabase(NativeDatabase(file));
       addTearDown(migrated.close);
-      expect(migrated.schemaVersion, 5);
+      expect(migrated.schemaVersion, 6);
       final records = await migrated.select(migrated.prayerRecordRows).get();
       expect(records, hasLength(1));
       expect(records.single.prayer, 'fajr');
@@ -253,8 +253,11 @@ void main() {
       await tester.pump();
 
       // المتبقي ١٤٩، والفجر ٢٩، والاقتراح للظهر (أكبر رصيد ٣٠).
-      expect(find.text('المتبقي من القضاء'), findsOneWidget);
+      expect(find.text('المتبقي عليك من القضاء'), findsOneWidget);
       expect(find.text('١٤٩'), findsOneWidget);
+      // صف الفجر أسفل الشاشة في قائمة كسولة؛ نمرّر حتى يظهر.
+      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.textContaining('متبقٍّ ٢٩'), findsOneWidget);
       expect(find.textContaining('اقتراح اليوم: قضاء الظهر'), findsOneWidget);
 

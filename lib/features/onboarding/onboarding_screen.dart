@@ -200,38 +200,53 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     required String subtitle,
     required List<Widget> children,
   }) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-      children: [
-        ArchCard(
-          padding: const EdgeInsets.fromLTRB(28, 58, 28, 24),
+    // المحتوى متمركز عموديًا حتى لا يتكدس أعلى الشاشة ويترك
+    // نصفها السفلي فارغًا؛ والتمرير يبقى متاحًا للشاشات القصيرة.
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(icon, size: 44, color: IwanPalette.of(context).accentSoft),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: IwanColors.heroForeground,
-                  fontWeight: FontWeight.bold,
+              ArchCard(
+                padding: const EdgeInsets.fromLTRB(28, 58, 28, 24),
+                child: Column(
+                  children: [
+                    Icon(
+                      icon,
+                      size: 44,
+                      color: IwanPalette.of(context).accentSoft,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: IwanColors.heroForeground,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      subtitle,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: IwanColors.heroForeground.withValues(alpha: 0.9),
+                        height: 1.65,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: IwanColors.heroForeground.withValues(alpha: 0.9),
-                  height: 1.65,
-                ),
-              ),
+              const SizedBox(height: 20),
+              ...children,
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        ...children,
-      ],
+      ),
     );
   }
 

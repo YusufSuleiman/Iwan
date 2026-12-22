@@ -236,7 +236,7 @@ void main() {
 
       final migrated = RecordsDatabase(NativeDatabase(file));
       addTearDown(migrated.close);
-      expect(migrated.schemaVersion, 5);
+      expect(migrated.schemaVersion, 6);
       final qadaRows = await migrated.select(migrated.qadaMovementRows).get();
       expect(qadaRows, hasLength(1));
       final repo = DriftWorshipRepository(migrated);

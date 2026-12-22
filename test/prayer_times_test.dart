@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:iwan/features/prayer_times/numerals.dart';
 import 'package:iwan/features/prayer_times/prayer_models.dart';
 import 'package:iwan/features/prayer_times/prayer_times_source.dart';
@@ -196,6 +200,107 @@ void main() {
         const AppSettings(madhab: AsrMadhab.hanafi),
       );
       expect(hanafi[PrayerId.asr].isAfter(majority[PrayerId.asr]), isTrue);
+    });
+  });
+
+  group('AlAdhan: خصوصية الإحداثيات والجلب اليومي البديل', () {
+    Map<String, dynamic> dayData(String date) => {
+      'timings': {
+        'Fajr': '05:12',
+        'Sunrise': '06:45',
+        'Dhuhr': '11:52',
+        'Asr': '14:40',
+        'Maghrib': '16:58',
+        'Isha': '18:21',
+      },
+      'date': {
+        'gregorian': {'date': date},
+      },
+    };
+
+    String okBody(Object data) =>
+        jsonEncode({'code': 200, 'status': 'OK', 'data': data});
+
+    const precise = AppSettings(latitude: 30.04442, longitude: 31.235712);
+
+    test('الإحداثيات في رابط الطلب مقرَّبة لخانتين عشريتين', () async {
+      Uri? requested;
+      final client = MockClient((request) async {
+        requested = request.url;
+        return http.Response(okBody([dayData('18-12-2026')]), 200);
+      });
+      final source = AlAdhanSource(client: client);
+
+      await source.fetchMonth(2026, 12, precise);
+
+      expect(requested!.queryParameters['latitude'], '30.04');
+      expect(requested!.queryParameters['longitude'], '31.24');
+      expect(requested.toString(), isNot(contains('30.04442')));
+      expect(requested.toString(), isNot(contains('31.235712')));
+    });
+
+    test('البديل اليومي: توازٍ محدود بخمسة وترتيب الأيام محفوظ', () async {
+      var inFlight = 0;
+      var maxInFlight = 0;
+      final requested = <Uri>[];
+      final client = MockClient((request) async {
+        requested.add(request.url);
+        if (request.url.path.contains('/calendar')) {
+          return http.Response('{"code":500}', 500);
+        }
+        inFlight++;
+        if (inFlight > maxInFlight) maxInFlight = inFlight;
+        // اليوم الأسبق في الدفعة ينتهي أخيرًا عمدًا،
+        // ليثبت أن الترتيب لا يعتمد على ترتيب الاكتمال.
+        final day = int.parse(request.url.pathSegments.last.split('-').first);
+        await Future<void>.delayed(Duration(milliseconds: 40 - (day % 5) * 5));
+        inFlight--;
+        return http.Response(
+          okBody(dayData('${day.toString().padLeft(2, '0')}-12-2026')),
+          200,
+        );
+      });
+      final source = AlAdhanSource(
+        client: client,
+        now: () => DateTime(2026, 12, 1),
+      );
+
+      final days = await source.fetchMonth(2026, 12, precise);
+
+      expect(days, hasLength(31));
+      expect(
+        [for (final day in days) day.date.day],
+        [for (var day = 1; day <= 31; day++) day],
+      );
+      expect(maxInFlight, 5);
+      // التقريب يسري على طلبات البديل اليومي أيضًا.
+      for (final uri in requested) {
+        expect(uri.queryParameters['latitude'], '30.04');
+        expect(uri.queryParameters['longitude'], '31.24');
+      }
+    });
+
+    test('فشل يوم في البديل اليومي يرمي AlAdhanException', () async {
+      final client = MockClient((request) async {
+        if (request.url.path.contains('/calendar')) {
+          return http.Response('{"code":500}', 500);
+        }
+        final day = int.parse(request.url.pathSegments.last.split('-').first);
+        if (day == 3) return http.Response('{"code":500}', 500);
+        return http.Response(
+          okBody(dayData('${day.toString().padLeft(2, '0')}-12-2026')),
+          200,
+        );
+      });
+      final source = AlAdhanSource(
+        client: client,
+        now: () => DateTime(2026, 12, 1),
+      );
+
+      await expectLater(
+        source.fetchMonth(2026, 12, precise),
+        throwsA(isA<AlAdhanException>()),
+      );
     });
   });
 }

@@ -1,0 +1,9 @@
+# انسخ هذا الملف إلى android/key.properties واملأه بمفتاحك.
+# key.properties وملفات .jks/.keystore متجاهلة في git ولا تُرفع أبدًا.
+# إنشاء مفتاح جديد (مرة واحدة، واحفظه ونسخة احتياطية منه خارج الريبو):
+#   keytool -genkey -v -keystore ~/iwan-upload.jks -keyalg RSA \
+#     -keysize 2048 -validity 10000 -alias upload
+storePassword=<كلمة سر مخزن المفاتيح>
+keyPassword=<كلمة سر المفتاح>
+keyAlias=upload
+storeFile=/home/<user>/iwan-upload.jks

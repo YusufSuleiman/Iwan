@@ -59,6 +59,17 @@
         </receiver>
         <receiver android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
+        <!-- تغيّر المنطقة الزمنية/ضبط الساعة/التاريخ: إعادة تخطيط
+             التذكيرات في الخلفية بالوقت الجديد دون فتح التطبيق.
+             بثوث محمية من النظام فقط. -->
+        <receiver android:exported="false"
+            android:name=".TimeChangeReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.DATE_CHANGED"/>
+            </intent-filter>
+        </receiver>
         <!-- ودجت الشاشة الرئيسية: الصلاة الحالية/التالية والعدّاد. -->
         <receiver android:exported="false"
             android:name=".PrayerWidgetProvider"

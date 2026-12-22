@@ -8,6 +8,7 @@ import 'package:drift/drift.dart';
 
 import '../prayer_times/prayer_models.dart';
 import '../records/records_database.dart';
+import 'auto_qada_planner.dart';
 import 'qada_models.dart';
 
 class QadaBalanceException implements Exception {
@@ -36,7 +37,30 @@ abstract interface class QadaRepository {
   Future<QadaMovement> adjust(PrayerId prayer, int delta, {String? note});
 
   /// حذف حركة (التراجع عن خصم مثلًا). يرمي إن صار الرصيد سالبًا.
+  /// الإضافة التلقائية لا تُحذف بل يُتراجع عنها بـ[undoAutoMissed]
+  /// حتى يبقى مفتاح مصدرها مانعًا لإعادتها.
   Future<void> deleteMovement(int id);
+
+  /// إضافة صلاة فائتة تلقائيًا بتاريخها الأصلي، مرة واحدة فقط
+  /// مهما تكرر الفتح أو الجدولة. يعيد الحركة الجديدة أو null
+  /// إن كانت مضافة من قبل (ولو تُراجع عنها). [explicit] لفعل
+  /// صريح من المستخدم (تسجيلها غير مؤدّاة بعد تراجع) فيعيد
+  /// الإضافة إن كان الصافي صفرًا.
+  Future<QadaMovement?> addAutoMissed({
+    required PrayerId prayer,
+    required String originDateKey,
+    bool explicit = false,
+  });
+
+  /// التراجع عن إضافة تلقائية (صلّاها ونسي التسجيل):
+  /// حركة عكسية بتاريخ الصلاة نفسه، فلا تعود الإضافة
+  /// عند إعادة الفتح. يعيد حركة التراجع أو null إن لا إضافة
+  /// قائمة. يرمي إن كان المتبقي صفرًا (قُضيت فعلًا).
+  Future<QadaMovement?> undoAutoMissed({
+    required PrayerId prayer,
+    required String originDateKey,
+    String? note,
+  });
 
   /// استبدال سجل الحركات كله دفعة واحدة (استيراد نسخة احتياطية)،
   /// مع الحفاظ على المعرفات إن وُجدت.
@@ -57,6 +81,8 @@ QadaMovement _fromRow(QadaMovementRow row) {
     delta: row.delta,
     createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAtMs),
     note: row.note,
+    originDateKey: row.originDateKey,
+    sourceKey: row.sourceKey,
   );
 }
 
@@ -86,8 +112,10 @@ class DriftQadaRepository implements QadaRepository {
     QadaMovementType type,
     PrayerId prayer,
     int delta,
-    String? note,
-  ) async {
+    String? note, {
+    String? originDateKey,
+    String? sourceKey,
+  }) async {
     final now = DateTime.now();
     final id = await _db
         .into(_db.qadaMovementRows)
@@ -98,6 +126,8 @@ class DriftQadaRepository implements QadaRepository {
             delta: delta,
             createdAtMs: now.millisecondsSinceEpoch,
             note: Value(note),
+            originDateKey: Value(originDateKey),
+            sourceKey: Value(sourceKey),
           ),
         );
     return QadaMovement(
@@ -107,6 +137,8 @@ class DriftQadaRepository implements QadaRepository {
       delta: delta,
       createdAt: now,
       note: note,
+      originDateKey: originDateKey,
+      sourceKey: sourceKey,
     );
   }
 
@@ -126,7 +158,7 @@ class DriftQadaRepository implements QadaRepository {
     if (await _balanceOf(prayer) <= 0) {
       throw QadaBalanceException(
         prayer,
-        'رصيد قضاء ${prayer.arabicName} صفر الآن، '
+        'المتبقي من قضاء ${prayer.arabicName} صفر الآن، '
         'فلا شيء يُخصم منه.',
       );
     }
@@ -145,7 +177,7 @@ class DriftQadaRepository implements QadaRepository {
     if (await _balanceOf(prayer) + delta < 0) {
       throw QadaBalanceException(
         prayer,
-        'هذا التعديل يجعل رصيد ${prayer.arabicName} أقل من صفر.',
+        'هذا التعديل يجعل المتبقي من ${prayer.arabicName} أقل من صفر.',
       );
     }
     return _insert(QadaMovementType.adjust, prayer, delta, note);
@@ -156,17 +188,73 @@ class DriftQadaRepository implements QadaRepository {
     final all = await movements();
     final target = all.where((m) => m.id == id).firstOrNull;
     if (target == null) return;
+    if (target.isAutoAdd) {
+      throw QadaBalanceException(
+        target.prayer,
+        'الإضافة التلقائية لا تُحذف؛ تراجع عنها من زر التراجع '
+        'حتى لا تعود عند إعادة فتح التطبيق.',
+      );
+    }
     final remaining = QadaBalances.fromMovements(all.where((m) => m.id != id));
     if (remaining[target.prayer] < 0) {
       throw QadaBalanceException(
         target.prayer,
-        'حذف هذه الحركة يجعل رصيد ${target.prayer.arabicName} '
+        'حذف هذه الحركة يجعل المتبقي من ${target.prayer.arabicName} '
         'أقل من صفر، فأبقيناها كما هي.',
       );
     }
     await (_db.delete(
       _db.qadaMovementRows,
     )..where((t) => t.id.equals(id))).go();
+  }
+
+  @override
+  Future<QadaMovement?> addAutoMissed({
+    required PrayerId prayer,
+    required String originDateKey,
+    bool explicit = false,
+  }) {
+    return _db.transaction(() async {
+      final all = await movements();
+      final plan = _autoAddPlan(all, prayer, originDateKey, explicit);
+      if (plan == null) return null;
+      return _insert(
+        QadaMovementType.autoAdd,
+        prayer,
+        1,
+        'أُضيفت تلقائيًا بعد خروج وقتها دون تسجيل',
+        originDateKey: originDateKey,
+        sourceKey: plan,
+      );
+    });
+  }
+
+  @override
+  Future<QadaMovement?> undoAutoMissed({
+    required PrayerId prayer,
+    required String originDateKey,
+    String? note,
+  }) {
+    return _db.transaction(() async {
+      final all = await movements();
+      final target = _pendingAutoAdd(all, prayer, originDateKey);
+      if (target == null) return null;
+      if (QadaBalances.fromMovements(all)[prayer] < 1) {
+        throw QadaBalanceException(
+          prayer,
+          'المتبقي من قضاء ${prayer.arabicName} صفر الآن، '
+          'فلا يمكن التراجع عن الإضافة التلقائية بعد قضائها.',
+        );
+      }
+      return _insert(
+        QadaMovementType.adjust,
+        prayer,
+        -1,
+        note ?? 'تراجع عن إضافة تلقائية',
+        originDateKey: originDateKey,
+        sourceKey: '${target.sourceKey}:undo:${target.id}',
+      );
+    });
   }
 
   @override
@@ -183,6 +271,8 @@ class DriftQadaRepository implements QadaRepository {
               delta: m.delta,
               createdAtMs: m.createdAt.millisecondsSinceEpoch,
               note: Value(m.note),
+              originDateKey: Value(m.originDateKey),
+              sourceKey: Value(m.sourceKey),
             ),
         ]);
       });
@@ -206,6 +296,8 @@ class InMemoryQadaRepository implements QadaRepository {
           delta: m.delta,
           createdAt: m.createdAt,
           note: m.note,
+          originDateKey: m.originDateKey,
+          sourceKey: m.sourceKey,
         );
       } else if (m.id! >= next) {
         next = m.id! + 1;
@@ -234,8 +326,10 @@ class InMemoryQadaRepository implements QadaRepository {
     QadaMovementType type,
     PrayerId prayer,
     int delta,
-    String? note,
-  ) {
+    String? note, {
+    String? originDateKey,
+    String? sourceKey,
+  }) {
     final movement = QadaMovement(
       id: _nextId++,
       type: type,
@@ -243,6 +337,8 @@ class InMemoryQadaRepository implements QadaRepository {
       delta: delta,
       createdAt: DateTime.now(),
       note: note,
+      originDateKey: originDateKey,
+      sourceKey: sourceKey,
     );
     _movements.add(movement);
     return movement;
@@ -262,7 +358,7 @@ class InMemoryQadaRepository implements QadaRepository {
     if (_balanceOf(prayer) <= 0) {
       throw QadaBalanceException(
         prayer,
-        'رصيد قضاء ${prayer.arabicName} صفر الآن، '
+        'المتبقي من قضاء ${prayer.arabicName} صفر الآن، '
         'فلا شيء يُخصم منه.',
       );
     }
@@ -281,7 +377,7 @@ class InMemoryQadaRepository implements QadaRepository {
     if (_balanceOf(prayer) + delta < 0) {
       throw QadaBalanceException(
         prayer,
-        'هذا التعديل يجعل رصيد ${prayer.arabicName} أقل من صفر.',
+        'هذا التعديل يجعل المتبقي من ${prayer.arabicName} أقل من صفر.',
       );
     }
     return _insert(QadaMovementType.adjust, prayer, delta, note);
@@ -291,17 +387,67 @@ class InMemoryQadaRepository implements QadaRepository {
   Future<void> deleteMovement(int id) async {
     final target = _movements.where((m) => m.id == id).firstOrNull;
     if (target == null) return;
+    if (target.isAutoAdd) {
+      throw QadaBalanceException(
+        target.prayer,
+        'الإضافة التلقائية لا تُحذف؛ تراجع عنها من زر التراجع '
+        'حتى لا تعود عند إعادة فتح التطبيق.',
+      );
+    }
     final remaining = QadaBalances.fromMovements(
       _movements.where((m) => m.id != id),
     );
     if (remaining[target.prayer] < 0) {
       throw QadaBalanceException(
         target.prayer,
-        'حذف هذه الحركة يجعل رصيد ${target.prayer.arabicName} '
+        'حذف هذه الحركة يجعل المتبقي من ${target.prayer.arabicName} '
         'أقل من صفر، فأبقيناها كما هي.',
       );
     }
     _movements.removeWhere((m) => m.id == id);
+  }
+
+  @override
+  Future<QadaMovement?> addAutoMissed({
+    required PrayerId prayer,
+    required String originDateKey,
+    bool explicit = false,
+  }) async {
+    final plan = _autoAddPlan(_movements, prayer, originDateKey, explicit);
+    if (plan == null) return null;
+    return _insert(
+      QadaMovementType.autoAdd,
+      prayer,
+      1,
+      'أُضيفت تلقائيًا بعد خروج وقتها دون تسجيل',
+      originDateKey: originDateKey,
+      sourceKey: plan,
+    );
+  }
+
+  @override
+  Future<QadaMovement?> undoAutoMissed({
+    required PrayerId prayer,
+    required String originDateKey,
+    String? note,
+  }) async {
+    final target = _pendingAutoAdd(_movements, prayer, originDateKey);
+    if (target == null) return null;
+    if (_balanceOf(prayer) < 1) {
+      throw QadaBalanceException(
+        prayer,
+        'المتبقي من قضاء ${prayer.arabicName} صفر الآن، '
+        'فلا يمكن التراجع عن الإضافة التلقائية بعد قضائها.',
+      );
+    }
+    return _insert(
+      QadaMovementType.adjust,
+      prayer,
+      -1,
+      note ?? 'تراجع عن إضافة تلقائية',
+      originDateKey: originDateKey,
+      sourceKey: '${target.sourceKey}:undo:${target.id}',
+    );
   }
 
   @override
@@ -319,9 +465,63 @@ class InMemoryQadaRepository implements QadaRepository {
           delta: m.delta,
           createdAt: m.createdAt,
           note: m.note,
+          originDateKey: m.originDateKey,
+          sourceKey: m.sourceKey,
         ),
       );
     }
     _nextId = next;
   }
+}
+
+/// مفتاح مصدر الإضافة التلقائية التالية، أو null إن لا إضافة:
+/// أول مرة المفتاح الأساسي، وبعد تراجع لا إعادة إلا بفعل صريح
+/// وبمفتاح إعادة مميز، وصافٍ قائم يمنع أي تكرار.
+String? _autoAddPlan(
+  List<QadaMovement> movements,
+  PrayerId prayer,
+  String originDateKey,
+  bool explicit,
+) {
+  final adds = movements
+      .where(
+        (m) =>
+            m.isAutoAdd &&
+            m.prayer == prayer &&
+            m.originDateKey == originDateKey,
+      )
+      .length;
+  if (adds == 0) return autoQadaSourceKey(originDateKey, prayer);
+  if (!explicit) return null;
+  if (_pendingAutoAdd(movements, prayer, originDateKey) != null) return null;
+  return '${autoQadaSourceKey(originDateKey, prayer)}:readd:$adds';
+}
+
+/// أحدث إضافة تلقائية قائمة لم يُتراجع عنها بعد، أو null.
+QadaMovement? _pendingAutoAdd(
+  List<QadaMovement> movements,
+  PrayerId prayer,
+  String originDateKey,
+) {
+  final undoneIds = <String>{
+    for (final m in movements)
+      if (m.sourceKey != null && m.sourceKey!.contains(':undo:'))
+        m.sourceKey!.split(':undo:').last,
+  };
+  QadaMovement? pending;
+  for (final m in movements) {
+    if (!m.isAutoAdd ||
+        m.prayer != prayer ||
+        m.originDateKey != originDateKey) {
+      continue;
+    }
+    if (m.id != null && undoneIds.contains('${m.id}')) continue;
+    if (pending == null ||
+        m.createdAt.isAfter(pending.createdAt) ||
+        (m.createdAt.isAtSameMomentAs(pending.createdAt) &&
+            (m.id ?? 0) > (pending.id ?? 0))) {
+      pending = m;
+    }
+  }
+  return pending;
 }

@@ -160,14 +160,20 @@ void main() {
       expect(record?.prayed, isFalse);
       expect(record?.prayedAt, isNull);
 
+      // التسجيل الصريح غير مؤدّاة أضافها للقضاء بتاريخها.
+      expect(state.qadaBalances[PrayerId.fajr], 1);
+      expect(state.qadaMovements.single.originDateKey, dateKeyOf(day));
+
       await state.deleteRecord(day, PrayerId.fajr);
       expect(state.recordFor(day, PrayerId.fajr), isNull);
+      // حذف السجل لا يضاعف الإضافة التلقائية.
+      expect(state.qadaBalances[PrayerId.fajr], 1);
 
       // خصم القضاء عند تصحيح سجل كان مضافًا إليه.
       await state.addQadaBalances({PrayerId.fajr: 2});
-      expect(state.qadaBalances[PrayerId.fajr], 2);
+      expect(state.qadaBalances[PrayerId.fajr], 3);
       await state.adjustQada(PrayerId.fajr, -1, note: 'تصحيح سجل');
-      expect(state.qadaBalances[PrayerId.fajr], 1);
+      expect(state.qadaBalances[PrayerId.fajr], 2);
     });
   });
 

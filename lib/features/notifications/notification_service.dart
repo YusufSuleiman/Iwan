@@ -12,6 +12,9 @@
 // - إعادة التشغيل: مستقبِل BOOT_COMPLETED في المانيفست يعيد جدولة
 //   الإشعارات المخزّنة لدى الإضافة؛ وعند فتح التطبيق نعيد التخطيط
 //   كاملًا من المواقيت والسجلات الحالية.
+// - تغيّر المنطقة الزمنية/الساعة: مستقبِل TimeChangeReceiver يشغّل
+//   إعادة تخطيط كاملة في الخلفية (timezone_reschedule.dart)، لأن
+//   اللحظات المخزّنة محسوبة بالمنطقة القديمة.
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -20,8 +23,10 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../shared/app_log.dart';
 import '../prayer_times/prayer_models.dart' show PrayerId;
 import 'notification_actions.dart';
+import 'qada_reminder_planner.dart';
 import 'reminder_planner.dart';
 import 'worship_reminder_planner.dart';
 
@@ -70,6 +75,9 @@ class NotificationService {
   /// يُستدعى عند لمس إشعار عبادات: فتح شاشة العبادات.
   void Function()? onWorshipTap;
 
+  /// يُستدعى عند إجراء «قضيت واحدة» والتطبيق في المقدمة.
+  void Function(NotificationQadaAction action)? onQadaAction;
+
   static const _channelId = 'prayer_reminders';
   static const _worshipChannelId = 'worship_reminders';
   static const _channelName = 'تذكيرات الصلاة';
@@ -92,15 +100,25 @@ class NotificationService {
     return _initializing ??= _initialize();
   }
 
-  Future<void> _initialize() async {
+  /// يعيد قراءة منطقة الجهاز الزمنية الحالية.
+  ///
+  /// تُستدعى قبل كل جدولة لا عند التهيئة فقط: إن تغيّرت المنطقة
+  /// والتطبيق حيّ (سفر/توقيت صيفي) تبقى tz.local القديمة وإلا
+  /// جُدولت اللحظات بإزاحة خاطئة رغم إعادة التخطيط.
+  Future<void> _refreshLocalTimezone() async {
     try {
       tz_data.initializeTimeZones();
       final local = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(local.identifier));
-    } catch (_) {
+    } catch (e, stack) {
       // منطقة زمنية غير معروفة: نكمل بالافتراضية، والجدولة
       // بالساعة المحلية للجهاز تظل صحيحة عبر TZDateTime.from.
+      logAppError('قراءة المنطقة الزمنية', e, stack);
     }
+  }
+
+  Future<void> _initialize() async {
+    await _refreshLocalTimezone();
     try {
       await _plugin.initialize(
         settings: const InitializationSettings(
@@ -134,6 +152,11 @@ class NotificationService {
   void _handleResponse(NotificationResponse response) {
     if (response.payload?.startsWith('worship|') ?? false) {
       onWorshipTap?.call();
+      return;
+    }
+    final qadaAction = NotificationQadaAction.fromResponse(response);
+    if (qadaAction != null) {
+      onQadaAction?.call(qadaAction);
       return;
     }
     final action = NotificationPrayerAction.fromResponse(response);
@@ -194,42 +217,55 @@ class NotificationService {
   Future<void> scheduleAll(
     List<PlannedReminder> planned, {
     List<PlannedWorshipReminder> worshipReminders = const [],
+    List<PlannedQadaReminder> qadaReminders = const [],
   }) => _serialized(
-    () => _scheduleAll(planned, worshipReminders: worshipReminders),
+    () => _scheduleAll(
+      planned,
+      worshipReminders: worshipReminders,
+      qadaReminders: qadaReminders,
+    ),
   );
 
   Future<void> _scheduleAll(
     List<PlannedReminder> planned, {
     List<PlannedWorshipReminder> worshipReminders = const [],
+    List<PlannedQadaReminder> qadaReminders = const [],
   }) async {
     if (_inFlutterTest) return;
     await initialize();
+    await _refreshLocalTimezone();
     try {
       await _plugin.cancelAllPendingNotifications();
-    } catch (_) {
+    } catch (e, stack) {
+      logAppError('إلغاء الإشعارات المعلقة', e, stack);
       return;
     }
-    if (planned.isEmpty && worshipReminders.isEmpty) return;
+    if (planned.isEmpty && worshipReminders.isEmpty && qadaReminders.isEmpty) {
+      return;
+    }
     final exactAllowed =
         await _android?.canScheduleExactNotifications() ?? false;
     final mode = exactAllowed
         ? AndroidScheduleMode.exactAllowWhileIdle
         : AndroidScheduleMode.inexactAllowWhileIdle;
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        _channelId,
-        _channelName,
-        channelDescription: _channelDescription,
-        importance: Importance.high,
-        priority: Priority.high,
-        category: AndroidNotificationCategory.reminder,
-        actions: [
-          AndroidNotificationAction(prayedActionId, 'صلّيت'),
-          AndroidNotificationAction(prayedMosqueActionId, 'صلّيت في المسجد'),
-        ],
-      ),
-    );
     for (final reminder in planned) {
+      // تفاصيل لكل إشعار: النص الموسع يحمل الحديث كاملًا
+      // عند توسيع الإشعار، ولا يُقصّ.
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channelId,
+          _channelName,
+          channelDescription: _channelDescription,
+          importance: Importance.high,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.reminder,
+          styleInformation: BigTextStyleInformation(reminder.body),
+          actions: const [
+            AndroidNotificationAction(prayedActionId, 'صلّيت'),
+            AndroidNotificationAction(prayedMosqueActionId, 'صلّيت في المسجد'),
+          ],
+        ),
+      );
       try {
         await _plugin.zonedSchedule(
           id: reminder.id,
@@ -241,7 +277,37 @@ class NotificationService {
           androidScheduleMode: mode,
         );
       } catch (e) {
-        debugPrint('تعذّرت جدولة تذكير ${reminder.id}: $e');
+        logAppError('جدولة تذكير ${reminder.id}', e);
+      }
+    }
+    // تذكير القضاء: قناة الصلاة نفسها وإجراء «قضيت واحدة».
+    for (final reminder in qadaReminders) {
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channelId,
+          _channelName,
+          channelDescription: _channelDescription,
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+          category: AndroidNotificationCategory.reminder,
+          styleInformation: BigTextStyleInformation(reminder.body),
+          actions: const [
+            AndroidNotificationAction(qadaPaidActionId, 'قضيت واحدة'),
+          ],
+        ),
+      );
+      try {
+        await _plugin.zonedSchedule(
+          id: reminder.id,
+          title: reminder.title,
+          body: reminder.body,
+          payload: reminder.payload,
+          scheduledDate: tz.TZDateTime.from(reminder.fireAt, tz.local),
+          notificationDetails: details,
+          androidScheduleMode: mode,
+        );
+      } catch (e) {
+        logAppError('جدولة تذكير قضاء ${reminder.id}', e);
       }
     }
     // تذكيرات العبادات: قناة أهدأ وبلا إجراءات.
@@ -267,7 +333,7 @@ class NotificationService {
           androidScheduleMode: mode,
         );
       } catch (e) {
-        debugPrint('تعذّرت جدولة تذكير عبادات ${reminder.id}: $e');
+        logAppError('جدولة تذكير عبادات ${reminder.id}', e);
       }
     }
   }

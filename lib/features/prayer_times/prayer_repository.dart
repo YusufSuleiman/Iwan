@@ -1,3 +1,5 @@
+import '../../shared/app_log.dart';
+
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -88,7 +90,8 @@ class PrayerRepository {
         fellBackToLocal: false,
         fromCache: false,
       );
-    } catch (_) {
+    } catch (e, stack) {
+      logAppError('جلب مواقيت AlAdhan', e, stack);
       if (cached != null) {
         // نسخة مخزّنة قديمة أفضل من لا شيء عند تعذّر الجلب.
         return PrayerMonthResult(
@@ -131,7 +134,8 @@ class PrayerRepository {
         ],
         fetchedAt: DateTime.parse(decoded['fetchedAt'] as String),
       );
-    } catch (_) {
+    } catch (e, stack) {
+      logAppError('قراءة كاش المواقيت', e, stack);
       return null;
     }
   }
@@ -146,7 +150,8 @@ class PrayerRepository {
           'days': [for (final day in days) day.toJson()],
         }),
       );
-    } catch (_) {
+    } catch (e, stack) {
+      logAppError('حفظ كاش المواقيت', e, stack);
       // فشل التخزين لا يجب أن يكسر العرض.
     }
   }
