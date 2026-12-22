@@ -1,7 +1,7 @@
 // التقويم الشهري: شبكة شهر بالتاريخين الميلادي والهجري،
 // اليوم مميّز، علامات أيام الصيام المجدولة والمسجلة، ونقاط
 // حالة صلوات الأيام الماضية. اختيار يوم يعرض مواقيته (الخمس
-// والشروق وثلث الليل ونصفه)، ولمس يوم ماضٍ يفتح تحرير
+// والشروق)، ولمس يوم ماضٍ يفتح تحرير
 // سجلاته. المواقيت من مصدر التطبيق الحالي لأي شهر.
 import 'package:material_ui/material_ui.dart';
 
@@ -10,7 +10,6 @@ import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
 import '../prayer_times/prayer_repository.dart';
 import '../records/day_detail_screen.dart';
-import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
 import '../worship/hijri.dart';
 import '../worship/worship_models.dart';
@@ -229,9 +228,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 state: widget.state,
                 date: _selected,
                 times: _timesFor(_selected),
-                nextTimes: _timesFor(
-                  DateTime(_selected.year, _selected.month, _selected.day + 1),
-                ),
                 numerals: numerals,
                 onEdit: dateKeyOf(_selected).compareTo(todayKey) <= 0
                     ? () async {
