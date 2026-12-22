@@ -262,6 +262,7 @@ class AppSettings {
     this.remindersEnabled = true,
     this.reminderPattern = ReminderPattern.balanced,
     this.hadithEnabled = true,
+    this.mosqueJamaahHadithEnabled = true,
     this.qadaReminderEnabled = false,
     this.qadaReminderHour = 20,
     this.charityCadence = CharityCadence.weekly,
@@ -308,6 +309,10 @@ class AppSettings {
 
   /// حديث مع تنبيهات الصلاة بعد الأذان؛ مفتوح افتراضيًا.
   final bool hadithEnabled;
+
+  /// أحاديث المسجد والجماعة ضمن تنبيهات الحديث؛ إغلاقها
+  /// لمن يصلي في بيته أو له عذر حتى لا تُقرأ لومًا.
+  final bool mosqueJamaahHadithEnabled;
 
   /// تذكير قضاء اختياري مسائي ثلاث مرات أسبوعيًا؛
   /// مقفل افتراضيًا.
@@ -392,6 +397,7 @@ class AppSettings {
     bool? remindersEnabled,
     ReminderPattern? reminderPattern,
     bool? hadithEnabled,
+    bool? mosqueJamaahHadithEnabled,
     bool? qadaReminderEnabled,
     int? qadaReminderHour,
     CharityCadence? charityCadence,
@@ -430,6 +436,8 @@ class AppSettings {
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       reminderPattern: reminderPattern ?? this.reminderPattern,
       hadithEnabled: hadithEnabled ?? this.hadithEnabled,
+      mosqueJamaahHadithEnabled:
+          mosqueJamaahHadithEnabled ?? this.mosqueJamaahHadithEnabled,
       qadaReminderEnabled: qadaReminderEnabled ?? this.qadaReminderEnabled,
       qadaReminderHour: qadaReminderHour ?? this.qadaReminderHour,
       charityCadence: charityCadence ?? this.charityCadence,
@@ -487,6 +495,7 @@ class AppSettings {
     'remindersEnabled': remindersEnabled,
     'reminderPattern': reminderPattern.name,
     'hadithEnabled': hadithEnabled,
+    'mosqueJamaahHadithEnabled': mosqueJamaahHadithEnabled,
     'qadaReminderEnabled': qadaReminderEnabled,
     'qadaReminderHour': qadaReminderHour,
     'charityCadence': charityCadence.name,
@@ -558,6 +567,8 @@ class AppSettings {
         ReminderPattern.balanced,
       ),
       hadithEnabled: json['hadithEnabled'] as bool? ?? true,
+      mosqueJamaahHadithEnabled:
+          json['mosqueJamaahHadithEnabled'] as bool? ?? true,
       qadaReminderEnabled: json['qadaReminderEnabled'] as bool? ?? false,
       qadaReminderHour: _clampInt(json['qadaReminderHour'], 0, 23, 20),
       charityCadence: enumByName(

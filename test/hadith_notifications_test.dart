@@ -22,14 +22,51 @@ DayPrayerTimes _day(DateTime date) => DayPrayerTimes(
 
 void main() {
   group('بيانات الأحاديث', () {
-    test('٤١ ترغيبًا و١٥ ترهيبًا بلا تكرار معرّفات', () {
+    test('٤١ ترغيبًا و١٢ ترهيبًا بلا تكرار معرّفات', () {
       expect(encouragementHadiths.length, 41);
-      expect(warningHadiths.length, 15);
+      expect(warningHadiths.length, 12);
       expect(
         allPrayerHadiths.map((h) => h.id).toSet().length,
         allPrayerHadiths.length,
       );
       expect(warningHadiths.every((h) => h.tone == HadithTone.warning), true);
+    });
+
+    test('قرارات المراجعة: حذف ونقل واستبدال', () {
+      final ids = allPrayerHadiths.map((h) => h.id).toSet();
+      // حذف أجر الحاج، ومن سمع النداء، والتحريق.
+      expect(ids.contains('e20'), false);
+      expect(ids.contains('w4'), false);
+      expect(ids.contains('w5'), false);
+      // ذمة الفجر منقولة إلى الترغيب للفجر فقط.
+      final dhimma = hadithById('e42')!;
+      expect(dhimma.tone, HadithTone.encouragement);
+      expect(dhimma.appliesTo(PrayerId.fajr, DateTime(2026, 12, 21)), true);
+      expect(dhimma.appliesTo(PrayerId.isha, DateTime(2026, 12, 21)), false);
+      // استبدالات المراجعة.
+      expect(hadithById('e8')!.text, contains('قُمْ يَا بِلَالُ'));
+      expect(hadithById('e9')!.text, contains('مُقْبِلٌ عَلَيْهِمَا'));
+      expect(hadithById('e16')!.text, contains('رَضِيتُ بِاللَّهِ رَبًّا'));
+      expect(hadithById('e27')!.text, contains('جَلَسَ فِي مُصَلَّاهُ'));
+      expect(hadithById('e34')!.text, contains('تَوَارَتْ بِالْحِجَابِ'));
+      expect(hadithById('w15')!.text, contains('اخْتِلَاسٌ'));
+      // حديث ترك الصلاة بشرح محايد دائمًا.
+      expect(hadithById('w1')!.note, contains('الجمهور على عدم تكفيره'));
+      expect(hadithById('w1')!.severeWarning, true);
+    });
+
+    test('أحاديث الجمعة لا تظهر في الخمس', () {
+      final monday = DateTime(2026, 12, 21);
+      final friday = DateTime(2026, 12, 25);
+      for (final h in allPrayerHadiths.where(
+        (h) => h.category == HadithCategory.jumuah,
+      )) {
+        for (final prayer in PrayerId.obligatory) {
+          expect(h.appliesTo(prayer, monday), false, reason: h.id);
+        }
+        expect(h.appliesTo(PrayerId.dhuhr, friday), true, reason: h.id);
+        expect(h.appliesTo(PrayerId.asr, friday), false, reason: h.id);
+      }
     });
 
     test('حديث القضاء لا يدخل دوران الصلاة الحاضرة', () {
@@ -122,6 +159,75 @@ void main() {
         selector.settle(fireAt.add(const Duration(minutes: 1)));
       }
       expect(warnings / total, inInclusiveRange(0.05, 0.15));
+    });
+
+    test('إغلاق أحاديث المسجد والجماعة يمنعها كلها', () {
+      final selector = HadithSelector(
+        HadithRotationState(),
+        random: Random(9),
+        mosqueJamaahHadithEnabled: false,
+      );
+      for (var i = 0; i < 500; i++) {
+        final fireAt = DateTime(2026, 12, 21, 12).add(Duration(minutes: i));
+        final hadith = selector.pick(
+          slotKey: 'slot-$i',
+          prayer: PrayerId.dhuhr,
+          date: DateTime(2026, 12, 21),
+          fireAt: fireAt,
+          hadithOrdinal: 1,
+        )!;
+        expect(hadith.mosqueOrJamaah, false, reason: hadith.id);
+        selector.settle(fireAt.add(const Duration(minutes: 1)));
+      }
+    });
+
+    test('لا كفر أو حبط أو نفاق بعد فوات الوقت', () {
+      final selector = HadithSelector(HadithRotationState(), random: Random(4));
+      for (var i = 0; i < 500; i++) {
+        final fireAt = DateTime(2026, 12, 21, 15).add(Duration(minutes: i));
+        final hadith = selector.pick(
+          slotKey: 'slot-$i',
+          prayer: PrayerId.asr,
+          date: DateTime(2026, 12, 21),
+          fireAt: fireAt,
+          hadithOrdinal: 1,
+          windowExpired: true,
+        )!;
+        expect(hadith.severeWarning, false, reason: hadith.id);
+        selector.settle(fireAt.add(const Duration(minutes: 1)));
+      }
+    });
+
+    test('تعيين قديم محذوف أو مخالف للسياق يُستبدل', () {
+      final state = HadithRotationState(
+        assignments: {
+          'a': HadithAssignment(
+            hadithId: 'w5',
+            fireAt: DateTime(2026, 12, 21, 15),
+          ),
+          'b': HadithAssignment(
+            hadithId: 'w9',
+            fireAt: DateTime(2026, 12, 21, 15),
+          ),
+        },
+      );
+      final selector = HadithSelector(state, random: Random(2));
+      final a = selector.pick(
+        slotKey: 'a',
+        prayer: PrayerId.asr,
+        date: DateTime(2026, 12, 21),
+        fireAt: DateTime(2026, 12, 21, 15),
+        hadithOrdinal: 1,
+      )!;
+      final b = selector.pick(
+        slotKey: 'b',
+        prayer: PrayerId.asr,
+        date: DateTime(2026, 12, 21),
+        fireAt: DateTime(2026, 12, 21, 15),
+        hadithOrdinal: 1,
+      )!;
+      expect(a.id, isNot('w5'));
+      expect(b.id, isNot('w9'));
     });
 
     test('التعيين ثابت عند إعادة الجدولة', () {

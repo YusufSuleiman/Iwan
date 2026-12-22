@@ -94,9 +94,17 @@ class HadithRotationState {
 const warningHadithProbability = 0.1;
 
 class HadithSelector {
-  HadithSelector(this.state, {Random? random}) : _random = random ?? Random();
+  HadithSelector(
+    this.state, {
+    Random? random,
+    this.mosqueJamaahHadithEnabled = true,
+  }) : _random = random ?? Random();
 
   final HadithRotationState state;
+
+  /// إعداد المستخدم لأحاديث المسجد والجماعة؛ إغلاقه يمنعها
+  /// كلها (ترغيبًا وترهيبًا) لمن يصلي في بيته أو له عذر.
+  final bool mosqueJamaahHadithEnabled;
   final Random _random;
 
   /// أحاديث مسجد/جماعة استُعملت في كل يوم أثناء التخطيط
@@ -136,27 +144,40 @@ class HadithSelector {
     required DateTime date,
     required DateTime fireAt,
     required int hadithOrdinal,
+    bool windowExpired = false,
   }) {
+    bool eligible(PrayerHadith h) =>
+        h.appliesTo(prayer, date) &&
+        (hadithOrdinal <= 1 || !h.sunnah) &&
+        (mosqueJamaahHadithEnabled || !h.mosqueOrJamaah) &&
+        (!windowExpired || !h.severeWarning) &&
+        (hadithOrdinal > 0 || h.tone == HadithTone.encouragement);
+
     final existing = state.assignments[slotKey];
     if (existing != null) {
       final hadith = hadithById(existing.hadithId);
-      if (hadith != null) {
+      // تعيين قديم لم يعد صالحًا للسياق (حُذف حديثه أو تغيّر
+      // الإعداد أو فات الوقت) يُستبدل ولا يُعاد كما هو.
+      if (hadith != null && eligible(hadith)) {
         if (hadith.mosqueOrJamaah) {
           _mosqueJamaahDays.add(_dayKey(date));
         }
         return hadith;
       }
+      state.assignments.remove(slotKey);
     }
 
-    final useWarning =
+    var useWarning =
         hadithOrdinal > 0 && _random.nextDouble() < warningHadithProbability;
-    final pool = useWarning ? warningHadiths : encouragementHadiths;
+    var pool = useWarning ? warningHadiths : encouragementHadiths;
+    var candidates = pool.where(eligible).toList();
+    if (useWarning && candidates.isEmpty) {
+      // لا ترهيب صالح لهذا السياق: ترغيب بدل فراغ أو كسر القاعدة.
+      useWarning = false;
+      pool = encouragementHadiths;
+      candidates = pool.where(eligible).toList();
+    }
     final counts = useWarning ? state.warningCounts : state.encouragementCounts;
-
-    var candidates = pool
-        .where((h) => h.appliesTo(prayer, date))
-        .where((h) => hadithOrdinal <= 1 || !h.sunnah)
-        .toList();
     if (candidates.isEmpty) return null;
 
     // أول تنبيه (+٥): أحاديث الأذان أو الخاصة بالصلاة أولًا.

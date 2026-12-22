@@ -565,7 +565,10 @@ class AppState extends ChangeNotifier {
       now: now,
       numerals: _settings.numerals,
       hadithEnabled: _settings.hadithEnabled,
-      hadithSelector: HadithSelector(_hadithRotation),
+      hadithSelector: HadithSelector(
+        _hadithRotation,
+        mosqueJamaahHadithEnabled: _settings.mosqueJamaahHadithEnabled,
+      ),
     );
     try {
       final prefs = await SharedPreferences.getInstance();

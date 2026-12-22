@@ -359,6 +359,19 @@ class _SettingsScreenState extends State<SettingsScreen>
                   settings.copyWith(hadithEnabled: value),
                 ),
               ),
+              if (settings.hadithEnabled)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('أحاديث المسجد والجماعة'),
+                  subtitle: const Text(
+                    'أغلقها إن كنت تصلي في بيتك أو لك عذر، '
+                    'فتقتصر الأحاديث على غيرها.',
+                  ),
+                  value: settings.mosqueJamaahHadithEnabled,
+                  onChanged: (value) => state.updateSettings(
+                    settings.copyWith(mosqueJamaahHadithEnabled: value),
+                  ),
+                ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('تذكير القضاء'),

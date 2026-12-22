@@ -230,6 +230,7 @@ List<PlannedReminder> planReminders({
                 date: day.date,
                 fireAt: fireAt,
                 hadithOrdinal: slot - 1,
+                windowExpired: !fireAt.isBefore(windowEnd),
               )
             : null;
         planned.add(
