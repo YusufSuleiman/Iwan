@@ -491,8 +491,16 @@ ThemeData _themeFor(
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ButtonStyle(
-        backgroundColor: WidgetStatePropertyAll(palette.card),
-        foregroundColor: WidgetStatePropertyAll(palette.primary),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? palette.soft
+              : palette.card,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? palette.muted
+              : palette.primary,
+        ),
         overlayColor: pressOverlay(palette.primary),
         textStyle: buttonTextStyle,
         shape: WidgetStatePropertyAll(buttonShape),
@@ -503,14 +511,27 @@ ThemeData _themeFor(
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: ButtonStyle(
-        backgroundColor: WidgetStatePropertyAll(
-          Color.alphaBlend(palette.primary.withValues(alpha: 0.06), palette.card),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? palette.soft
+              : Color.alphaBlend(
+                  palette.primary.withValues(alpha: 0.06),
+                  palette.card,
+                ),
         ),
-        foregroundColor: WidgetStatePropertyAll(palette.primary),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? palette.muted
+              : palette.primary,
+        ),
         overlayColor: pressOverlay(palette.primary),
         textStyle: buttonTextStyle,
-        side: WidgetStatePropertyAll(
-          BorderSide(color: palette.primary.withValues(alpha: 0.55)),
+        side: WidgetStateProperty.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? palette.line
+                : palette.primary.withValues(alpha: 0.55),
+          ),
         ),
         shape: WidgetStatePropertyAll(buttonShape),
         padding: const WidgetStatePropertyAll(buttonPadding),
@@ -520,7 +541,11 @@ ThemeData _themeFor(
     ),
     textButtonTheme: TextButtonThemeData(
       style: ButtonStyle(
-        foregroundColor: WidgetStatePropertyAll(palette.primary),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? palette.muted
+              : palette.primary,
+        ),
         overlayColor: pressOverlay(palette.primary),
         textStyle: buttonTextStyle,
         shape: WidgetStatePropertyAll(buttonShape),
@@ -533,7 +558,11 @@ ThemeData _themeFor(
     ),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
-        foregroundColor: WidgetStatePropertyAll(palette.primary),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? palette.muted
+              : palette.primary,
+        ),
         overlayColor: pressOverlay(palette.primary),
         minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
         tapTargetSize: MaterialTapTargetSize.padded,
@@ -543,18 +572,15 @@ ThemeData _themeFor(
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? Color.alphaBlend(
-                  palette.primary.withValues(alpha: 0.16),
-                  palette.soft,
-                )
+              ? palette.primary
               : palette.card,
         ),
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? palette.primary
+              ? palette.onPrimary
               : palette.muted,
         ),
-        overlayColor: pressOverlay(palette.primary),
+        overlayColor: pressOverlay(palette.onPrimary),
         textStyle: buttonTextStyle,
         side: WidgetStatePropertyAll(BorderSide(color: palette.line)),
         minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
@@ -666,7 +692,7 @@ ThemeData _themeFor(
         fontFamilyFallback: const ['NotoSansArabic'],
         color: palette.background,
       ),
-      actionTextColor: palette.accentSoft,
+      actionTextColor: palette.background,
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),

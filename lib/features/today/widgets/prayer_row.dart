@@ -154,7 +154,20 @@ class _PrayerRow extends StatelessWidget {
                   ),
                   FilterChip(
                     label: const Text('في المسجد'),
-                    avatar: const Icon(Icons.mosque_outlined, size: 16),
+                    avatar: Icon(
+                      Icons.mosque_outlined,
+                      size: 16,
+                      color: record!.mosque
+                          ? IwanPalette.of(context).onPrimary
+                          : IwanPalette.of(context).muted,
+                    ),
+                    labelStyle: TextStyle(
+                      color: record!.mosque
+                          ? IwanPalette.of(context).onPrimary
+                          : IwanPalette.of(context).ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    visualDensity: VisualDensity.compact,
                     selected: record!.mosque,
                     showCheckmark: false,
                     onSelected: onMosque,

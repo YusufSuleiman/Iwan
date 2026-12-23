@@ -117,7 +117,7 @@ class _ThemePicker extends StatelessWidget {
                         Text(
                           id.tagline,
                           textAlign: TextAlign.center,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: iwanPalette(id, brightness).muted,
@@ -209,7 +209,7 @@ class _FontPicker extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 id.arabicName,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontFamily: id.fontFamily,
@@ -242,7 +242,7 @@ class _FontPicker extends StatelessWidget {
                         ),
                         Text(
                           id.tagline,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: palette.muted,

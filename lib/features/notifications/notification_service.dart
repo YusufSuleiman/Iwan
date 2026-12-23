@@ -259,7 +259,9 @@ class NotificationService {
           importance: Importance.high,
           priority: Priority.high,
           category: AndroidNotificationCategory.reminder,
-          styleInformation: BigTextStyleInformation(reminder.body),
+          styleInformation: reminder.body.isEmpty
+              ? null
+              : BigTextStyleInformation(reminder.body),
           actions: const [
             AndroidNotificationAction(prayedActionId, 'صلّيت'),
             AndroidNotificationAction(prayedMosqueActionId, 'صلّيت في المسجد'),

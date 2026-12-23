@@ -271,6 +271,7 @@ class _SummaryGrid extends StatelessWidget {
                   child: SizedBox(
                     height: 14,
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (final (_, count, color) in segments)
                           if (count > 0)

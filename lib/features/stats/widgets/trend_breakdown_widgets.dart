@@ -229,10 +229,10 @@ class _BreakdownRow extends StatelessWidget {
     final details = <String>[
       '${formatNumber(item.prayed, numerals)}/'
           '${formatNumber(item.due, numerals)} مسجلة',
-      'في وقتها ${formatNumber(item.onTime, numerals)}',
-      'متأخرة ${formatNumber(item.late, numerals)}',
-      'فائتة ${formatNumber(item.missed, numerals)}',
-      if (item.mosquePercent != null)
+      if (item.onTime > 0) 'في وقتها ${formatNumber(item.onTime, numerals)}',
+      if (item.late > 0) 'متأخرة ${formatNumber(item.late, numerals)}',
+      if (item.missed > 0) 'فائتة ${formatNumber(item.missed, numerals)}',
+      if (item.mosquePercent != null && item.mosquePercent! > 0)
         'مسجد ${formatPercent(item.mosquePercent!, numerals)}',
       if (item.unrecorded > 0)
         '${formatNumber(item.unrecorded, numerals)} غير مسجلة',

@@ -244,6 +244,45 @@ void main() {
             filledStyle.foregroundColor!.resolve({WidgetState.disabled}),
             palette.muted,
           );
+          // المعطّل باهت في كل أنواع الأزرار، لا الممتلئ وحده،
+          // والمجزّأ المختار وزر البطل وإجراء SnackBar مقروءة.
+          for (final style in [
+            theme.textButtonTheme.style!,
+            theme.outlinedButtonTheme.style!,
+            theme.iconButtonTheme.style!,
+            theme.elevatedButtonTheme.style!,
+          ]) {
+            expect(
+              style.foregroundColor!.resolve({WidgetState.disabled}),
+              palette.muted,
+            );
+            expect(style.foregroundColor!.resolve({}), isNot(palette.muted));
+          }
+          final segmented = theme.segmentedButtonTheme.style!;
+          expect(
+            _contrast(
+              segmented.foregroundColor!.resolve({WidgetState.selected})!,
+              segmented.backgroundColor!.resolve({WidgetState.selected})!,
+            ),
+            greaterThanOrEqualTo(4.5),
+            reason: '$id $brightness segmented selected',
+          );
+          expect(
+            _contrast(
+              brightness == Brightness.light ? palette.ink : palette.archA,
+              palette.accentSoft,
+            ),
+            greaterThanOrEqualTo(4.5),
+            reason: '$id $brightness hero ink/accentSoft',
+          );
+          expect(
+            _contrast(
+              theme.snackBarTheme.actionTextColor!,
+              theme.snackBarTheme.backgroundColor!,
+            ),
+            greaterThanOrEqualTo(4.5),
+            reason: '$id $brightness snackbar action',
+          );
           for (final style in [
             filledStyle,
             theme.textButtonTheme.style!,

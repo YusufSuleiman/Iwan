@@ -155,7 +155,16 @@ class _HeroCard extends StatelessWidget {
               // زر البطل من عائلة الثيم: إبرازه الفاتح وحبر قوسه
               // الداكن، لا ذهبي ثابت دخيل على كل الثيمات.
               backgroundColor: theme.extension<IwanPalette>()!.accentSoft,
-              foregroundColor: theme.extension<IwanPalette>()!.archA,
+              // حبر داكن على الإبراز الفاتح في الوضعين: ink فاتحًا
+              // وحبر القوس داكنًا، وكلاهما مقروء فوق accentSoft.
+              foregroundColor: theme.brightness == Brightness.light
+                  ? theme.extension<IwanPalette>()!.ink
+                  : theme.extension<IwanPalette>()!.archA,
+              overlayColor:
+                  (theme.brightness == Brightness.light
+                          ? theme.extension<IwanPalette>()!.ink
+                          : theme.extension<IwanPalette>()!.archA)
+                      .withValues(alpha: 0.18),
               padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 12),
             ),
             child: Text('صلّيت ${current!.arabicName}'),
