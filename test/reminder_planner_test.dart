@@ -65,9 +65,8 @@ void main() {
         DateTime(2026, 12, 18, 16, 28),
         DateTime(2026, 12, 18, 16, 43),
       ]);
-      expect(asr.first.title, contains('حان وقت صلاة العصر'));
-      expect(asr.first.body, contains('على المغرب'));
-      expect(asr.last.body, contains('١٥ دقيقة'));
+      expect(asr.every((r) => r.title == 'تنبيه صلاة العصر'), true);
+      expect(asr.every((r) => r.body.isEmpty), true);
     });
 
     test('الفجر محدود بالشروق ولا يتجاوزه', () {
@@ -83,7 +82,7 @@ void main() {
         fajr.every((r) => r.fireAt.isBefore(day1[PrayerId.sunrise])),
         true,
       );
-      expect(fajr.last.body, contains('على الشروق'));
+      expect(fajr.every((r) => r.title == 'تنبيه صلاة الفجر'), true);
     });
 
     test('المغرب قصير الوقت: تُتخطّى التذكيرات خارج وقته', () {
@@ -140,7 +139,7 @@ void main() {
         windowEnd.subtract(const Duration(minutes: 15)),
       ]);
       expect(isha.every((r) => r.fireAt.day == 18), true);
-      expect(isha.first.body, contains('على الفجر'));
+      expect(isha.every((r) => r.title == 'تنبيه صلاة العشاء'), true);
     });
   });
 
@@ -215,27 +214,13 @@ void main() {
       expect(a.every((r) => r.id > 0), true);
     });
 
-    test('نص الوقت المتبقي بالأرقام المختارة', () {
+    test('نص الإشعار: العنوان فقط بلا حديث أو وقت متبقٍّ', () {
+      final planned = plan();
       expect(
-        formatRemaining(
-          const Duration(hours: 2, minutes: 5),
-          NumeralSystem.arabicIndic,
-        ),
-        'ساعتين و٥ دقائق',
+        planned.every((r) => r.title == 'تنبيه صلاة ${r.prayer.arabicName}'),
+        true,
       );
-      expect(
-        formatRemaining(const Duration(minutes: 45), NumeralSystem.western),
-        '45 دقيقة',
-      );
-      final western = planReminders(
-        days: days,
-        records: const [],
-        pattern: ReminderPattern.balanced,
-        enabled: true,
-        now: DateTime(2026, 12, 18, 4),
-        numerals: NumeralSystem.western,
-      );
-      expect(forPrayer(western, PrayerId.asr).first.body, contains('14:40'));
+      expect(planned.every((r) => r.body.isEmpty), true);
     });
   });
 

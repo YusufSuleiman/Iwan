@@ -27,10 +27,11 @@ class _LocationSection extends StatelessWidget {
       children: [
         _SectionTitle('الموقع'),
         SegmentedButton<LocationMode>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(
               value: LocationMode.gps,
-              label: Text('GPS'),
+              label: Text('موقع الجهاز'),
               icon: Icon(Icons.my_location_outlined),
             ),
             ButtonSegment(

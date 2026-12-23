@@ -22,7 +22,7 @@ class _SummaryHero extends StatelessWidget {
                 ? 'لا شيء عليك من القضاء'
                 : 'المتبقي عليك من القضاء',
             style: theme.textTheme.titleMedium?.copyWith(
-              color: fg.withValues(alpha: 0.85),
+              color: fg.withValues(alpha: 0.96),
             ),
           ),
           const SizedBox(height: 2),
@@ -36,19 +36,18 @@ class _SummaryHero extends StatelessWidget {
           Text(
             'صلاة',
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: fg.withValues(alpha: 0.85),
+              color: fg.withValues(alpha: 0.96),
             ),
           ),
           const SizedBox(height: 10),
           Text(
             balances.totalAdded == 0
-                ? 'أضف ما تريد قضاءه، ولو تقديرًا، وسنتتبعه معًا خطوة بخطوة.'
+                ? 'لا فوائت مسجلة'
                 : 'قضيتَ ${formatNumber(balances.totalPaid, numerals)} '
-                      'من ${formatNumber(balances.totalAdded, numerals)} أُضيفت. '
-                      'كل صلاة تُقضى خطوة حقيقية.',
+                      'من ${formatNumber(balances.totalAdded, numerals)} أُضيفت.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: fg.withValues(alpha: 0.9),
+              color: fg.withValues(alpha: 0.96),
               height: 1.6,
             ),
           ),
@@ -67,80 +66,11 @@ class _SummaryHero extends StatelessWidget {
             Text(
               'أنجزت ${formatPercent(progress * 100, numerals)}',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: fg.withValues(alpha: 0.9),
+                color: fg.withValues(alpha: 0.96),
               ),
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _QuickStats extends StatelessWidget {
-  const _QuickStats({required this.balances, required this.numerals});
-
-  final QadaBalances balances;
-  final NumeralSystem numerals;
-
-  @override
-  Widget build(BuildContext context) {
-    final progress = balances.progress;
-    return Row(
-      children: [
-        _StatCell(
-          label: 'أُضيفت',
-          value: formatNumber(balances.totalAdded, numerals),
-        ),
-        const SizedBox(width: 10),
-        _StatCell(
-          label: 'قُضيت',
-          value: formatNumber(balances.totalPaid, numerals),
-        ),
-        const SizedBox(width: 10),
-        _StatCell(
-          label: 'الإنجاز',
-          value: progress == null
-              ? '—'
-              : formatPercent(progress * 100, numerals),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatCell extends StatelessWidget {
-  const _StatCell({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Expanded(
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Column(
-            children: [
-              Text(
-                value,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -173,9 +103,8 @@ class _SuggestionCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'اقتراح اليوم: قضاء ${prayer.arabicName} '
-                '(متبقٍّ ${formatNumber(balance, numerals)}).\n'
-                'اقتراح تنظيمي فقط، والترتيب لك.',
+                'اقتراح اليوم: ${prayer.arabicName} '
+                '(متبقٍّ ${formatNumber(balance, numerals)})',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSecondaryContainer,
                   height: 1.6,

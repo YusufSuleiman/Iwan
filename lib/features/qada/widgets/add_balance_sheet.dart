@@ -79,6 +79,7 @@ class _AddBalanceSheetState extends State<_AddBalanceSheet> {
             ),
             const SizedBox(height: 16),
             SegmentedButton<QadaAddMode>(
+              showSelectedIcon: false,
               segments: [
                 for (final mode in QadaAddMode.values)
                   ButtonSegment(value: mode, label: Text(mode.arabicName)),
@@ -205,8 +206,7 @@ class _AddBalanceSheetState extends State<_AddBalanceSheet> {
     );
     if (!mounted) return;
     Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('أُضيفت الفوائت. خطوة بخطوة، بلا عجلة.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('أُضيفت الفوائت.')));
   }
 }

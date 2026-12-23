@@ -317,7 +317,9 @@ void main() {
       expect(asr[1].hadith, isNotNull);
       expect(asr[1].hadith!.tone, HadithTone.encouragement);
       expect(asr.skip(1).every((r) => r.hadith != null), true);
-      expect(asr.skip(1).every((r) => r.body.contains('قال ﷺ')), true);
+      expect(asr.every((r) => r.title == 'تنبيه صلاة العصر'), true);
+      expect(asr.first.body, isEmpty);
+      expect(asr.skip(1).every((r) => r.body == r.hadith!.line), true);
       // لا تكرار حديث داخل اليوم نفسه.
       final dayIds = planned
           .where((r) => r.dateKey == '2026-12-21' && r.hadith != null)
@@ -326,7 +328,7 @@ void main() {
       expect(dayIds.toSet().length, dayIds.length);
     });
 
-    test('إغلاق مفتاح الحديث يعيد النص القديم', () {
+    test('إغلاق مفتاح الحديث يبقي العنوان فقط', () {
       final planned = planReminders(
         days: [_day(DateTime(2026, 12, 21)), _day(DateTime(2026, 12, 22))],
         records: const [],
@@ -337,10 +339,9 @@ void main() {
         hadithSelector: HadithSelector(HadithRotationState()),
       );
       expect(planned.every((r) => r.hadith == null), true);
+      expect(planned.every((r) => r.body.isEmpty), true);
       expect(
-        planned
-            .where((r) => !r.isAdhan)
-            .every((r) => r.body.contains('سجّلها متى صلّيت')),
+        planned.every((r) => r.title == 'تنبيه صلاة ${r.prayer.arabicName}'),
         true,
       );
     });

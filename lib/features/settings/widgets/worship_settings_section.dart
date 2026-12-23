@@ -26,6 +26,7 @@ class _WirdSettingsSection extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         SegmentedButton<WirdGoalUnit>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: WirdGoalUnit.pages, label: Text('بالصفحات')),
             ButtonSegment(value: WirdGoalUnit.ajza, label: Text('بالأجزاء')),
@@ -123,6 +124,7 @@ class _SunnahSettingsSection extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           SegmentedButton<int>(
+            showSelectedIcon: false,
             segments: [
               ButtonSegment(
                 value: 4,

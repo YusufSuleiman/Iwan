@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
@@ -221,7 +222,6 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                     IconButton(
                       tooltip: 'مراجعة سجل اليوم وتعديله',
-                      visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.edit_calendar_outlined, size: 20),
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(

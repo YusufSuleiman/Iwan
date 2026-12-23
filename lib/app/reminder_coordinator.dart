@@ -49,7 +49,6 @@ class ReminderCoordinator {
       pattern: settings.reminderPattern,
       enabled: settings.remindersEnabled,
       now: now,
-      numerals: settings.numerals,
       hadithEnabled: settings.hadithEnabled,
       hadithSelector: HadithSelector(
         snapshot.hadithRotation,

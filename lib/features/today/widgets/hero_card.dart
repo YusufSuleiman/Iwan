@@ -62,7 +62,7 @@ class _HeroCard extends StatelessWidget {
         Text(
           'وقت صلاة',
           style: theme.textTheme.titleMedium?.copyWith(
-            color: fg.withValues(alpha: 0.85),
+            color: fg.withValues(alpha: 0.96),
           ),
         ),
         const SizedBox(height: 4),
@@ -78,7 +78,7 @@ class _HeroCard extends StatelessWidget {
           'الأذان ${formatTime(windowStart!, numerals)}'
           '  •  ينتهي وقتها ${formatTime(windowEnd!, numerals)}',
           style: theme.textTheme.bodyMedium?.copyWith(
-            color: fg.withValues(alpha: 0.9),
+            color: fg.withValues(alpha: 0.96),
           ),
         ),
         const SizedBox(height: 4),
@@ -109,7 +109,7 @@ class _HeroCard extends StatelessWidget {
             Text(
               formatTime(windowStart!, numerals),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: fg.withValues(alpha: 0.8),
+                color: fg.withValues(alpha: 0.96),
               ),
             ),
             Flexible(
@@ -118,14 +118,14 @@ class _HeroCard extends StatelessWidget {
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: fg.withValues(alpha: 0.9),
+                  color: fg.withValues(alpha: 0.96),
                 ),
               ),
             ),
             Text(
               '$endLabel ${formatTime(windowEnd!, numerals)}',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: fg.withValues(alpha: 0.8),
+                color: fg.withValues(alpha: 0.96),
               ),
             ),
           ],
@@ -145,7 +145,12 @@ class _HeroCard extends StatelessWidget {
           )
         else
           FilledButton(
-            onPressed: onMarkCurrent,
+            onPressed: onMarkCurrent == null
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onMarkCurrent!();
+                  },
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFC2A15C),
               foregroundColor: const Color(0xFF2A2110),
@@ -164,7 +169,7 @@ class _HeroCard extends StatelessWidget {
             '${formatTime(next!.time, numerals)}'
             '${next!.time == windowEnd ? '' : ' • بعد ${formatCountdown(next!.time.difference(now), numerals)}'}',
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: fg.withValues(alpha: 0.85),
+              color: fg.withValues(alpha: 0.96),
             ),
           ),
         ],
@@ -178,7 +183,7 @@ class _HeroCard extends StatelessWidget {
         Text(
           'الصلاة التالية',
           style: theme.textTheme.titleMedium?.copyWith(
-            color: fg.withValues(alpha: 0.85),
+            color: fg.withValues(alpha: 0.96),
           ),
         ),
         const SizedBox(height: 4),

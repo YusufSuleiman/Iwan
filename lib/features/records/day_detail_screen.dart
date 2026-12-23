@@ -213,15 +213,6 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
             children: [
-              Text(
-                'اضغط أي صلاة لتعديل حالتها أو وقت أدائها أو '
-                'علامة المسجد أو حذف سجلها.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  height: 1.65,
-                ),
-              ),
-              const SizedBox(height: 12),
               for (final prayer in PrayerId.obligatory) ...[
                 Builder(
                   builder: (context) {

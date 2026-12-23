@@ -333,6 +333,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         Text('مذهب العصر', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
         SegmentedButton<AsrMadhab>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: AsrMadhab.majority, label: Text('الجمهور')),
             ButtonSegment(value: AsrMadhab.hanafi, label: Text('الحنفية')),
@@ -345,6 +346,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         Text('الأرقام', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
         SegmentedButton<NumeralSystem>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(
               value: NumeralSystem.arabicIndic,
@@ -383,6 +385,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         if (_draft.remindersEnabled) ...[
           const SizedBox(height: 8),
           SegmentedButton<ReminderPattern>(
+            showSelectedIcon: false,
             segments: [
               for (final pattern in ReminderPattern.values)
                 ButtonSegment(value: pattern, label: Text(pattern.arabicName)),

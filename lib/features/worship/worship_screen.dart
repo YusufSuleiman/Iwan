@@ -2,6 +2,7 @@
 // فقط، بلا مبالغ أبدًا)، والصيام بأنماطه كلها (الاثنين والخميس،
 // الأيام البيض، أسبوعي، هدف شهري). لغة هادئة بلا تأنيب ولا
 // سلاسل عقابية؛ الاستمرارية تُعرض كعدّ لطيف لا كسلسلة تنكسر.
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
@@ -35,15 +36,6 @@ class WorshipScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             children: [
               Text('عبادات متكررة', style: theme.textTheme.headlineMedium),
-              const SizedBox(height: 4),
-              Text(
-                'قليلٌ دائم خيرٌ من كثيرٍ منقطع. سجّل بهدوء، '
-                'وكل مرة تُحسب.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  height: 1.6,
-                ),
-              ),
               const SizedBox(height: 14),
               _WirdCard(state: state, today: today, numerals: numerals),
               const SizedBox(height: 14),

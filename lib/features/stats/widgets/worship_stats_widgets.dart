@@ -31,12 +31,12 @@ class _QadaWorshipCard extends StatelessWidget {
             icon: Icons.history_outlined,
             title: 'القضاء',
             value: balances.totalAdded == 0 && balances.isEmpty
-                ? 'لا فوائت مسجلة بعد'
+                ? 'لا متبقي'
                 : 'المتبقي ${formatNumber(balances.totalRemaining, numerals)}',
             detail: balances.totalAdded == 0
-                ? 'عند تسجيل فوائت سيظهر تقدمك هنا.'
-                : 'قضيتَ ${formatNumber(balances.totalPaid, numerals)} من '
-                      '${formatNumber(balances.totalAdded, numerals)} أُضيفت'
+                ? 'لا فوائت مسجلة'
+                : 'قضيتَ ${formatNumber(balances.totalPaid, numerals)}/'
+                      '${formatNumber(balances.totalAdded, numerals)}'
                       '${qadaProgress == null ? '' : '، ${formatPercent(qadaProgress * 100, numerals)}'}',
             progress: qadaProgress,
           ),
@@ -49,14 +49,13 @@ class _QadaWorshipCard extends StatelessWidget {
             icon: Icons.volunteer_activism_outlined,
             title: 'الصدقة',
             value: worship.charityDue == 0
-                ? 'لا فترات مستحقة بعد'
+                ? '—'
                 : '${formatNumber(worship.charityDone, numerals)}/'
                       '${formatNumber(worship.charityDue, numerals)} فترات',
             detail: worship.charityDue == 0
-                ? 'ستظهر الاستمرارية بعد أول تسجيل وفترة مستحقة.'
+                ? 'لا فترات مستحقة بعد'
                 : '${worship.charityPercent == null ? '' : '${formatPercent(worship.charityPercent!, numerals)}، '}'
-                      'آخر حتى ${formatNumber(8, numerals)} فترات مستحقة '
-                      'منذ بدء التتبع',
+                      'آخر ${formatNumber(8, numerals)} فترات',
             progress: worship.charityPercent == null
                 ? null
                 : worship.charityPercent! / 100,
@@ -73,9 +72,8 @@ class _QadaWorshipCard extends StatelessWidget {
                 '${formatNumber(worship.fastingDone, numerals)} أيام '
                 'آخر ${formatNumber(30, numerals)} يومًا',
             detail: worship.fastingScheduledDue == 0
-                ? 'هذا الشهر ${formatNumber(worship.fastingThisMonth, numerals)} أيام. '
-                      'لا أيام مجدولة مستحقة بعد بأنماطك الحالية.'
-                : 'المجدول بأنماطك الحالية: '
+                ? 'هذا الشهر ${formatNumber(worship.fastingThisMonth, numerals)} أيام'
+                : 'المجدول: '
                       '${formatNumber(worship.fastingScheduledDone, numerals)}/'
                       '${formatNumber(worship.fastingScheduledDue, numerals)}'
                       '${worship.fastingPercent == null ? '' : '، ${formatPercent(worship.fastingPercent!, numerals)}'}'
@@ -99,7 +97,7 @@ class _QadaWorshipCard extends StatelessWidget {
                 'الختمة ${formatPercent(worship.wirdKhatmaProgress * 100, numerals)} '
                 '• الصفحة ${formatNumber(worship.wirdNextPage, numerals)}'
                 '${worship.wirdCompletedKhatmas > 0 ? '، ختمات متمة ${formatNumber(worship.wirdCompletedKhatmas, numerals)}' : ''}'
-                '، بلغت الهدف ${formatNumber(worship.wirdGoalDays30, numerals)} أيام'
+                '، الهدف ${formatNumber(worship.wirdGoalDays30, numerals)} أيام'
                 '${worship.wirdStreak > 0 ? '، سلسلة ${formatDays(worship.wirdStreak, numerals)}' : ''}',
             progress: worship.wirdKhatmaProgress,
           ),
@@ -125,8 +123,7 @@ class _SunnahStatsCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Text(
-            'لم تُسجَّل سنن بعد. ستظهر هنا بعد أول تسجيل من '
-            'بطاقة سنن اليوم.',
+            'لا سنن مسجلة بعد.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
               height: 1.6,
@@ -152,11 +149,8 @@ class _SunnahStatsCard extends StatelessWidget {
                 '${formatNumber(summary.possible, numerals)}'
                 '${summary.percent == null ? '' : '، ${formatPercent(summary.percent!, numerals)}'}',
             detail:
-                'منذ أول تسجيل معروف داخل الفترة '
-                '(${formatDays(summary.trackedDays, numerals)}). '
-                'الرواتب ${formatNumber(summary.rawatibDone, numerals)}، '
-                'وأيام اكتملت فيها السنن السبع: '
-                '${formatNumber(summary.completeDays, numerals)}.',
+                'الرواتب ${formatNumber(summary.rawatibDone, numerals)}'
+                ' • أيام مكتملة ${formatNumber(summary.completeDays, numerals)}',
             progress: summary.percent == null ? null : summary.percent! / 100,
           ),
           Divider(height: 1, indent: 16, color: scheme.outlineVariant),

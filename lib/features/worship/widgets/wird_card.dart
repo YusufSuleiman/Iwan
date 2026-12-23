@@ -25,6 +25,27 @@ class _WirdCard extends StatelessWidget {
           ? 'صفحات'
           : 'صفحة'}';
 
+  Future<void> _confirmResetToday(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تصفير ورد اليوم؟'),
+        content: const Text('ستُحذف صفحات اليوم المسجلة فقط.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('تصفير'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await state.setWirdTodayPages(0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -146,11 +167,17 @@ class _WirdCard extends StatelessWidget {
               children: [
                 for (final add in [1, 2, 5, 10])
                   FilledButton.tonal(
-                    onPressed: () => state.logWirdPages(add),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      state.logWirdPages(add);
+                    },
                     child: Text('أضف ${formatNumber(add, numerals)}'),
                   ),
                 FilledButton.tonal(
-                  onPressed: () => state.logWirdPages(pagesPerJuz),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    state.logWirdPages(pagesPerJuz);
+                  },
                   child: const Text('أضف جزءًا'),
                 ),
                 OutlinedButton(
@@ -159,7 +186,7 @@ class _WirdCard extends StatelessWidget {
                 ),
                 if (todayPages > 0)
                   OutlinedButton.icon(
-                    onPressed: () => state.setWirdTodayPages(0),
+                    onPressed: () => _confirmResetToday(context),
                     icon: const Icon(Icons.undo),
                     label: const Text('تراجع عن اليوم'),
                   ),
@@ -169,6 +196,7 @@ class _WirdCard extends StatelessWidget {
             Text('هدف الورد اليومي', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             SegmentedButton<WirdGoalUnit>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(
                   value: WirdGoalUnit.pages,

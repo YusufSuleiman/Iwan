@@ -1,6 +1,7 @@
 // بطاقة سنن اليوم في شاشة اليوم، أسفل الفرائض: لا تظهر أصلًا
 // إلا إن فعّلها المستخدم من الإعدادات، فلا تزاحم تدفق الفرائض.
 // كل صف لمسة واحدة (تم/تراجع) على نهج تسجيل الصلاة.
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
@@ -51,8 +52,7 @@ class SunnahCard extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           'الرواتب ${formatNumber(rawatibDailyRakats(settings.sunnahDhuhrBeforeRakats), numerals)} '
-          'ركعة، ومعها الضحى والوتر. اختيارية، ولا تدخل في '
-          'نسب الفرائض.',
+          'ركعة، ومعها الضحى والوتر.',
           style: theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
             height: 1.6,
@@ -69,21 +69,28 @@ class SunnahCard extends StatelessWidget {
             border: Border.all(color: scheme.outlineVariant),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < SunnahItem.values.length; i++) ...[
-                if (i > 0)
-                  Divider(height: 1, indent: 56, color: scheme.outlineVariant),
-                _SunnahRow(
-                  item: SunnahItem.values[i],
-                  done: state.sunnahDoneFor(date, SunnahItem.values[i]),
-                  dhuhrBeforeRakats: settings.sunnahDhuhrBeforeRakats,
-                  numerals: numerals,
-                  onToggle: (done) =>
-                      state.setSunnahDone(date, SunnahItem.values[i], done),
-                ),
+          child: Material(
+            color: Colors.transparent,
+            child: Column(
+              children: [
+                for (var i = 0; i < SunnahItem.values.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      indent: 56,
+                      color: scheme.outlineVariant,
+                    ),
+                  _SunnahRow(
+                    item: SunnahItem.values[i],
+                    done: state.sunnahDoneFor(date, SunnahItem.values[i]),
+                    dhuhrBeforeRakats: settings.sunnahDhuhrBeforeRakats,
+                    numerals: numerals,
+                    onToggle: (done) =>
+                        state.setSunnahDone(date, SunnahItem.values[i], done),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],
@@ -117,7 +124,10 @@ class _SunnahRow extends StatelessWidget {
               '${rakats == 2 ? 'ركعتان' : 'ركعات'}';
 
     return InkWell(
-      onTap: () => onToggle(!done),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onToggle(!done);
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
@@ -130,7 +140,7 @@ class _SunnahRow extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: scheme.primary,
                 ),
-                child: const Icon(Icons.check, size: 16, color: Colors.white),
+                child: Icon(Icons.check, size: 16, color: scheme.onPrimary),
               )
             else
               Icon(Icons.circle_outlined, color: scheme.outline, size: 24),

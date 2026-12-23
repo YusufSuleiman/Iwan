@@ -18,8 +18,7 @@ class _EmptyPrayerStats extends StatelessWidget {
             Icon(Icons.bar_chart_outlined, size: 44, color: scheme.secondary),
             const SizedBox(height: 16),
             Text(
-              'ستظهر إحصائيات الصلاة هنا بعد أن تسجّل أول صلاة. '
-              'كل صلاة تسجّلها تقرّب الصورة أكثر.',
+              'لا صلوات مسجلة بعد.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: scheme.onSurfaceVariant,
@@ -46,15 +45,14 @@ class _HeroStats extends StatelessWidget {
     final adherence = stats.adherence ?? 0;
     final delta = stats.adherenceDelta;
     return ArchCard(
-      padding: const EdgeInsets.fromLTRB(28, 66, 28, 22),
+      padding: const EdgeInsets.fromLTRB(28, 74, 28, 22),
       child: Column(
         children: [
           Text(
-            'تسجيل الصلوات في آخر '
-            '${formatDigits(stats.period.arabicLabel, numerals)}',
+            'آخر ${formatDigits(stats.period.arabicLabel, numerals)}',
             textAlign: TextAlign.center,
             style: theme.textTheme.titleMedium?.copyWith(
-              color: fg.withValues(alpha: 0.88),
+              color: fg.withValues(alpha: 0.96),
             ),
           ),
           const SizedBox(height: 4),
@@ -71,7 +69,7 @@ class _HeroStats extends StatelessWidget {
             '${formatNumber(stats.due, numerals)} صلاة دخل وقتها',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyLarge?.copyWith(
-              color: fg.withValues(alpha: 0.92),
+              color: fg.withValues(alpha: 0.96),
             ),
           ),
           if (stats.unrecorded > 0 || stats.explicitNotPrayed > 0) ...[
@@ -86,7 +84,7 @@ class _HeroStats extends StatelessWidget {
               ].join('، '),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: fg.withValues(alpha: 0.82),
+                color: fg.withValues(alpha: 0.96),
               ),
             ),
           ],
@@ -104,84 +102,18 @@ class _HeroStats extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               delta.abs() < 0.5
-                  ? 'ثبات قريب من الفترة السابقة.'
+                  ? 'مثل الفترة السابقة تقريبًا'
                   : delta > 0
-                  ? 'أعلى بـ${formatNumber(delta.round(), numerals)} '
-                        'نقطة مئوية من الفترة السابقة.'
-                  : 'أقل بـ${formatNumber(delta.abs().round(), numerals)} '
-                        'نقطة مئوية من الفترة السابقة؛ '
-                        'العودة تبدأ بصلاة واحدة.',
+                  ? '+${formatNumber(delta.round(), numerals)} نقطة عن الفترة السابقة'
+                  : '−${formatNumber(delta.abs().round(), numerals)} نقطة عن الفترة السابقة',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: fg.withValues(alpha: 0.9),
+                color: fg.withValues(alpha: 0.96),
                 height: 1.6,
               ),
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _InsightCard extends StatelessWidget {
-  const _InsightCard({required this.stats, required this.numerals});
-
-  final PrayerStatsSummary stats;
-  final NumeralSystem numerals;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final weakest = stats.weakestPrayer;
-    final breakdown = weakest == null
-        ? null
-        : stats.breakdown.firstWhere((item) => item.prayer == weakest);
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CircleAvatar(
-              backgroundColor: scheme.primaryContainer,
-              child: Icon(
-                weakest == null ? Icons.eco_outlined : Icons.lightbulb_outline,
-                color: scheme.onPrimaryContainer,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    weakest == null
-                        ? 'ثبات جميل في هذه الفترة'
-                        : 'أقرب فرصة للتحسين: ${weakest.arabicName}',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    weakest == null
-                        ? 'لا تبرز صلاة بعينها كأقل تسجيلًا الآن. '
-                              'حافظ على الإيقاع نفسه بهدوء.'
-                        : 'نسبة تسجيلها '
-                              '${formatPercent(breakdown!.adherence!, numerals)} '
-                              'في الفترة المختارة. ربطها بعادة ثابتة '
-                              'أو تذكير أقرب قد يجعل تسجيلها أسهل.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      height: 1.65,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -199,62 +131,87 @@ class _WeeklySummaryCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final current = summary.current;
     final delta = current.adherenceDelta;
-    final lines = <String>[
-      if (current.adherence != null)
-        'سجّلت ${formatPercent(current.adherence!, numerals)} مما دخل '
-            'وقته هذا الأسبوع'
-            '${delta == null || delta.abs() < 0.5
-                ? '، بثبات قريب من الأسبوع السابق.'
-                : delta > 0
-                ? '، أعلى بـ${formatNumber(delta.round(), numerals)} نقطة من الأسبوع السابق.'
-                : '، أقل بـ${formatNumber(delta.abs().round(), numerals)} نقطة من الأسبوع السابق؛ العودة تبدأ بصلاة واحدة.'}',
+    final facts = <String>[
       if (current.due > 0)
-        'التوقيت: في وقتها ${formatNumber(current.onTimeCount, numerals)}'
-            '، متأخرة في وقتها ${formatNumber(current.lateCount, numerals)}'
-            '، فائتة ${formatNumber(current.missedCount, numerals)}.',
+        'في وقتها ${formatNumber(current.onTimeCount, numerals)}'
+            ' • متأخرة ${formatNumber(current.lateCount, numerals)}'
+            ' • فائتة ${formatNumber(current.missedCount, numerals)}',
       if (summary.bestProgressPrayer != null)
-        'أفضل تقدم: ${summary.bestProgressPrayer!.arabicName} تحسّن '
-            'تسجيلها ${formatNumber(summary.bestProgressDelta!.round(), numerals)} '
-            'نقطة عن الأسبوع السابق.',
+        'أفضل تقدم: ${summary.bestProgressPrayer!.arabicName} '
+            '+${formatNumber(summary.bestProgressDelta!.round(), numerals)} نقطة',
       if (summary.weakestPrayer != null)
-        'أقرب فرصة للتحسين: ${summary.weakestPrayer!.arabicName}.',
-      summary.step,
+        'الأقل تسجيلًا: ${summary.weakestPrayer!.arabicName}',
     ];
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(18),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            CircleAvatar(
-              backgroundColor: scheme.secondaryContainer,
-              child: Icon(
-                Icons.calendar_view_week_outlined,
-                color: scheme.onSecondaryContainer,
-              ),
+            Row(
+              children: [
+                Icon(
+                  Icons.calendar_view_week_outlined,
+                  color: scheme.secondary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'هذا الأسبوع',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                if (current.adherence != null)
+                  Text(
+                    formatPercent(current.adherence!, numerals),
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            if (delta != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                delta.abs() < 0.5
+                    ? 'مثل الأسبوع السابق تقريبًا'
+                    : delta > 0
+                    ? '+${formatNumber(delta.round(), numerals)} نقطة عن الأسبوع السابق'
+                    : '−${formatNumber(delta.abs().round(), numerals)} نقطة عن الأسبوع السابق',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (facts.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  Text('ملخص الأسبوع', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  for (final line in lines)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
+                  for (final fact in facts)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                       child: Text(
-                        line,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          height: 1.65,
+                        fact,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurface,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                 ],
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -270,10 +227,106 @@ class _SummaryGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mostLate = stats.mostLatePrayer;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final amber = isDark ? IwanColors.amberDark : IwanColors.amber;
+    final segments = <(String, int, Color)>[
+      ('في وقتها', stats.onTimeCount, scheme.primary),
+      ('متأخرة', stats.lateCount, amber),
+      ('فائتة', stats.missedCount, scheme.error),
+      ('غير مسجلة', stats.unrecorded, scheme.outlineVariant),
+    ];
     return Column(
       children: [
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.schedule_outlined, color: scheme.secondary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'توقيت الصلوات',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    Text(
+                      '${formatNumber(stats.due, numerals)} صلاة',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: SizedBox(
+                    height: 14,
+                    child: Row(
+                      children: [
+                        for (final (_, count, color) in segments)
+                          if (count > 0)
+                            Expanded(
+                              flex: count,
+                              child: ColoredBox(color: color),
+                            ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 8,
+                  children: [
+                    for (final (label, count, color) in segments)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            '$label ${formatNumber(count, numerals)}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+                if (stats.mostLatePrayer != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'الأكثر تأخرًا: ${stats.mostLatePrayer!.arabicName}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: _StatCard(
@@ -282,7 +335,7 @@ class _SummaryGrid extends StatelessWidget {
                     ? '—'
                     : formatPercent(stats.mosquePercent!, numerals),
                 detail:
-                    '${formatNumber(stats.mosqueCount, numerals)} من '
+                    '${formatNumber(stats.mosqueCount, numerals)}/'
                     '${formatNumber(stats.prayed, numerals)} مسجلة',
                 icon: Icons.mosque_outlined,
               ),
@@ -290,69 +343,19 @@ class _SummaryGrid extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: _StatCard(
-                label: 'في وقتها',
-                value: stats.onTimePercent == null
-                    ? '—'
-                    : formatPercent(stats.onTimePercent!, numerals),
-                detail:
-                    '${formatNumber(stats.onTimeCount, numerals)} من '
-                    '${formatNumber(stats.due, numerals)} دخل وقتها',
-                icon: Icons.schedule_outlined,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _StatCard(
-                label: 'متأخرة في وقتها',
-                value: stats.latePercent == null
-                    ? '—'
-                    : formatPercent(stats.latePercent!, numerals),
-                detail: mostLate == null
-                    ? '${formatNumber(stats.lateCount, numerals)} صلاة'
-                    : '${formatNumber(stats.lateCount, numerals)} صلاة'
-                          '، الأكثر: ${mostLate.arabicName}',
-                icon: Icons.hourglass_bottom_outlined,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _StatCard(
-                label: 'فائتة',
-                value: stats.missedPercent == null
-                    ? '—'
-                    : formatPercent(stats.missedPercent!, numerals),
-                detail:
-                    '${formatNumber(stats.missedCount, numerals)} صلاة'
-                    '${stats.unrecorded > 0 ? '، و${formatNumber(stats.unrecorded, numerals)} غير مسجلة' : ''}',
-                icon: Icons.event_busy_outlined,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _StatCard(
                 label: 'أيام مكتملة',
-                // الوحدة بجانب القيمة: الصفر المشرقي وحده نقطة
-                // صغيرة في الخط العريض فتبدو القيمة مفقودة.
                 value: formatDays(stats.completeDays, numerals),
-                detail: 'في آخر ${formatDays(60, numerals)}',
+                detail: 'آخر ${formatDays(60, numerals)}',
                 icon: Icons.calendar_month_outlined,
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: _StatCard(
-                label: 'سلسلة أيام مكتملة',
+                label: 'السلسلة',
                 value: formatDays(stats.currentCompleteStreak, numerals),
                 detail:
-                    'الأطول ${formatDays(stats.bestCompleteStreak, numerals)}',
+                    'الحالية، الأطول ${formatDays(stats.bestCompleteStreak, numerals)}',
                 icon: Icons.local_fire_department_outlined,
               ),
             ),
@@ -383,19 +386,30 @@ class _StatCard extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(icon, size: 17, color: scheme.secondary),
-                const SizedBox(width: 6),
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, size: 15, color: scheme.primary),
+                ),
+                const SizedBox(width: 5),
                 Expanded(
                   child: Text(
                     label,
-                    style: theme.textTheme.bodyMedium?.copyWith(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),

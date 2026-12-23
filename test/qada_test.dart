@@ -256,10 +256,10 @@ void main() {
       expect(find.text('المتبقي عليك من القضاء'), findsOneWidget);
       expect(find.text('١٤٩'), findsOneWidget);
       // صف الفجر أسفل الشاشة في قائمة كسولة؛ نمرّر حتى يظهر.
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.drag(find.byType(ListView), const Offset(0, -250));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.textContaining('متبقٍّ ٢٩'), findsOneWidget);
-      expect(find.textContaining('اقتراح اليوم: قضاء الظهر'), findsOneWidget);
+      expect(find.textContaining('اقتراح اليوم: الظهر'), findsOneWidget);
 
       // خصم سريع من بطاقة الاقتراح ثم تراجع من الشريط.
       await tester.tap(find.text('سجّلت قضاء').first);

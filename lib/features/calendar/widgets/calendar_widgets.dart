@@ -40,7 +40,7 @@ class _DayCell extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: Container(
+        child: Ink(
           decoration: BoxDecoration(
             color: isSelected
                 ? scheme.primaryContainer
@@ -86,7 +86,7 @@ class _DayCell extends StatelessWidget {
                 formatNumber(hijriDay, numerals),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.secondary,
-                  fontSize: 10,
+                  fontSize: 11,
                 ),
               ),
               const SizedBox(height: 3),

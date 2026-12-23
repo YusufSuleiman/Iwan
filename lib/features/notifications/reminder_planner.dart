@@ -11,9 +11,9 @@
 // - تتوقف تذكيرات الصلاة فور تسجيلها، وتُتخطّى خارج وقتها.
 // - نهاية وقت الفجر الشروق، ونهاية وقت العشاء للتذكيرات «منتصف الليل
 //   الشرعي» (منتصف المسافة بين المغرب وفجر اليوم التالي) حتى لا تأتي
-//   تذكيرات العشاء قبل الفجر فتوقظ المستخدم؛ أما نص الوقت المتبقي
-//   فيشير إلى الصلاة التالية نفسها.
-import '../prayer_times/numerals.dart';
+//   تذكيرات العشاء قبل الفجر فتوقظ المستخدم.
+// - نص الإشعار مقصودًا مختصر: العنوان «تنبيه صلاة كذا» فقط،
+//   والجسم الحديث فقط إن وُجد؛ لا وقت متبقٍّ ولا شرح زائد.
 import '../prayer_times/prayer_models.dart';
 import '../records/prayer_classification.dart';
 import '../records/prayer_record.dart';
@@ -88,53 +88,6 @@ DateTime reminderWindowEnd(
   return nightHalfEnd(day[PrayerId.maghrib], nextDay[PrayerId.fajr]);
 }
 
-/// اسم ما يُحسب إليه الوقت المتبقي في نص التذكير ووقته.
-(String, DateTime) _remainingTarget(
-  DayPrayerTimes day,
-  DayPrayerTimes? nextDay,
-  PrayerId prayer,
-) {
-  switch (prayer) {
-    case PrayerId.fajr:
-      return ('الشروق', day[PrayerId.sunrise]);
-    case PrayerId.dhuhr:
-      return ('العصر', day[PrayerId.asr]);
-    case PrayerId.asr:
-      return ('المغرب', day[PrayerId.maghrib]);
-    case PrayerId.maghrib:
-      return ('العشاء', day[PrayerId.isha]);
-    case PrayerId.isha:
-      return (
-        'الفجر',
-        nextDay?[PrayerId.fajr] ??
-            DateTime(day.date.year, day.date.month, day.date.day + 1, 5),
-      );
-    case PrayerId.sunrise:
-      return ('الظهر', day[PrayerId.dhuhr]);
-  }
-}
-
-/// وصف هادئ لمدة: «ساعتين و٥ دقائق» / «٤٥ دقيقة» / «دقيقة».
-String formatRemaining(Duration remaining, NumeralSystem numerals) {
-  final minutes = remaining.inMinutes;
-  if (minutes <= 1) return 'دقيقة واحدة';
-  if (minutes < 60) {
-    return '${formatNumber(minutes, numerals)} ${_minutesLabel(minutes)}';
-  }
-  final hours = minutes ~/ 60;
-  final rest = minutes % 60;
-  final hourLabel = hours == 1
-      ? 'ساعة'
-      : hours == 2
-      ? 'ساعتين'
-      : '${formatNumber(hours, numerals)} ساعات';
-  if (rest == 0) return hourLabel;
-  return '$hourLabel و${formatNumber(rest, numerals)} ${_minutesLabel(rest)}';
-}
-
-String _minutesLabel(int minutes) =>
-    minutes >= 3 && minutes <= 10 ? 'دقائق' : 'دقيقة';
-
 List<DateTime> _offsetsFor(
   ReminderPattern pattern,
   DateTime adhan,
@@ -184,7 +137,6 @@ List<PlannedReminder> planReminders({
   required ReminderPattern pattern,
   required bool enabled,
   required DateTime now,
-  NumeralSystem numerals = NumeralSystem.arabicIndic,
   int horizonDays = 7,
   bool hadithEnabled = true,
   HadithSelector? hadithSelector,
@@ -208,15 +160,10 @@ List<PlannedReminder> planReminders({
       final adhan = day[prayer];
       final windowEnd = reminderWindowEnd(day, nextDay, prayer);
       if (!windowEnd.isAfter(adhan)) continue;
-      final (targetName, targetTime) = _remainingTarget(day, nextDay, prayer);
       final offsets = _offsetsFor(pattern, adhan, windowEnd);
       for (var slot = 0; slot < offsets.length; slot++) {
         final fireAt = offsets[slot];
         if (!fireAt.isAfter(now) || fireAt.isAfter(horizon)) continue;
-        final remaining = formatRemaining(
-          targetTime.difference(fireAt),
-          numerals,
-        );
         final hadith = (slot > 0 && hadithEnabled && hadithSelector != null)
             ? hadithSelector.pick(
                 slotKey: '$dateKey/${prayer.name}/$slot',
@@ -241,16 +188,8 @@ List<PlannedReminder> planReminders({
             slot: slot,
             fireAt: fireAt,
             scheduledAt: adhan,
-            title: slot == 0
-                ? 'حان وقت صلاة ${prayer.arabicName}'
-                : 'تذكير بصلاة ${prayer.arabicName}',
-            body: slot == 0
-                ? 'أذان ${prayer.arabicName} ${formatTime(adhan, numerals)}'
-                      '، ومتبقٍّ $remaining على $targetName.'
-                : hadith != null
-                ? 'متبقٍّ $remaining على $targetName.\n${hadith.line}'
-                : 'متبقٍّ $remaining على $targetName. '
-                      'سجّلها متى صلّيت، وتتوقف التذكيرات.',
+            title: 'تنبيه صلاة ${prayer.arabicName}',
+            body: hadith?.line ?? '',
             hadith: hadith,
           ),
         );

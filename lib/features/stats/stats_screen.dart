@@ -72,17 +72,15 @@ class _StatsScreenState extends State<StatsScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             children: [
-              Text('إحصائيات', style: theme.textTheme.headlineMedium),
-              const SizedBox(height: 4),
               Text(
-                'صورة هادئة لثباتك، من الصلوات التي دخل وقتها وسجّلتها.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  height: 1.6,
+                'إحصائيات',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 14),
               SegmentedButton<StatsPeriod>(
+                showSelectedIcon: false,
                 segments: [
                   for (final period in StatsPeriod.values)
                     ButtonSegment(
@@ -102,46 +100,32 @@ class _StatsScreenState extends State<StatsScreen> {
                 const _EmptyPrayerStats()
               else ...[
                 _HeroStats(stats: stats, numerals: numerals),
-                const SizedBox(height: 12),
-                _InsightCard(stats: stats, numerals: numerals),
-                const SizedBox(height: 12),
-                _WeeklySummaryCard(
-                  summary: computeWeeklySummary(
-                    state.records,
-                    now,
-                    todaySchedule: state.dayFor(now)?.times,
-                    schedules: state.loadedSchedules,
-                    lateThresholdMinutes: state.settings.lateThresholdMinutes,
+                if (_period != StatsPeriod.week) ...[
+                  const SizedBox(height: 12),
+                  _WeeklySummaryCard(
+                    summary: computeWeeklySummary(
+                      state.records,
+                      now,
+                      todaySchedule: state.dayFor(now)?.times,
+                      schedules: state.loadedSchedules,
+                      lateThresholdMinutes: state.settings.lateThresholdMinutes,
+                    ),
+                    numerals: numerals,
                   ),
-                  numerals: numerals,
-                ),
+                ],
                 const SizedBox(height: 12),
                 _SummaryGrid(stats: stats, numerals: numerals),
                 const SizedBox(height: 20),
-                Text('الاتجاه', style: theme.textTheme.titleLarge),
-                const SizedBox(height: 4),
                 Text(
                   _period == StatsPeriod.twoMonths
-                      ? 'كل عمود أسبوع، وارتفاعه نسبة الصلوات المسجلة '
-                            'مما دخل وقته.'
-                      : 'كل عمود يوم، وارتفاعه نسبة الصلوات المسجلة '
-                            'مما دخل وقته.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    height: 1.6,
-                  ),
+                      ? 'الاتجاه الأسبوعي'
+                      : 'الاتجاه اليومي',
+                  style: theme.textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
                 _TrendCard(stats: stats, numerals: numerals),
                 const SizedBox(height: 20),
                 Text('كل صلاة على حدة', style: theme.textTheme.titleLarge),
-                const SizedBox(height: 4),
-                Text(
-                  'النسبة وتصنيف التوقيت والمسجد داخل الفترة المختارة نفسها.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
                 const SizedBox(height: 8),
                 _BreakdownCard(stats: stats, numerals: numerals),
               ],
@@ -158,13 +142,6 @@ class _StatsScreenState extends State<StatsScreen> {
               if (state.settings.sunnahEnabled) ...[
                 const SizedBox(height: 20),
                 Text('السنن والنوافل', style: theme.textTheme.titleLarge),
-                const SizedBox(height: 4),
-                Text(
-                  'ملخص مستقل لا يدخل في نسب الفرائض أعلاه.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
                 const SizedBox(height: 8),
                 _SunnahStatsCard(
                   summary: computeSunnahStats(
@@ -177,32 +154,34 @@ class _StatsScreenState extends State<StatsScreen> {
               ],
               const SizedBox(height: 20),
               Text('سجل الأيام', style: theme.textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                'اضغط أي يوم لمراجعة صلواته أو تعديلها.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
               const SizedBox(height: 8),
               _DayLog(state: state, now: now, numerals: numerals),
               const SizedBox(height: 12),
-              Text(
-                'كيف تُحسب؟ المقام هو الصلوات التي دخل وقتها منذ أول '
-                'سجل معروف داخل الفترة، فلا تُحتسب صلوات اليوم القادمة '
-                'ولا أيام ما قبل بدء التتبع. التصنيف: الفجر في وقتها '
-                'قبل الشروق وفائتة بعده، والعشاء في وقتها حتى ثلث '
-                'الليل ومتأخرة بعده حتى فجر الغد وفائتة عنده '
-                '(الليل من المغرب لفجر الغد)، والظهر '
-                'والعصر والمغرب متأخرة بعد '
-                '${formatMinutes(state.settings.lateThresholdMinutes, numerals)} '
-                'من الأذان وفائتة عند الصلاة التالية. صلاة المسجد في '
-                'وقتها دائمًا. «غير مسجلة» قد تعني أنها صُلّيت ولم '
-                'تُسجَّل، فلا تُحتسب فائتة. السجلات المعروضة هنا آخر '
-                '${formatNumber(60, numerals)} يومًا.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  height: 1.7,
+              Card(
+                margin: EdgeInsets.zero,
+                child: ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  title: const Text('كيف تُحسب؟'),
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'النسبة من الصلوات التي دخل وقتها منذ بدء التتبع.\n'
+                        'الفجر: قبل الشروق في وقتها، وبعده فائتة.\n'
+                        'العشاء: حتى ثلث الليل في وقتها، وبعده متأخرة '
+                        'حتى فجر الغد.\n'
+                        'الظهر والعصر والمغرب: متأخرة بعد '
+                        '${formatMinutes(state.settings.lateThresholdMinutes, numerals)} '
+                        'من الأذان.\n'
+                        '«غير مسجلة» لا تُحتسب فائتة.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.7,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

@@ -73,7 +73,17 @@ class _PrayerRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              _StateIcon(state: state),
+              _StateIcon(
+                state: state,
+                onMark:
+                    state == _PrayerState.current ||
+                        state == _PrayerState.missed
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        onMark();
+                      }
+                    : null,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Row(
@@ -113,13 +123,16 @@ class _PrayerRow extends StatelessWidget {
                 TextButton(onPressed: onUnmark, child: const Text('تراجع'))
               else if (state == _PrayerState.current)
                 FilledButton(
-                  onPressed: onMark,
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    onMark();
+                  },
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 18,
-                      vertical: 6,
+                      vertical: 10,
                     ),
-                    minimumSize: const Size(0, 38),
+                    minimumSize: const Size(0, 44),
                   ),
                   child: const Text('صلّيت'),
                 ),
@@ -145,7 +158,6 @@ class _PrayerRow extends StatelessWidget {
                     selected: record!.mosque,
                     showCheckmark: false,
                     onSelected: onMosque,
-                    visualDensity: VisualDensity.compact,
                   ),
                 ],
               ),
@@ -154,22 +166,23 @@ class _PrayerRow extends StatelessWidget {
             Padding(
               padding: const EdgeInsetsDirectional.only(start: 34, bottom: 2),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'لم تُسجَّل مؤدّاة',
-                      style: theme.textTheme.bodySmall?.copyWith(color: amber),
-                    ),
+                  TextButton(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      onMark();
+                    },
+                    child: const Text('صلّيتها'),
                   ),
-                  TextButton(onPressed: onMark, child: const Text('صلّيتها')),
                   FilledButton.tonal(
                     onPressed: onAddToQada,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
-                        vertical: 4,
+                        vertical: 8,
                       ),
-                      minimumSize: const Size(0, 34),
+                      minimumSize: const Size(0, 44),
                     ),
                     child: const Text('أضف للقضاء'),
                   ),
@@ -193,15 +206,26 @@ class _PrayerRow extends StatelessWidget {
 }
 
 class _StateIcon extends StatelessWidget {
-  const _StateIcon({required this.state});
+  const _StateIcon({required this.state, this.onMark});
 
   final _PrayerState state;
+  final VoidCallback? onMark;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     // أيقونة الحالة بصرية فقط؛ قارئ الشاشة يحتاج اسم الحالة.
+    final icon = ExcludeSemantics(child: _icon(scheme, isDark));
+    if (onMark != null) {
+      return IconButton(
+        tooltip: 'تسجيل الصلاة مؤدّاة',
+        onPressed: onMark,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        icon: icon,
+      );
+    }
     return Semantics(
       label: switch (state) {
         _PrayerState.prayed => 'مؤدّاة',
@@ -210,7 +234,7 @@ class _StateIcon extends StatelessWidget {
         _PrayerState.missed => 'فات وقتها',
         _PrayerState.upcoming => 'لم يدخل وقتها',
       },
-      child: ExcludeSemantics(child: _icon(scheme, isDark)),
+      child: icon,
     );
   }
 
@@ -223,7 +247,7 @@ class _StateIcon extends StatelessWidget {
           shape: BoxShape.circle,
           color: scheme.primary,
         ),
-        child: const Icon(Icons.check, size: 16, color: Colors.white),
+        child: Icon(Icons.check, size: 16, color: scheme.onPrimary),
       ),
       _PrayerState.current => Icon(
         Icons.radio_button_checked,
@@ -251,13 +275,15 @@ class _Chip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.18),
+        color: color.withValues(alpha: 0.22),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: color, fontWeight: FontWeight.bold),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurface,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }

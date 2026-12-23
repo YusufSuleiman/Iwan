@@ -79,6 +79,7 @@ class _CharityCard extends StatelessWidget {
               ),
             const SizedBox(height: 16),
             SegmentedButton<CharityCadence>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(
                   value: CharityCadence.weekly,

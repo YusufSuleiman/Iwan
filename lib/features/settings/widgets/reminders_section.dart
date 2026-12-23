@@ -38,6 +38,7 @@ class _RemindersSection extends StatelessWidget {
         if (settings.remindersEnabled) ...[
           const SizedBox(height: 8),
           SegmentedButton<ReminderPattern>(
+            showSelectedIcon: false,
             segments: [
               for (final pattern in ReminderPattern.values)
                 ButtonSegment(value: pattern, label: Text(pattern.arabicName)),

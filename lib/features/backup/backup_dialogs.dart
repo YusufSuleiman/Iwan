@@ -76,6 +76,7 @@ class _ExportProtectionDialogState extends State<_ExportProtectionDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SegmentedButton<bool>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(
                   value: true,

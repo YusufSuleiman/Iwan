@@ -250,8 +250,8 @@ class ArchSkyPainter extends CustomPainter {
           center: const Alignment(0, -0.08),
           radius: 0.85,
           colors: [
-            const Color(0xFF040E24).withValues(alpha: 0.46),
-            const Color(0xFF040E24).withValues(alpha: 0.12),
+            const Color(0xFF040E24).withValues(alpha: 0.58),
+            const Color(0xFF040E24).withValues(alpha: 0.22),
             const Color(0x00040E24),
           ],
           stops: const [0, 0.62, 0.85],
@@ -264,7 +264,7 @@ class ArchSkyPainter extends CustomPainter {
           begin: Alignment.bottomCenter,
           end: Alignment.topCenter,
           colors: [
-            const Color(0xFF030A1C).withValues(alpha: 0.42),
+            const Color(0xFF030A1C).withValues(alpha: 0.50),
             const Color(0x00030A1C),
           ],
           stops: const [0, 0.38],

@@ -42,7 +42,12 @@ class _TrendCard extends StatelessWidget {
               children: [
                 _LegendDot(color: scheme.primary, label: 'مسجلة'),
                 const SizedBox(width: 14),
-                _LegendDot(color: scheme.secondary, label: 'يوم مكتمل'),
+                _LegendDot(
+                  color: scheme.secondary,
+                  label: stats.period == StatsPeriod.twoMonths
+                      ? 'أسبوع مكتمل'
+                      : 'يوم مكتمل',
+                ),
               ],
             ),
           ],
@@ -84,42 +89,56 @@ class _TrendBar extends StatelessWidget {
       label:
           '$label: ${formatNumber(bucket.prayed, numerals)} من '
           '${formatNumber(bucket.due, numerals)}',
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: FractionallySizedBox(
-                heightFactor: fraction == 0 ? 0.04 : fraction,
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: complete ? scheme.secondary : scheme.primary,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(5),
+      child: Tooltip(
+        message:
+            '$label\n${formatNumber(bucket.prayed, numerals)}/'
+            '${formatNumber(bucket.due, numerals)}',
+        triggerMode: TooltipTriggerMode.tap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  heightFactor: bucket.due == 0
+                      ? 0.015
+                      : fraction == 0
+                      ? 0.04
+                      : fraction,
+                  child: Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: bucket.due == 0
+                          ? scheme.outlineVariant
+                          : complete
+                          ? scheme.secondary
+                          : scheme.primary,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(5),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 16,
-            child: showLabel
-                ? FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      formatNumber(bucket.start.day, numerals),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 16,
+              child: showLabel
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        formatNumber(bucket.start.day, numerals),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  )
-                : null,
-          ),
-        ],
+                    )
+                  : null,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -234,10 +253,22 @@ class _BreakdownRow extends StatelessWidget {
                     ),
                     if (highlighted) ...[
                       const SizedBox(width: 8),
-                      Chip(
-                        visualDensity: VisualDensity.compact,
-                        label: const Text('فرصة للتحسين'),
-                        labelStyle: theme.textTheme.bodySmall,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'الأقل تسجيلًا',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSecondaryContainer,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ],
                   ],
@@ -263,12 +294,29 @@ class _BreakdownRow extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 7),
-          Text(
-            details.join('، '),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-              height: 1.55,
-            ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final detail in details)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    detail,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ),

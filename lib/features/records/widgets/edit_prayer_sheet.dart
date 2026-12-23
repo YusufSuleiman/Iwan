@@ -133,6 +133,7 @@ class _EditPrayerSheetState extends State<_EditPrayerSheet> {
             ),
             const SizedBox(height: 16),
             SegmentedButton<_RecordStatus>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(
                   value: _RecordStatus.prayed,

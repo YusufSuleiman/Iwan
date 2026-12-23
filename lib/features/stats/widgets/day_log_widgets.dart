@@ -16,31 +16,79 @@ class _DayLog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var offset = 0; offset < 14; offset++) ...[
-            if (offset > 0)
-              Divider(
-                height: 1,
-                indent: 16,
-                color: theme.colorScheme.outlineVariant,
-              ),
-            _DayRow(
-              date: DateTime(now.year, now.month, now.day - offset),
-              state: state,
-              numerals: numerals,
-              isToday: offset == 0,
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final legend = <(String, Color)>[
+      ('في وقتها', scheme.primary),
+      ('مسجد', scheme.secondary),
+      ('متأخرة', isDark ? IwanColors.amberDark : IwanColors.amber),
+      ('فائتة', scheme.error),
+      ('غير مسجلة', scheme.outlineVariant),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              for (final (label, color) in legend)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: scheme.outlineVariant),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      label,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            color: Colors.transparent,
+            child: Column(
+              children: [
+                for (var offset = 0; offset < 14; offset++) ...[
+                  if (offset > 0)
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      color: theme.colorScheme.outlineVariant,
+                    ),
+                  _DayRow(
+                    date: DateTime(now.year, now.month, now.day - offset),
+                    state: state,
+                    numerals: numerals,
+                    isToday: offset == 0,
+                  ),
+                ],
+              ],
             ),
-          ],
-        ],
-      ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -93,6 +141,15 @@ class _DayRow extends StatelessWidget {
                 style: theme.textTheme.titleSmall,
               ),
             ),
+            Text(
+              '${formatNumber(PrayerId.obligatory.where((p) => state.recordFor(date, p)?.prayed ?? false).length, numerals)}/'
+              '${formatNumber(PrayerId.obligatory.length, numerals)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 10),
             for (final prayer in PrayerId.obligatory) ...[
               _StatusDot(
                 prayer: prayer,

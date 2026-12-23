@@ -160,6 +160,7 @@ class _FastingCard extends StatelessWidget {
                   ),
                 ),
                 SegmentedButton<int>(
+                  showSelectedIcon: false,
                   segments: [
                     ButtonSegment(
                       value: -1,

@@ -144,10 +144,10 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
               background: Color(0xFFF4F1E8),
               card: Color(0xFFFFFFFF),
               ink: Color(0xFF14231D),
-              muted: Color(0xFF68766E),
+              muted: Color(0xFF5F6F65),
               primary: Color(0xFF0C6B4F),
               onPrimary: Color(0xFFFFFFFF),
-              accent: Color(0xFFB98A2F),
+              accent: Color(0xFF8F6518),
               onAccent: Color(0xFFFFFFFF),
               accentSoft: Color(0xFFE8C877),
               archA: Color(0xFF0A5C43),
@@ -180,10 +180,10 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
               background: Color(0xFFF7F2E7),
               card: Color(0xFFFFFDF7),
               ink: Color(0xFF1D2A2E),
-              muted: Color(0xFF68787C),
+              muted: Color(0xFF5E6F73),
               primary: Color(0xFF0F6E6B),
               onPrimary: Color(0xFFFFFFFF),
-              accent: Color(0xFFC65D33),
+              accent: Color(0xFFA84A27),
               onAccent: Color(0xFFFFFFFF),
               accentSoft: Color(0xFFF0A37E),
               archA: Color(0xFF0D5F63),
@@ -216,10 +216,10 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
               background: Color(0xFFE9EDF5),
               card: Color(0xFFFFFFFF),
               ink: Color(0xFF17203A),
-              muted: Color(0xFF66708C),
+              muted: Color(0xFF5D6782),
               primary: Color(0xFF2B3A67),
               onPrimary: Color(0xFFFFFFFF),
-              accent: Color(0xFFB98A2F),
+              accent: Color(0xFF8F6518),
               onAccent: Color(0xFFFFFFFF),
               accentSoft: Color(0xFFF2D492),
               archA: Color(0xFF1B2748),
@@ -238,8 +238,8 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
               muted: Color(0xFFB39D77),
               primary: Color(0xFFC49A5C),
               onPrimary: Color(0xFF241605),
-              accent: Color(0xFFB5523F),
-              onAccent: Color(0xFFFFFFFF),
+              accent: Color(0xFFD06A52),
+              onAccent: Color(0xFF2A0E08),
               accentSoft: Color(0xFFE3C07A),
               archA: Color(0xFF3A2415),
               archB: Color(0xFF5A3420),
@@ -252,10 +252,10 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
               background: Color(0xFFF1E6CC),
               card: Color(0xFFF8F0DA),
               ink: Color(0xFF3A2A18),
-              muted: Color(0xFF7D6A4D),
+              muted: Color(0xFF6E5C40),
               primary: Color(0xFF7A2E2E),
               onPrimary: Color(0xFFFDF6E3),
-              accent: Color(0xFFA67C2E),
+              accent: Color(0xFF7F5E1D),
               onAccent: Color(0xFFFFFFFF),
               accentSoft: Color(0xFFE3C07A),
               archA: Color(0xFF5C3A21),
@@ -288,7 +288,7 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
               background: Color(0xFFF3EFFA),
               card: Color(0xFFFFFFFF),
               ink: Color(0xFF2A1E3F),
-              muted: Color(0xFF776A8F),
+              muted: Color(0xFF6B5E82),
               primary: Color(0xFF6D3FC0),
               onPrimary: Color(0xFFFFFFFF),
               accent: Color(0xFFC2457E),
@@ -325,11 +325,17 @@ ThemeData _themeFor(
       ).copyWith(
         primary: palette.primary,
         onPrimary: palette.onPrimary,
-        primaryContainer: palette.soft,
+        primaryContainer: Color.alphaBlend(
+          palette.primary.withValues(alpha: 0.16),
+          palette.card,
+        ),
         onPrimaryContainer: palette.ink,
         secondary: palette.accent,
         onSecondary: palette.onAccent,
-        secondaryContainer: palette.soft,
+        secondaryContainer: Color.alphaBlend(
+          palette.accent.withValues(alpha: 0.20),
+          palette.card,
+        ),
         onSecondaryContainer: palette.ink,
         tertiary: palette.accentSoft,
         surface: palette.background,
@@ -339,10 +345,32 @@ ThemeData _themeFor(
         surfaceContainerLow: palette.card,
         surfaceContainer: palette.card,
         surfaceContainerHigh: palette.soft,
-        surfaceContainerHighest: palette.soft,
+        surfaceContainerHighest: Color.alphaBlend(
+          palette.ink.withValues(alpha: 0.07),
+          palette.soft,
+        ),
         outline: palette.muted,
         outlineVariant: palette.line,
       );
+  // تأثير ضغط صريح في كل الثيمات: طبقة لونية قوية بما يكفي
+  // ليراها المستخدم فورًا، لا موجة خافتة تذوب في لون البطاقة.
+  WidgetStateProperty<Color?> pressOverlay(Color color) =>
+      WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.pressed)) {
+          return color.withValues(alpha: 0.26);
+        }
+        if (states.contains(WidgetState.hovered) ||
+            states.contains(WidgetState.focused)) {
+          return color.withValues(alpha: 0.14);
+        }
+        return null;
+      });
+  final buttonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(14),
+  );
+  const buttonPadding = EdgeInsets.symmetric(horizontal: 18, vertical: 12);
+  const buttonMinimum = Size(48, 48);
+
   return ThemeData(
     useMaterial3: true,
     // خط واحد للتطبيق كله؛ null يعني خط النظام.
@@ -350,6 +378,13 @@ ThemeData _themeFor(
     colorScheme: scheme,
     scaffoldBackgroundColor: palette.background,
     extensions: [palette],
+    visualDensity: VisualDensity.standard,
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+    splashFactory: InkRipple.splashFactory,
+    splashColor: palette.primary.withValues(alpha: 0.26),
+    highlightColor: palette.primary.withValues(alpha: 0.16),
+    hoverColor: palette.primary.withValues(alpha: 0.10),
+    focusColor: palette.primary.withValues(alpha: 0.16),
     appBarTheme: AppBarTheme(
       backgroundColor: palette.background,
       foregroundColor: palette.ink,
@@ -359,7 +394,11 @@ ThemeData _themeFor(
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.transparent,
       elevation: 0,
-      indicatorColor: palette.soft,
+      indicatorColor: Color.alphaBlend(
+        palette.primary.withValues(alpha: 0.16),
+        palette.soft,
+      ),
+      overlayColor: pressOverlay(palette.primary),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
           color: states.contains(WidgetState.selected)
@@ -369,6 +408,8 @@ ThemeData _themeFor(
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
+          fontFamily: font.fontFamily,
+          fontFamilyFallback: const ['NotoSansArabic'],
           fontSize: 12,
           color: states.contains(WidgetState.selected)
               ? palette.primary
@@ -382,25 +423,96 @@ ThemeData _themeFor(
     cardTheme: CardThemeData(
       elevation: 0,
       color: palette.card,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: BorderSide(color: palette.line),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        backgroundColor: palette.primary,
-        foregroundColor: palette.onPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      style: ButtonStyle(
+        backgroundColor: WidgetStatePropertyAll(palette.primary),
+        foregroundColor: WidgetStatePropertyAll(palette.onPrimary),
+        overlayColor: pressOverlay(palette.onPrimary),
+        shape: WidgetStatePropertyAll(buttonShape),
+        padding: const WidgetStatePropertyAll(buttonPadding),
+        minimumSize: const WidgetStatePropertyAll(buttonMinimum),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: WidgetStatePropertyAll(palette.card),
+        foregroundColor: WidgetStatePropertyAll(palette.primary),
+        overlayColor: pressOverlay(palette.primary),
+        shape: WidgetStatePropertyAll(buttonShape),
+        padding: const WidgetStatePropertyAll(buttonPadding),
+        minimumSize: const WidgetStatePropertyAll(buttonMinimum),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: ButtonStyle(
+        foregroundColor: WidgetStatePropertyAll(palette.primary),
+        overlayColor: pressOverlay(palette.primary),
+        side: WidgetStatePropertyAll(
+          BorderSide(color: palette.primary.withValues(alpha: 0.55)),
+        ),
+        shape: WidgetStatePropertyAll(buttonShape),
+        padding: const WidgetStatePropertyAll(buttonPadding),
+        minimumSize: const WidgetStatePropertyAll(buttonMinimum),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: ButtonStyle(
+        foregroundColor: WidgetStatePropertyAll(palette.primary),
+        overlayColor: pressOverlay(palette.primary),
+        shape: WidgetStatePropertyAll(buttonShape),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        ),
+        minimumSize: const WidgetStatePropertyAll(buttonMinimum),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: ButtonStyle(
+        foregroundColor: WidgetStatePropertyAll(palette.primary),
+        overlayColor: pressOverlay(palette.primary),
+        minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+        tapTargetSize: MaterialTapTargetSize.padded,
       ),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
-      style: SegmentedButton.styleFrom(
-        selectedBackgroundColor: palette.soft,
-        selectedForegroundColor: palette.primary,
-        foregroundColor: palette.muted,
-        side: BorderSide(color: palette.line),
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? Color.alphaBlend(
+                  palette.primary.withValues(alpha: 0.16),
+                  palette.soft,
+                )
+              : palette.card,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? palette.primary
+              : palette.muted,
+        ),
+        overlayColor: pressOverlay(palette.primary),
+        side: WidgetStatePropertyAll(BorderSide(color: palette.line)),
+        minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+        tapTargetSize: MaterialTapTargetSize.padded,
       ),
+    ),
+    listTileTheme: ListTileThemeData(
+      iconColor: palette.muted,
+      textColor: palette.ink,
+      selectedColor: palette.primary,
+      selectedTileColor: palette.soft,
+      minTileHeight: 52,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
@@ -413,11 +525,29 @@ ThemeData _themeFor(
             ? palette.primary
             : palette.soft,
       ),
+      trackOutlineColor: WidgetStatePropertyAll(palette.line),
+      overlayColor: pressOverlay(palette.primary),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith(
+        (states) =>
+            states.contains(WidgetState.selected) ? palette.primary : null,
+      ),
+      checkColor: WidgetStatePropertyAll(palette.onPrimary),
+      overlayColor: pressOverlay(palette.primary),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+    ),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStatePropertyAll(palette.primary),
+      overlayColor: pressOverlay(palette.primary),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
     ),
     sliderTheme: SliderThemeData(
       activeTrackColor: palette.primary,
       thumbColor: palette.primary,
       inactiveTrackColor: palette.soft,
+      overlayColor: palette.primary.withValues(alpha: 0.22),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: palette.primary,
@@ -426,8 +556,59 @@ ThemeData _themeFor(
     dividerTheme: DividerThemeData(color: palette.line),
     chipTheme: ChipThemeData(
       backgroundColor: palette.soft,
+      selectedColor: palette.primary,
+      checkmarkColor: palette.onPrimary,
       side: BorderSide(color: palette.line),
-      labelStyle: TextStyle(color: palette.ink),
+      labelStyle: TextStyle(
+        fontFamily: font.fontFamily,
+        fontFamilyFallback: const ['NotoSansArabic'],
+        color: palette.ink,
+        fontWeight: FontWeight.w600,
+      ),
+      secondaryLabelStyle: TextStyle(
+        fontFamily: font.fontFamily,
+        fontFamilyFallback: const ['NotoSansArabic'],
+        color: palette.onPrimary,
+        fontWeight: FontWeight.w700,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: palette.card,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: palette.line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: palette.line),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: palette.primary, width: 1.8),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: palette.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: palette.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: palette.ink,
+      contentTextStyle: TextStyle(
+        fontFamily: font.fontFamily,
+        fontFamilyFallback: const ['NotoSansArabic'],
+        color: palette.background,
+      ),
+      actionTextColor: palette.accentSoft,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
   );
 }

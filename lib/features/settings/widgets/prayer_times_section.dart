@@ -19,10 +19,11 @@ class _PrayerTimesSourceSection extends StatelessWidget {
       children: [
         _SectionTitle('مصدر المواقيت'),
         SegmentedButton<PrayerTimesSourceKind>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(
               value: PrayerTimesSourceKind.api,
-              label: Text('API'),
+              label: Text('خدمة خارجية'),
               icon: Icon(Icons.cloud_outlined),
             ),
             ButtonSegment(
@@ -85,6 +86,7 @@ class _CalculationSection extends StatelessWidget {
 
         _SectionTitle('مذهب العصر'),
         SegmentedButton<AsrMadhab>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: AsrMadhab.majority, label: Text('الجمهور')),
             ButtonSegment(value: AsrMadhab.hanafi, label: Text('الحنفية')),
@@ -97,6 +99,7 @@ class _CalculationSection extends StatelessWidget {
 
         _SectionTitle('الأرقام'),
         SegmentedButton<NumeralSystem>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(
               value: NumeralSystem.arabicIndic,
@@ -124,6 +127,7 @@ class _CalculationSection extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         SegmentedButton<int>(
+          showSelectedIcon: false,
           segments: [
             ButtonSegment(
               value: -1,

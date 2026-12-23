@@ -10,7 +10,6 @@ class _AppearanceSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -20,14 +19,6 @@ class _AppearanceSection extends StatelessWidget {
           onChanged: (id) =>
               state.updateSettings(settings.copyWith(themeId: id)),
         ),
-        const SizedBox(height: 8),
-        Text(
-          'سماء قوس اليوم تتبع وقت الصلاة دائمًا، '
-          'مهما كان الثيم المختار.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
         const SizedBox(height: 24),
 
         _SectionTitle('خط التطبيق'),
@@ -35,14 +26,6 @@ class _AppearanceSection extends StatelessWidget {
           selected: settings.fontId,
           onChanged: (id) =>
               state.updateSettings(settings.copyWith(fontId: id)),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'الخط المختار يطبق على التطبيق كله حفاظًا على التناسق. '
-          'الويدجت على الشاشة الرئيسية يبقى بخط النظام.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
         ),
       ],
     );
@@ -77,9 +60,8 @@ class _ThemePicker extends StatelessWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(20),
                   onTap: () => onChanged(id),
-                  child: Container(
+                  child: Ink(
                     width: cardWidth,
-                    height: 148,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: iwanPalette(id, brightness).card,
@@ -94,7 +76,8 @@ class _ThemePicker extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
+                        SizedBox(
+                          height: 64,
                           child: Container(
                             decoration: BoxDecoration(
                               gradient: iwanPalette(
@@ -207,9 +190,8 @@ class _FontPicker extends StatelessWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(20),
                   onTap: () => onChanged(id),
-                  child: Container(
+                  child: Ink(
                     width: cardWidth,
-                    height: 132,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: palette.card,
@@ -246,7 +228,8 @@ class _FontPicker extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 6),
-                        Expanded(
+                        SizedBox(
+                          height: 52,
                           child: Text(
                             'صلاة الفجر\nتقبّل الله',
                             style: TextStyle(
@@ -263,7 +246,7 @@ class _FontPicker extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: palette.muted,
-                            fontSize: 10,
+                            fontSize: 11,
                           ),
                         ),
                       ],

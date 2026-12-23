@@ -1,6 +1,7 @@
 // شاشة قضاء الفوائت: المتبقي لكل صلاة، إضافة بمعاينة واضحة،
 // خصم سريع مع تراجع، تعديل يدوي بسبب، وسجل حركة كامل.
 // اللغة هادئة ومشجعة، والاقتراح تنظيمي فقط لا فتوى.
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
@@ -52,8 +53,6 @@ class QadaScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               _SummaryHero(balances: balances, numerals: numerals),
-              const SizedBox(height: 12),
-              _QuickStats(balances: balances, numerals: numerals),
               if (balances.suggestedNext != null) ...[
                 const SizedBox(height: 12),
                 _SuggestionCard(
@@ -107,9 +106,7 @@ class QadaScreen extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'لا حركات بعد. الصلاة الفائتة دون تسجيل تُضاف '
-                      'هنا تلقائيًا بتاريخها، ويمكنك أيضًا إضافة '
-                      'فوائت بالصلوات أو الأيام أو الشهور.',
+                      'لا حركات بعد.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyLarge?.copyWith(height: 1.7),
                     ),
@@ -156,6 +153,7 @@ class QadaScreen extends StatelessWidget {
     final numerals = state.settings.numerals;
     try {
       final movement = await state.deductQada(prayer);
+      HapticFeedback.selectionClick();
       messenger.showSnackBar(
         SnackBar(
           content: Text(
@@ -222,6 +220,24 @@ class QadaScreen extends StatelessWidget {
     QadaMovement movement,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('حذف الحركة؟'),
+        content: const Text('سيتغير المتبقي عليك بحسب هذه الحركة.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
     try {
       if (movement.id != null) {
         await state.deleteQadaMovement(movement.id!);

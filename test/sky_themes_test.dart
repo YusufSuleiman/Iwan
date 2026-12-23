@@ -31,6 +31,14 @@ DayPrayerTimes _day(int day) => DayPrayerTimes(
   },
 );
 
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final high = la > lb ? la : lb;
+  final low = la > lb ? lb : la;
+  return (high + 0.05) / (low + 0.05);
+}
+
 void main() {
   group('arch sky interpolation', () {
     test('fajr dawn thread grows and stars fade across the window', () {
@@ -147,6 +155,51 @@ void main() {
           iwanLightTheme(id).extension<IwanPalette>()!.primary,
           light.primary,
         );
+      }
+    });
+
+    test('text contrast and press feedback are clear in every theme', () {
+      for (final id in IwanThemeId.values) {
+        for (final brightness in Brightness.values) {
+          final palette = iwanPalette(id, brightness);
+          final theme = brightness == Brightness.light
+              ? iwanLightTheme(id)
+              : iwanDarkTheme(id);
+          expect(
+            _contrast(palette.muted, palette.background),
+            greaterThanOrEqualTo(4.5),
+            reason: '$id $brightness muted/background',
+          );
+          expect(
+            _contrast(palette.muted, palette.card),
+            greaterThanOrEqualTo(4.5),
+            reason: '$id $brightness muted/card',
+          );
+          expect(
+            _contrast(palette.accent, palette.card),
+            greaterThanOrEqualTo(4.5),
+            reason: '$id $brightness accent/card',
+          );
+          expect(
+            _contrast(palette.onPrimary, palette.primary),
+            greaterThanOrEqualTo(4.5),
+            reason: '$id $brightness onPrimary/primary',
+          );
+          expect(theme.splashColor.a, greaterThanOrEqualTo(0.25));
+          expect(theme.highlightColor.a, greaterThanOrEqualTo(0.15));
+          final filledOverlay = theme.filledButtonTheme.style!.overlayColor!
+              .resolve({WidgetState.pressed})!;
+          expect(filledOverlay.a, greaterThanOrEqualTo(0.25));
+          final textOverlay = theme.textButtonTheme.style!.overlayColor!
+              .resolve({WidgetState.pressed})!;
+          expect(textOverlay.a, greaterThanOrEqualTo(0.25));
+          expect(theme.chipTheme.selectedColor, palette.primary);
+          expect(theme.chipTheme.secondaryLabelStyle!.color, palette.onPrimary);
+          expect(
+            theme.colorScheme.primaryContainer,
+            isNot(theme.colorScheme.secondaryContainer),
+          );
+        }
       }
     });
 
