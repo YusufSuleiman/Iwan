@@ -219,10 +219,42 @@ void main() {
           expect(textOverlay.a, greaterThanOrEqualTo(0.25));
           expect(theme.chipTheme.selectedColor, palette.primary);
           expect(theme.chipTheme.secondaryLabelStyle!.color, palette.onPrimary);
+          // الأزرار من عائلة الثيم: التونال درجة فاتحة من
+          // primary بنص primary، لا نسخة مشبعة من الممتلئ،
+          // والمعطّل باهت لا مطابق للمفعّل، والخط عريض واضح
+          // بلا تباعد حروف يكسر اتصال العربية.
+          expect(theme.colorScheme.secondaryContainer, isNot(palette.primary));
+          if (brightness == Brightness.light) {
+            expect(theme.colorScheme.onSecondaryContainer, palette.primary);
+          }
           expect(
-            theme.colorScheme.primaryContainer,
-            isNot(theme.colorScheme.secondaryContainer),
+            _contrast(
+              theme.colorScheme.onSecondaryContainer,
+              theme.colorScheme.secondaryContainer,
+            ),
+            greaterThanOrEqualTo(4.5),
+            reason: '$id $brightness tonal text/container',
           );
+          final filledStyle = theme.filledButtonTheme.style!;
+          expect(
+            filledStyle.backgroundColor!.resolve({WidgetState.disabled}),
+            palette.soft,
+          );
+          expect(
+            filledStyle.foregroundColor!.resolve({WidgetState.disabled}),
+            palette.muted,
+          );
+          for (final style in [
+            filledStyle,
+            theme.textButtonTheme.style!,
+            theme.outlinedButtonTheme.style!,
+            theme.segmentedButtonTheme.style!,
+          ]) {
+            final textStyle = style.textStyle!.resolve({})!;
+            expect(textStyle.fontWeight, FontWeight.w700);
+            expect(textStyle.fontSize, greaterThanOrEqualTo(15));
+            expect(textStyle.letterSpacing, 0);
+          }
         }
       }
     });

@@ -152,8 +152,10 @@ class _HeroCard extends StatelessWidget {
                     onMarkCurrent!();
                   },
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFC2A15C),
-              foregroundColor: const Color(0xFF2A2110),
+              // زر البطل من عائلة الثيم: إبرازه الفاتح وحبر قوسه
+              // الداكن، لا ذهبي ثابت دخيل على كل الثيمات.
+              backgroundColor: theme.extension<IwanPalette>()!.accentSoft,
+              foregroundColor: theme.extension<IwanPalette>()!.archA,
               padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 12),
             ),
             child: Text('صلّيت ${current!.arabicName}'),

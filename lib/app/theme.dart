@@ -253,7 +253,7 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
               card: Color(0xFFFFFBF1),
               ink: Color(0xFF33241A),
               muted: Color(0xFF6B5638),
-              primary: Color(0xFF7A2E2E),
+              primary: Color(0xFF6B3327),
               onPrimary: Color(0xFFFDF6E3),
               accent: Color(0xFF7A5210),
               onAccent: Color(0xFFFFFFFF),
@@ -289,7 +289,7 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
               card: Color(0xFFFDFCFF),
               ink: Color(0xFF2A2140),
               muted: Color(0xFF5D4F75),
-              primary: Color(0xFF6236B8),
+              primary: Color(0xFF4F2E82),
               onPrimary: Color(0xFFFFFFFF),
               accent: Color(0xFF8E2455),
               onAccent: Color(0xFFFFFFFF),
@@ -326,17 +326,23 @@ ThemeData _themeFor(
         primary: palette.primary,
         onPrimary: palette.onPrimary,
         primaryContainer: Color.alphaBlend(
-          palette.primary.withValues(alpha: 0.16),
+          palette.primary.withValues(alpha: 0.15),
           palette.card,
         ),
-        onPrimaryContainer: palette.ink,
+        onPrimaryContainer: brightness == Brightness.dark
+            ? Color.lerp(palette.primary, palette.ink, 0.35)!
+            : palette.primary,
         secondary: palette.accent,
         onSecondary: palette.onAccent,
+        // حاوية التونال من عائلة primary نفسها لا من accent،
+        // فيبان الزر الثانوي درجة فاتحة من زر الثيم الأساسي.
         secondaryContainer: Color.alphaBlend(
-          palette.accent.withValues(alpha: 0.20),
+          palette.primary.withValues(alpha: 0.15),
           palette.card,
         ),
-        onSecondaryContainer: palette.ink,
+        onSecondaryContainer: brightness == Brightness.dark
+            ? Color.lerp(palette.primary, palette.ink, 0.35)!
+            : palette.primary,
         // accentSoft لون إبراز على القوس الداكن، لا لون نص أو
         // مؤشر على سطح فاتح؛ tertiary الفاتح من primary نفسه.
         tertiary: brightness == Brightness.light
@@ -392,6 +398,23 @@ ThemeData _themeFor(
   );
   const buttonPadding = EdgeInsets.symmetric(horizontal: 18, vertical: 12);
   const buttonMinimum = Size(48, 48);
+  // خط الأزرار من خط التطبيق نفسه، عريض وواضح، بلا تباعد حروف
+  // (الافتراضي labelLarge خفيف 14 بتباعد يكسر اتصال العربية).
+  final buttonTextStyle = WidgetStatePropertyAll(
+    TextStyle(
+      fontFamily: font.fontFamily,
+      fontFamilyFallback: const ['NotoSansArabic'],
+      fontSize: 15,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0,
+      height: 1.25,
+    ),
+  );
+  // المعطّل درجة باهتة من عائلة الثيم، لا نسخة من المفعّل.
+  WidgetStateProperty<Color?> disabledOnly(Color color) =>
+      WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled) ? color : null,
+      );
 
   return ThemeData(
     useMaterial3: true,
@@ -451,11 +474,15 @@ ThemeData _themeFor(
         side: BorderSide(color: palette.line),
       ),
     ),
+    // بلا تعبئة/نص مفروضين هنا: الممتلئ يأخذ primary/onPrimary
+    // والتونال يأخذ درجة فاتحة من العائلة نفسها من مخطط الألوان،
+    // فلا يطابق الثانوي الأساسي ولا المعطّل المفعّل.
     filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
-        backgroundColor: WidgetStatePropertyAll(palette.primary),
-        foregroundColor: WidgetStatePropertyAll(palette.onPrimary),
+        backgroundColor: disabledOnly(palette.soft),
+        foregroundColor: disabledOnly(palette.muted),
         overlayColor: pressOverlay(palette.onPrimary),
+        textStyle: buttonTextStyle,
         shape: WidgetStatePropertyAll(buttonShape),
         padding: const WidgetStatePropertyAll(buttonPadding),
         minimumSize: const WidgetStatePropertyAll(buttonMinimum),
@@ -467,6 +494,7 @@ ThemeData _themeFor(
         backgroundColor: WidgetStatePropertyAll(palette.card),
         foregroundColor: WidgetStatePropertyAll(palette.primary),
         overlayColor: pressOverlay(palette.primary),
+        textStyle: buttonTextStyle,
         shape: WidgetStatePropertyAll(buttonShape),
         padding: const WidgetStatePropertyAll(buttonPadding),
         minimumSize: const WidgetStatePropertyAll(buttonMinimum),
@@ -475,8 +503,12 @@ ThemeData _themeFor(
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: ButtonStyle(
+        backgroundColor: WidgetStatePropertyAll(
+          Color.alphaBlend(palette.primary.withValues(alpha: 0.06), palette.card),
+        ),
         foregroundColor: WidgetStatePropertyAll(palette.primary),
         overlayColor: pressOverlay(palette.primary),
+        textStyle: buttonTextStyle,
         side: WidgetStatePropertyAll(
           BorderSide(color: palette.primary.withValues(alpha: 0.55)),
         ),
@@ -490,6 +522,7 @@ ThemeData _themeFor(
       style: ButtonStyle(
         foregroundColor: WidgetStatePropertyAll(palette.primary),
         overlayColor: pressOverlay(palette.primary),
+        textStyle: buttonTextStyle,
         shape: WidgetStatePropertyAll(buttonShape),
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -522,6 +555,7 @@ ThemeData _themeFor(
               : palette.muted,
         ),
         overlayColor: pressOverlay(palette.primary),
+        textStyle: buttonTextStyle,
         side: WidgetStatePropertyAll(BorderSide(color: palette.line)),
         minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
         tapTargetSize: MaterialTapTargetSize.padded,
@@ -585,13 +619,17 @@ ThemeData _themeFor(
         fontFamily: font.fontFamily,
         fontFamilyFallback: const ['NotoSansArabic'],
         color: palette.ink,
-        fontWeight: FontWeight.w600,
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0,
       ),
       secondaryLabelStyle: TextStyle(
         fontFamily: font.fontFamily,
         fontFamilyFallback: const ['NotoSansArabic'],
         color: palette.onPrimary,
+        fontSize: 14,
         fontWeight: FontWeight.w700,
+        letterSpacing: 0,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
     ),

@@ -173,13 +173,19 @@ class _PrayerRow extends StatelessWidget {
                       HapticFeedback.selectionClick();
                       onMark();
                     },
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                    ),
                     child: const Text('صلّيتها'),
                   ),
                   FilledButton.tonal(
                     onPressed: onAddToQada,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
+                        horizontal: 12,
                         vertical: 8,
                       ),
                       minimumSize: const Size(0, 44),
