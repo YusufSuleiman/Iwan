@@ -168,7 +168,6 @@ class _SelectedDayCard extends StatelessWidget {
     required this.state,
     required this.date,
     required this.times,
-    required this.nextTimes,
     required this.numerals,
     required this.onEdit,
   });
@@ -176,7 +175,6 @@ class _SelectedDayCard extends StatelessWidget {
   final AppState state;
   final DateTime date;
   final DayPrayerTimes? times;
-  final DayPrayerTimes? nextTimes;
   final NumeralSystem numerals;
   final VoidCallback? onEdit;
 
@@ -252,23 +250,6 @@ class _SelectedDayCard extends StatelessWidget {
               row('العصر', dayTimes[PrayerId.asr], bold: true),
               row('المغرب', dayTimes[PrayerId.maghrib], bold: true),
               row('العشاء', dayTimes[PrayerId.isha], bold: true),
-              const Divider(height: 20),
-              row(
-                'ثلث الليل الأول ينتهي',
-                nightFirstThirdEnd(
-                  dayTimes[PrayerId.maghrib],
-                  nextTimes?[PrayerId.fajr] ??
-                      dayTimes[PrayerId.fajr].add(const Duration(days: 1)),
-                ),
-              ),
-              row(
-                'نصف الليل الشرعي',
-                nightHalfEnd(
-                  dayTimes[PrayerId.maghrib],
-                  nextTimes?[PrayerId.fajr] ??
-                      dayTimes[PrayerId.fajr].add(const Duration(days: 1)),
-                ),
-              ),
             ],
             if (onEdit != null) ...[
               const SizedBox(height: 12),
