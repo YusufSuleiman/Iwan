@@ -148,6 +148,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     state.sunnahCheckIns,
                     now,
                     days: _period.days,
+                    todaySchedule: state.dayFor(now)?.times,
                   ),
                   numerals: numerals,
                 ),

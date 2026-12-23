@@ -41,6 +41,15 @@ const qadaReminderWeekdays = {
 
 int qadaReminderId(String dateKey) => qadaReminderIdFor(dateKey);
 
+/// مفاتيح أيام تذكيرات قضاء قد تكون مجدولة من الآن لأفق
+/// التخطيط (أسبوع) بهامش، لإلغائها من الخلفية حين يصل
+/// المتبقي صفرًا بخصم «قضيت واحدة» دون فتح التطبيق.
+/// إلغاء معرّف غير مجدول لا أثر له.
+List<String> qadaReminderDateKeysToCancel(DateTime now, {int days = 14}) => [
+  for (var i = 0; i < days; i++)
+    dateKeyOf(DateTime(now.year, now.month, now.day + i)),
+];
+
 List<PlannedQadaReminder> planQadaReminders({
   required bool enabled,
   required int hour,

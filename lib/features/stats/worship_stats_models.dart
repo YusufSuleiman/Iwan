@@ -61,10 +61,16 @@ WorshipStatsSummary computeWorshipStats(
   var charityDone = 0;
   var charityDue = 0;
   if (charityCheckIns.isNotEmpty) {
-    final firstStarts = charityCheckIns
-        .map((c) => charityPeriodStart(c.periodKey))
-        .whereType<DateTime>()
-        .toList();
+    // بداية التتبع من بداية فترة التسجيل أو يومه الفعلي،
+    // أيهما أبكر؛ مفاتيح تالفة تُتخطى ولا تُسقط الحساب.
+    final firstStarts = [
+      ...charityCheckIns
+          .map((c) => charityPeriodStart(c.periodKey))
+          .whereType<DateTime>(),
+      ...charityCheckIns
+          .map((c) => tryDateFromKey(c.dateKey))
+          .whereType<DateTime>(),
+    ];
     final firstStart = firstStarts.isEmpty
         ? null
         : firstStarts.reduce((a, b) => a.isBefore(b) ? a : b);
@@ -73,11 +79,20 @@ WorshipStatsSummary computeWorshipStats(
       final periodStart = settings.charityCadence == CharityCadence.weekly
           ? weekStartOf(cursor)
           : DateTime(cursor.year, cursor.month, 1);
-      if (firstStart != null && periodStart.isBefore(firstStart)) break;
-      final done = isDone(
+      final periodEnd = settings.charityCadence == CharityCadence.weekly
+          ? _addDays(periodStart, 6)
+          : DateTime(cursor.year, cursor.month + 1, 0);
+      // فترة تنتهي قبل بدء التتبع خارج المقام؛ فترة تبدأ
+      // قبله وتمتد داخله (تبديل إيقاع) تُحتسب ولا تكسر
+      // الحلقة كلها.
+      if (firstStart != null && periodEnd.isBefore(firstStart)) break;
+      // تسجيل بأي إيقاع يُحتسب لفترة يومه، فتبديل الإيقاع
+      // لا يمحو الإحصائية.
+      final done = charityDoneInRange(
         checkIns,
-        WorshipType.charity,
-        charityPeriodKey(cursor, settings),
+        periodStart,
+        periodEnd,
+        periodKey: charityPeriodKey(cursor, settings),
       );
       final dueDate = charityDueDate(cursor, settings);
       // الفترة الحالية لا تدخل المقام قبل يوم استحقاقها إلا إن تمّت.
@@ -97,15 +112,12 @@ WorshipStatsSummary computeWorshipStats(
   DateTime? firstFastingDate;
   for (final checkIn in fastingCheckIns) {
     if (!checkIn.periodKey.startsWith('fasting:day:')) continue;
-    try {
-      final date = dateFromKey(
-        checkIn.periodKey.substring('fasting:day:'.length),
-      );
-      if (firstFastingDate == null || date.isBefore(firstFastingDate)) {
-        firstFastingDate = date;
-      }
-    } on FormatException {
-      continue;
+    final date = tryDateFromKey(
+      checkIn.periodKey.substring('fasting:day:'.length),
+    );
+    if (date == null) continue;
+    if (firstFastingDate == null || date.isBefore(firstFastingDate)) {
+      firstFastingDate = date;
     }
   }
 
@@ -218,14 +230,14 @@ WeeklySummary computeWeeklySummary(
   final weakest = current.weakestPrayer;
   final mostLate = current.mostLatePrayer;
   final step = !current.hasPrayerData
-      ? 'سجّل أول صلاة هذا الأسبوع، وستبدأ الصورة في الظهور هنا.'
+      ? 'سجّل أول صلاة، وستبدأ الصورة في الظهور هنا.'
       : weakest != null
       ? 'خطوة الأسبوع القادم: اربط ${weakest.arabicName} بعادة ثابتة '
             'قريبة من وقتها، وسجّلها فور أدائها.'
       : mostLate != null &&
             current.breakdown.firstWhere((b) => b.prayer == mostLate).late >= 2
       ? 'خطوة الأسبوع القادم: قدّم ${mostLate.arabicName} قليلًا '
-            'نحو أول وقتها متى تيسّر، فهي الأكثر تأخرًا هذا الأسبوع.'
+            'نحو أول وقتها متى تيسّر، فهي الأكثر تأخرًا في آخر سبعة أيام.'
       : 'خطوة الأسبوع القادم: حافظ على الإيقاع نفسه بهدوء، '
             'فالثبات القليل الدائم خير من الكثير المنقطع.';
 

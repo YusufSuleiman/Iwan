@@ -74,7 +74,7 @@ List<PlannedWorshipReminder> planWorshipReminders({
     final fireAt = DateTime(due.year, due.month, due.day, 10);
     if (fireAt.isAfter(now) &&
         !fireAt.isAfter(addCalendarDays(now, horizonDays)) &&
-        !isDone(checkIns, WorshipType.charity, periodKey)) {
+        !charityDoneForDate(checkIns, periodCursor)) {
       planned.add(
         PlannedWorshipReminder(
           id: worshipReminderId(

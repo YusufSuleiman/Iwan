@@ -39,7 +39,7 @@ class DriftRecordsRepository implements RecordsRepository {
       )
       ..orderBy([(t) => OrderingTerm.asc(t.dateKey)]);
     final rows = await query.get();
-    return rows.map(_fromRow).toList();
+    return rows.map(_fromRow).whereType<PrayerRecord>().toList();
   }
 
   @override
@@ -86,13 +86,19 @@ class DriftRecordsRepository implements RecordsRepository {
     });
   }
 
-  PrayerRecord _fromRow(PrayerRecordRow row) {
+  /// صف تالف (صلاة مجهولة أو مفتاح تاريخ غير صالح) يُتخطى
+  /// عند القراءة بدل إعادة تسميته فجرًا صامتًا.
+  PrayerRecord? _fromRow(PrayerRecordRow row) {
+    final prayer = PrayerId.values
+        .where((p) => p.name == row.prayer)
+        .firstOrNull;
+    if (prayer == null || !PrayerId.obligatory.contains(prayer)) {
+      return null;
+    }
+    if (tryDateFromKey(row.dateKey) == null) return null;
     return PrayerRecord(
       dateKey: row.dateKey,
-      prayer: PrayerId.values.firstWhere(
-        (p) => p.name == row.prayer,
-        orElse: () => PrayerId.fajr,
-      ),
+      prayer: prayer,
       prayed: row.prayed,
       scheduledAt: DateTime.fromMillisecondsSinceEpoch(row.scheduledAtMs),
       prayedAt: row.prayedAtMs == null

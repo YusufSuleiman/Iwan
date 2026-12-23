@@ -46,6 +46,11 @@ class IwanPalette extends ThemeExtension<IwanPalette> {
   final Color line;
   final Color nav;
 
+  /// لون مقطع «غير مسجلة» في الإحصائيات: درجة من muted
+  /// بتباين واضح على البطاقة (كان line بتباين ١٫٢–١٫٦
+  /// شبه مختفٍ)، من عائلة الثيم نفسها.
+  Color get unrecorded => Color.alphaBlend(muted.withValues(alpha: 0.78), card);
+
   /// تدرّج القوس في البطاقات غير المرتبطة بسماء الصلاة.
   LinearGradient get archGradient => LinearGradient(
     begin: Alignment.topCenter,
@@ -570,19 +575,38 @@ ThemeData _themeFor(
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? palette.primary
-              : palette.card,
-        ),
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? palette.onPrimary
-              : palette.muted,
-        ),
+        // المعطّل مميّز عن المفعّل مختارًا كان أو لا: تعبئة
+        // باهتة من العائلة ونص أخفت، لا نسخة من المفعّل.
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          final disabled = states.contains(WidgetState.disabled);
+          if (states.contains(WidgetState.selected)) {
+            return disabled
+                ? Color.alphaBlend(
+                    palette.primary.withValues(alpha: 0.32),
+                    palette.card,
+                  )
+                : palette.primary;
+          }
+          return disabled ? palette.soft : palette.card;
+        }),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          final disabled = states.contains(WidgetState.disabled);
+          if (states.contains(WidgetState.selected) && !disabled) {
+            return palette.onPrimary;
+          }
+          return disabled
+              ? palette.muted.withValues(alpha: 0.55)
+              : palette.muted;
+        }),
         overlayColor: pressOverlay(palette.onPrimary),
         textStyle: buttonTextStyle,
-        side: WidgetStatePropertyAll(BorderSide(color: palette.line)),
+        side: WidgetStateProperty.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? palette.line.withValues(alpha: 0.6)
+                : palette.line,
+          ),
+        ),
         minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
         tapTargetSize: MaterialTapTargetSize.padded,
       ),
@@ -597,31 +621,68 @@ ThemeData _themeFor(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? palette.onPrimary
-            : palette.muted,
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        final disabled = states.contains(WidgetState.disabled);
+        if (states.contains(WidgetState.selected)) {
+          return disabled ? palette.soft : palette.onPrimary;
+        }
+        return disabled ? palette.muted.withValues(alpha: 0.45) : palette.muted;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        final disabled = states.contains(WidgetState.disabled);
+        if (states.contains(WidgetState.selected)) {
+          return disabled
+              ? Color.alphaBlend(
+                  palette.primary.withValues(alpha: 0.32),
+                  palette.card,
+                )
+              : palette.primary;
+        }
+        return disabled ? palette.soft.withValues(alpha: 0.55) : palette.soft;
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? palette.line.withValues(alpha: 0.6)
+            : palette.line,
       ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? palette.primary
-            : palette.soft,
-      ),
-      trackOutlineColor: WidgetStatePropertyAll(palette.line),
       overlayColor: pressOverlay(palette.primary),
       materialTapTargetSize: MaterialTapTargetSize.padded,
     ),
     checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.resolveWith(
-        (states) =>
-            states.contains(WidgetState.selected) ? palette.primary : null,
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        final disabled = states.contains(WidgetState.disabled);
+        if (states.contains(WidgetState.selected)) {
+          return disabled
+              ? Color.alphaBlend(
+                  palette.primary.withValues(alpha: 0.32),
+                  palette.card,
+                )
+              : palette.primary;
+        }
+        return disabled ? palette.soft.withValues(alpha: 0.55) : null;
+      }),
+      checkColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? palette.muted
+            : palette.onPrimary,
       ),
-      checkColor: WidgetStatePropertyAll(palette.onPrimary),
+      side: BorderSide(color: palette.muted, width: 1.6),
       overlayColor: pressOverlay(palette.primary),
       materialTapTargetSize: MaterialTapTargetSize.padded,
     ),
     radioTheme: RadioThemeData(
-      fillColor: WidgetStatePropertyAll(palette.primary),
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        final disabled = states.contains(WidgetState.disabled);
+        if (states.contains(WidgetState.selected)) {
+          return disabled
+              ? Color.alphaBlend(
+                  palette.primary.withValues(alpha: 0.4),
+                  palette.card,
+                )
+              : palette.primary;
+        }
+        return disabled ? palette.muted.withValues(alpha: 0.45) : palette.muted;
+      }),
       overlayColor: pressOverlay(palette.primary),
       materialTapTargetSize: MaterialTapTargetSize.padded,
     ),

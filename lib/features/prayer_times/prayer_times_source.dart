@@ -83,10 +83,24 @@ class LocalCalculationSource implements PrayerTimesSource {
   }
 
   DayPrayerTimes calculateDay(DateTime date, AppSettings settings) {
+    // خطوط العرض العالية: فوق ٤٨° لا يبلغ الشمس زاوية الفجر/
+    // العشاء صيفًا، فالقاعدة الافتراضية (نصف الليل) تضع
+    // العشاء بعد نصف الليل الشرعي فتضيع تذكيراتها وتصنيفها.
+    // سُبع الليل هي الموصى بها فوق ٤٨° (وما دونها يبقى نصف
+    // الليل كما كان). وداخل الدائرة القطبية حيث لا شروق أو
+    // لا غروب أصلًا: «أقرب بلد» — يُقرَّب خط العرض نحو خط
+    // الاستواء حتى يوجد شروق وغروب في التاريخ نفسه، فتبقى
+    // المواقيت مرتبة ومعقولة بدل قيم عبثية بلا حلّ. الاختيار
+    // موثق هنا لأنه اجتهاد فقهي لا حقيقة فلكية؛ البديل
+    // «أقرب يوم» يقفز بالمواقيت أسابيع عن تاريخها.
     final params = _parametersFor(settings.method)
       ..madhab = settings.madhab == AsrMadhab.hanafi
           ? adhan.Madhab.hanafi
-          : adhan.Madhab.shafi;
+          : adhan.Madhab.shafi
+      ..highLatitudeRule = settings.effectiveLatitude.abs() > 48
+          ? adhan.HighLatitudeRule.seventhOfTheNight
+          : adhan.HighLatitudeRule.middleOfTheNight
+      ..polarCircleResolution = adhan.PolarCircleResolution.aqrabBalad;
     final coordinates = adhan.Coordinates(
       settings.effectiveLatitude,
       settings.effectiveLongitude,
@@ -117,16 +131,62 @@ class LocalCalculationSource implements PrayerTimesSource {
       );
     }
 
+    return _validatedDay(
+      DayPrayerTimes(
+        date: DateTime(date.year, date.month, date.day),
+        times: {
+          PrayerId.fajr: wall(times.fajr),
+          PrayerId.sunrise: wall(times.sunrise),
+          PrayerId.dhuhr: wall(times.dhuhr),
+          PrayerId.asr: wall(times.asr),
+          PrayerId.maghrib: wall(times.maghrib),
+          PrayerId.isha: wall(times.isha),
+        },
+      ),
+    );
+  }
+
+  /// تحقق ترتيب ومدى يوم محسوب، مع إصلاح موثق لاضطراب
+  /// العصر القطبي: شتاءً داخل الدائرة القطبية قد لا يبلغ
+  /// ظلّ العصر حدّه قبل الغروب أصلًا، فتخرج قيمة المكتبة
+  /// قبل الظهر أو بعد المغرب. عندها يوضع العصر منتصف ما
+  /// بين الظهر والمغرب (تقدير معلن في الكود، لا وقت فلكي
+  /// مدّعى). وما بقي مضطربًا بعد ذلك يُدفع دقيقة بعد سابقه
+  /// حتى يبقى الترتيب صارمًا، فلا تصل مواقيت عبثية للعرض
+  /// أو التذكير أو القضاء. مدى خارج [اليوم-١، اليوم+٢)
+  /// يرمي بدل عرض عبثي.
+  DayPrayerTimes _validatedDay(DayPrayerTimes day) {
+    final times = {...day.times};
+    final earliest = DateTime(day.date.year, day.date.month, day.date.day - 1);
+    final latest = DateTime(day.date.year, day.date.month, day.date.day + 2);
+    for (final prayer in PrayerId.values) {
+      final time = times[prayer]!;
+      if (time.isBefore(earliest) || !time.isBefore(latest)) {
+        throw StateError('مواقيت خارج مدى معقول في ${day.date}: $prayer=$time');
+      }
+    }
+    final dhuhr = times[PrayerId.dhuhr]!;
+    final maghrib = times[PrayerId.maghrib]!;
+    final asr = times[PrayerId.asr]!;
+    if ((!asr.isAfter(dhuhr) || !asr.isBefore(maghrib)) &&
+        maghrib.difference(dhuhr) >= const Duration(minutes: 2)) {
+      times[PrayerId.asr] = dhuhr.add(
+        Duration(milliseconds: maghrib.difference(dhuhr).inMilliseconds ~/ 2),
+      );
+    }
+    DateTime? previous;
+    for (final prayer in PrayerId.values) {
+      var time = times[prayer]!;
+      if (previous != null && !time.isAfter(previous)) {
+        time = previous.add(const Duration(minutes: 1));
+        times[prayer] = time;
+      }
+      previous = time;
+    }
     return DayPrayerTimes(
-      date: DateTime(date.year, date.month, date.day),
-      times: {
-        PrayerId.fajr: wall(times.fajr),
-        PrayerId.sunrise: wall(times.sunrise),
-        PrayerId.dhuhr: wall(times.dhuhr),
-        PrayerId.asr: wall(times.asr),
-        PrayerId.maghrib: wall(times.maghrib),
-        PrayerId.isha: wall(times.isha),
-      },
+      date: day.date,
+      hijriLabel: day.hijriLabel,
+      times: times,
     );
   }
 
@@ -144,9 +204,13 @@ class LocalCalculationSource implements PrayerTimesSource {
 
 /// خدمة AlAdhan المجانية (دون حساب أو مفتاح).
 /// يجلب شهرًا كاملًا دفعة واحدة؛ وإن تعذّر endpoint الشهر
-/// (لوحظ ردّ 500 منه في 18 ديسمبر 2026 بينما endpoint اليوم يعمل)
+/// بأي صورة (لوحظ ردّ 500 منه في 18 ديسمبر 2026 بينما
+/// endpoint اليوم يعمل؛ وردّ تالف أو مهلة أو خطأ شبكة كذلك)
 /// يجلب الشهر كاملًا من يومه الأول يومًا بيوم ثم تُخزَّن
 /// النتيجة كلها محليًا، فلا ينقص الكاش أول الشهر أبدًا.
+/// فشل أيام بعينها في البديل اليومي لا يهدر الشهر: ترجع
+/// الأيام الناجحة لتُدمج مع الكاش، ولا يرمي إلا إن فشلت
+/// كلها. كل الأخطاء تخرج [AlAdhanException] لا أنواعًا خام.
 class AlAdhanSource implements PrayerTimesSource {
   AlAdhanSource({http.Client? client}) : _client = client ?? http.Client();
 
@@ -165,8 +229,10 @@ class AlAdhanSource implements PrayerTimesSource {
   ) async {
     try {
       return await _fetchCalendarMonth(year, month, settings);
-    } on AlAdhanException {
-      // بديل: جلب يومي للشهر كاملًا من يومه الأول.
+    } catch (_) {
+      // أي تعذّر في endpoint الشهر — خطأ HTTP أو ردّ تالف أو
+      // مهلة أو شبكة — يجرّب البديل اليومي، لا HTTP الصريح
+      // وحده. فشل البديل نفسه يخرج AlAdhanException منه.
       return _fetchDaysIndividually(year, month, settings);
     }
   }
@@ -179,14 +245,15 @@ class AlAdhanSource implements PrayerTimesSource {
   }
 
   Uri _uri(String path, AppSettings settings) {
-    // مدينة يدوية من القائمة تحمل إحداثياتها أيضًا، فتُطلب
-    // بالإحداثيات كـGPS تمامًا؛ الاسم للإدخال الحر فقط.
-    final useGps = settings.hasCoordinates;
+    // إحداثيات الوضع الحالي وحده (GPS محدد أو مدينة من
+    // القائمة) تتقدم على الاسم؛ الاسم لمدينة حرة أو GPS لم
+    // يُحدَّد بعد (القاهرة الافتراضية باسمها).
+    final active = settings.activeCoordinates;
     return Uri.parse('$_base$path').replace(
       queryParameters: {
-        if (useGps) ...{
-          'latitude': _roundedCoordinate(settings.latitude!),
-          'longitude': _roundedCoordinate(settings.longitude!),
+        if (active != null) ...{
+          'latitude': _roundedCoordinate(active.$1),
+          'longitude': _roundedCoordinate(active.$2),
         } else ...{
           'city': settings.city,
           'country': settings.country,
@@ -202,7 +269,7 @@ class AlAdhanSource implements PrayerTimesSource {
   String get _timingsPath => '/timings';
   String get _timingsByCityPath => '/timingsByCity';
 
-  bool _useGps(AppSettings settings) => settings.hasCoordinates;
+  bool _useGps(AppSettings settings) => settings.activeCoordinates != null;
 
   Future<List<DayPrayerTimes>> _fetchCalendarMonth(
     int year,
@@ -228,31 +295,41 @@ class AlAdhanSource implements PrayerTimesSource {
     final daysInMonth = DateTime(year, month + 1, 0).day;
     final base = _useGps(settings) ? _timingsPath : _timingsByCityPath;
 
-    Future<DayPrayerTimes> fetchDay(int day) async {
+    Future<DayPrayerTimes?> fetchDay(int day) async {
       final date =
           '${day.toString().padLeft(2, '0')}-'
           '${month.toString().padLeft(2, '0')}-$year';
-      final response = await _client
-          .get(_uri('$base/$date', settings))
-          .timeout(const Duration(seconds: 20));
-      return parseTimingsResponse(response.body, response.statusCode);
+      try {
+        final response = await _client
+            .get(_uri('$base/$date', settings))
+            .timeout(const Duration(seconds: 20));
+        return parseTimingsResponse(response.body, response.statusCode);
+      } catch (_) {
+        // فشل يوم واحد (HTTP/تالف/مهلة/شبكة) لا يهدر الشهر:
+        // يُترك مكانه للدمج مع الكاش وإعادة المحاولة لاحقًا.
+        return null;
+      }
     }
 
     // دفعات متوازية محدودة (٥ طلبات) بدل التسلسل الكامل؛
-    // Future.wait يحفظ ترتيب الأيام، وأي فشل يرمي كما كان.
+    // Future.wait يحفظ ترتيب الأيام الناجحة.
     final days = <DayPrayerTimes>[];
     for (var start = 1; start <= daysInMonth; start += 5) {
       final end = start + 4 > daysInMonth ? daysInMonth : start + 4;
-      days.addAll(
-        await Future.wait([
-          for (var day = start; day <= end; day++) fetchDay(day),
-        ]),
-      );
+      final batch = await Future.wait([
+        for (var day = start; day <= end; day++) fetchDay(day),
+      ]);
+      days.addAll(batch.whereType<DayPrayerTimes>());
+    }
+    if (days.isEmpty) {
+      throw const AlAdhanException('تعذّر جلب مواقيت الشهر من الخدمة');
     }
     return days;
   }
 
-  /// تحليل ردّ الشهر: `data` قائمة أيام.
+  /// تحليل ردّ الشهر: `data` قائمة أيام. يوم تالف داخل
+  /// القائمة يُتخطى وترجع بقية الأيام للدمج، ولا يرمي إلا
+  /// إن لم يصلح أي يوم.
   static List<DayPrayerTimes> parseCalendarResponse(
     String body,
     int statusCode,
@@ -262,9 +339,18 @@ class AlAdhanSource implements PrayerTimesSource {
     if (data is! List) {
       throw const AlAdhanException('صيغة ردّ غير متوقعة من خدمة المواقيت');
     }
-    return [
-      for (final day in data) _parseDay((day as Map).cast<String, dynamic>()),
-    ];
+    final days = <DayPrayerTimes>[];
+    for (final day in data) {
+      try {
+        days.add(_parseDay((day as Map).cast<String, dynamic>()));
+      } catch (_) {
+        // يوم واحد تالف لا يهدر الشهر كله.
+      }
+    }
+    if (days.isEmpty) {
+      throw const AlAdhanException('صيغة ردّ غير متوقعة من خدمة المواقيت');
+    }
+    return days;
   }
 
   /// تحليل ردّ اليوم الواحد: `data` كائن يوم.
@@ -274,14 +360,26 @@ class AlAdhanSource implements PrayerTimesSource {
     if (data is! Map) {
       throw const AlAdhanException('صيغة ردّ غير متوقعة من خدمة المواقيت');
     }
-    return _parseDay(data.cast<String, dynamic>());
+    try {
+      return _parseDay(data.cast<String, dynamic>());
+    } on AlAdhanException {
+      rethrow;
+    } catch (_) {
+      throw const AlAdhanException('صيغة ردّ غير متوقعة من خدمة المواقيت');
+    }
   }
 
   static Map<String, dynamic> _decode(String body, int statusCode) {
     if (statusCode != 200) {
       throw AlAdhanException('خدمة المواقيت ردّت بخطأ ($statusCode)');
     }
-    final decoded = jsonDecode(body);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(body);
+    } catch (_) {
+      // ردّ ليس JSON أصلًا (صفحة HTML من وسيط مثلًا).
+      throw const AlAdhanException('صيغة ردّ غير متوقعة من خدمة المواقيت');
+    }
     if (decoded is! Map<String, dynamic> || decoded['code'] != 200) {
       throw const AlAdhanException('خدمة المواقيت ردّت بخطأ');
     }

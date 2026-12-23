@@ -16,8 +16,20 @@ String formatNumber(int value, NumeralSystem system, {int pad = 0}) =>
 
 /// يقرأ عددًا صحيحًا من إدخال المستخدم بأي نظام أرقام
 /// (عربية مشرقية ٠١٢٣ أو غربية 0123)، ويتجاهل ما عداها.
-/// يعيد null إن لم يحتوِ النص على رقم.
+/// يعيد null إن لم يحتوِ النص على رقم، أو احتوى إشارة أو
+/// نقطة عشرية: «-5» ليست ٥ و«1.5» ليست ١٥، فرفضهما أصدق
+/// من تحويلهما صامتًا لعدد آخر.
 int? parseLocalizedInt(String input) {
+  for (final rune in input.runes) {
+    // - + − . ٫ (نقطة عشرية عربية)
+    if (rune == 0x2D ||
+        rune == 0x2B ||
+        rune == 0x2212 ||
+        rune == 0x2E ||
+        rune == 0x66B) {
+      return null;
+    }
+  }
   final buffer = StringBuffer();
   for (final rune in input.runes) {
     if (rune >= 0x30 && rune <= 0x39) {

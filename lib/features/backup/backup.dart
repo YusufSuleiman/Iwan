@@ -253,14 +253,18 @@ class IwanBackup {
       }
     }
     final settings = AppSettings.fromJson(rawSettings);
-    final lat = settings.latitude;
-    final lng = settings.longitude;
-    // الإحداثيات زوج واحد في التطبيق دائمًا (GPS أو مدينة)،
-    // فنصف زوج أو قيمة غير منتهية ملف معبث به.
-    if ((lat == null) != (lng == null) ||
-        (lat != null && (!lat.isFinite || lat < -90 || lat > 90)) ||
-        (lng != null && (!lng.isFinite || lng < -180 || lng > 180))) {
-      throw const _Corrupt();
+    // كل زوج إحداثيات (القديم المشترك وGPS والمدينة) زوج
+    // واحد دائمًا، فنصف زوج أو قيمة خارج المدى ملف معبث به.
+    for (final (lat, lng) in [
+      (settings.latitude, settings.longitude),
+      (settings.gpsLatitude, settings.gpsLongitude),
+      (settings.cityLatitude, settings.cityLongitude),
+    ]) {
+      if ((lat == null) != (lng == null) ||
+          (lat != null && (!lat.isFinite || lat < -90 || lat > 90)) ||
+          (lng != null && (!lng.isFinite || lng < -180 || lng > 180))) {
+        throw const _Corrupt();
+      }
     }
 
     final records = <PrayerRecord>[];
@@ -276,10 +280,11 @@ class IwanBackup {
           : _moment(entry['prayedAtMs']);
       final mosque = _bool(entry['mosque']);
       // اتساق السجل مع يومه ومع لحظة التصدير كما ينتجه
-      // التطبيق: لا تسجيل ليوم قادم، ووقتا الأذان والأداء
-      // حول يوم السجل (عشاء بعد منتصف الليل في خطوط عرض
-      // عالية، وتسجيل من إشعار في صباح اليوم التالي، واختلاف
-      // منطقة زمنية)، وغير المؤدّاة لا وقت أداء لها ولا مسجد.
+      // التطبيق: لا تسجيل ليوم قادم، ووقت الأذان حول يوم
+      // السجل (عشاء بعد منتصف الليل في خطوط عرض عالية،
+      // واختلاف منطقة زمنية)، ووقت الأداء لحظة تسجيل قد
+      // تتأخر أيامًا (لمس إشعار باقٍ في الدرج، أو تحرير يوم
+      // سابق)، وغير المؤدّاة لا وقت أداء لها ولا مسجد.
       // عشاء الليلة المجدولة بعد لحظة تصدير صباحية مشروعة
       // ضمن الهامش.
       _requireDateKeyNotAfterExport(dateKey, exportedAt);
@@ -287,8 +292,7 @@ class IwanBackup {
       _requireNotAfterExport(scheduledAt, exportedAt);
       if (!prayed && (prayedAt != null || mosque)) throw const _Corrupt();
       if (prayedAt != null) {
-        _requireMomentNearDateKey(prayedAt, dateKey);
-        _requireNotAfterExport(prayedAt, exportedAt);
+        _requireRegistrationMoment(prayedAt, dateKey, exportedAt);
       }
       records.add(
         PrayerRecord(
@@ -445,11 +449,11 @@ class IwanBackup {
       final dateKey = _dateKey(entry['dateKey']);
       final recordedAt = _moment(entry['recordedAtMs']);
       // التسجيل يقع داخل فترته (بهامش منتصف الليل والمنطقة
-      // الزمنية) ولحظته حول يومه، فلا فترة قادمة ولا يوم
-      // بعيد عن فترته. مفتاح صيام يومه هو يوم التسجيل نفسه.
+      // الزمنية)، فلا فترة قادمة ولا يوم بعيد عن فترته.
+      // لحظة التسجيل نفسها قد تتأخر عن يومها (تسجيل رجعي).
+      // مفتاح صيام يومه هو يوم التسجيل نفسه.
       _requireDateKeyNotAfterExport(dateKey, exportedAt);
-      _requireNotAfterExport(recordedAt, exportedAt);
-      _requireMomentNearDateKey(recordedAt, dateKey);
+      _requireRegistrationMoment(recordedAt, dateKey, exportedAt);
       final day = _dateOfKey(dateKey);
       if (_dayGap(period.start, day) < -_slackDays ||
           _dayGap(day, period.end) < -_slackDays) {
@@ -509,8 +513,7 @@ class IwanBackup {
         }
         final recordedAt = _moment(entry['recordedAtMs']);
         _requireDateKeyNotAfterExport(dateKey, exportedAt);
-        _requireNotAfterExport(recordedAt, exportedAt);
-        _requireMomentNearDateKey(recordedAt, dateKey);
+        _requireRegistrationMoment(recordedAt, dateKey, exportedAt);
         wirdEntries.add(
           WirdDayEntry(dateKey: dateKey, pages: pages, recordedAt: recordedAt),
         );
@@ -533,8 +536,7 @@ class IwanBackup {
         }
         final recordedAt = _moment(entry['recordedAtMs']);
         _requireDateKeyNotAfterExport(dateKey, exportedAt);
-        _requireNotAfterExport(recordedAt, exportedAt);
-        _requireMomentNearDateKey(recordedAt, dateKey);
+        _requireRegistrationMoment(recordedAt, dateKey, exportedAt);
         sunnahCheckIns.add(
           SunnahCheckIn(
             dateKey: dateKey,
@@ -652,6 +654,24 @@ class IwanBackup {
     if (_dayGap(_dateOfKey(dateKey), moment).abs() > _slackDays) {
       throw const _Corrupt();
     }
+  }
+
+  /// لحظة تسجيل فعل للمستخدم (أداء صلاة أو تسجيل عبادة):
+  /// لا تسبق يومها المسجل إلا ضمن الهامش، ولا تأتي بعد
+  /// لحظة التصدير إلا ضمنه، لكنها قد تتأخر عن يومها بلا
+  /// حدّ مشروع: لمس «صلّيت» على إشعار باقٍ في الدرج بعد
+  /// أيام، وتحرير يوم سابق، وتسجيل عبادة رجعيًا كلها أفعال
+  /// ينتجها التطبيق نفسه. قيدها حول يومها كان يرفض نسخة
+  /// صدّرها التطبيق، فلا يُستورد ما صُدّر.
+  static void _requireRegistrationMoment(
+    DateTime moment,
+    String dateKey,
+    DateTime exportedAt,
+  ) {
+    if (_dayGap(_dateOfKey(dateKey), moment) < -_slackDays) {
+      throw const _Corrupt();
+    }
+    _requireNotAfterExport(moment, exportedAt);
   }
 
   /// رقم إعادة الإضافة في مفتاح مصدر إضافة تلقائية مطابق

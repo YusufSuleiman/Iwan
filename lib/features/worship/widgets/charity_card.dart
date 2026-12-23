@@ -114,14 +114,17 @@ class _CharityCard extends StatelessWidget {
                   settings.copyWith(charityMonthDay: value),
                 ),
               ),
-            const SizedBox(height: 12),
-            Text(
-              'أتممتها في ${formatNumber(continuity, numerals)} من آخر '
-              '${formatNumber(8, numerals)} ${weekly ? 'أسابيع' : 'شهور'}.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            // لا استمرارية بصفر لمستخدم لم يسجّل بعد.
+            if (history.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'أتممتها في ${formatNumber(continuity, numerals)} من آخر '
+                '${formatNumber(8, numerals)} ${weekly ? 'أسابيع' : 'شهور'}.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
+            ],
             if (history.isNotEmpty) ...[
               const SizedBox(height: 8),
               Wrap(
@@ -132,7 +135,10 @@ class _CharityCard extends StatelessWidget {
                     Chip(
                       avatar: const Icon(Icons.check, size: 16),
                       label: Text(
-                        formatDayLabel(DateTime.parse(entry.dateKey), numerals),
+                        formatDayLabel(
+                          tryDateFromKey(entry.dateKey) ?? today,
+                          numerals,
+                        ),
                       ),
                     ),
                 ],

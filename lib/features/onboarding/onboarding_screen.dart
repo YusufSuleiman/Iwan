@@ -46,6 +46,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _busy = true;
       _locationMessage = null;
     });
+    void message(String text) {
+      if (mounted) setState(() => _locationMessage = text);
+    }
+
     try {
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
@@ -54,28 +58,32 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever ||
           !await Geolocator.isLocationServiceEnabled()) {
-        setState(() {
-          _locationMessage =
-              'تعذّر استخدام الموقع الآن؛ اختر مدينتك يدويًا '
-              'أو أكمل بالقاهرة مؤقتًا.';
-        });
+        message(
+          'تعذّر استخدام الموقع الآن؛ اختر مدينتك يدويًا '
+          'أو أكمل بالقاهرة مؤقتًا.',
+        );
         return;
       }
-      final position = await Geolocator.getCurrentPosition();
+      // مهلة صريحة حتى لا يعلّق التحديد بلا نهاية.
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+      if (!mounted) return;
       setState(() {
         _draft = _draft.copyWith(
           locationMode: LocationMode.gps,
-          latitude: position.latitude,
-          longitude: position.longitude,
+          gpsLatitude: position.latitude,
+          gpsLongitude: position.longitude,
         );
         _locationMessage = 'تم تحديد موقعك بنجاح.';
       });
     } catch (_) {
-      setState(() {
-        _locationMessage =
-            'تعذّر تحديد الموقع الآن؛ اختر مدينتك يدويًا '
-            'أو أكمل بالقاهرة مؤقتًا.';
-      });
+      message(
+        'تعذّر تحديد الموقع الآن؛ اختر مدينتك يدويًا '
+        'أو أكمل بالقاهرة مؤقتًا.',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -258,7 +266,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _locationPage(ThemeData theme) {
     final city = cityForSettings(_draft);
     final usingGps =
-        _draft.locationMode == LocationMode.gps && _draft.hasCoordinates;
+        _draft.locationMode == LocationMode.gps && _draft.hasGpsCoordinates;
     return _pageShell(
       theme: theme,
       icon: Icons.mosque_outlined,

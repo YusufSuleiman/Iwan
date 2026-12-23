@@ -72,25 +72,42 @@ enum AutoAddUndoAvailability {
 AutoAddUndoAvailability autoAddUndoAvailability(
   List<QadaMovement> movements,
   QadaMovement movement,
+) => autoAddUndoAvailabilities(movements)[movement]!;
+
+/// توفّر التراجع عن كل حركة في [movements] بمسح واحد،
+/// لشاشة تعرض السجل كله: استدعاء [autoAddUndoAvailability]
+/// لكل حركة يعيد مسح السجل وحساب الأرصدة كل مرة، فيصير
+/// بناء الشاشة تربيعيًا في عدد الحركات (آلاف الإضافات بعد
+/// غياب طويل). هنا تُجمع التراجعات والأرصدة مرة واحدة.
+Map<QadaMovement, AutoAddUndoAvailability> autoAddUndoAvailabilities(
+  List<QadaMovement> movements,
 ) {
-  if (!movement.isAutoAdd) return AutoAddUndoAvailability.notAutoAdd;
-  final undone = movements.any((m) {
-    final key = m.sourceKey;
-    if (key == null || !key.contains(':undo:')) return false;
-    // حركة التراجع تحمل معرّف الإضافة في آخر مفتاحها، وتبدأ
-    // بمفتاح مصدرها؛ أيٌّ منهما يكفي إن غاب الآخر (بذور
-    // اختبار بلا معرّفات مثلًا).
-    if (movement.id != null && key.split(':undo:').last == '${movement.id}') {
-      return true;
-    }
-    final source = movement.sourceKey;
-    return source != null && key.startsWith('$source:undo:');
-  });
-  if (undone) return AutoAddUndoAvailability.alreadyUndone;
-  if (QadaBalances.fromMovements(movements)[movement.prayer] < 1) {
-    return AutoAddUndoAvailability.balanceZero;
+  // حركة التراجع تحمل معرّف الإضافة في آخر مفتاحها، وتبدأ
+  // بمفتاح مصدرها؛ أيٌّ منهما يكفي إن غاب الآخر (بذور
+  // اختبار بلا معرّفات مثلًا).
+  final undoneIds = <String>{};
+  final undoneSources = <String>{};
+  for (final movement in movements) {
+    final key = movement.sourceKey;
+    if (key == null) continue;
+    final marker = key.indexOf(':undo:');
+    if (marker < 0) continue;
+    undoneSources.add(key.substring(0, marker));
+    undoneIds.add(key.substring(marker + ':undo:'.length));
   }
-  return AutoAddUndoAvailability.available;
+  final balances = QadaBalances.fromMovements(movements);
+  return {
+    for (final movement in movements)
+      movement: !movement.isAutoAdd
+          ? AutoAddUndoAvailability.notAutoAdd
+          : (movement.id != null && undoneIds.contains('${movement.id}')) ||
+                (movement.sourceKey != null &&
+                    undoneSources.contains(movement.sourceKey))
+          ? AutoAddUndoAvailability.alreadyUndone
+          : balances[movement.prayer] < 1
+          ? AutoAddUndoAvailability.balanceZero
+          : AutoAddUndoAvailability.available,
+  };
 }
 
 /// أرصدة القضاء المشتقة من سجل الحركة.

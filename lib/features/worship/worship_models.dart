@@ -10,7 +10,7 @@
 // لا مبالغ صدقة إطلاقًا: تم / لم يتم فقط.
 import '../prayer_times/prayer_models.dart';
 import '../records/prayer_record.dart'
-    show dateKeyOf, dateFromKey, addCalendarDays;
+    show dateKeyOf, tryDateFromKey, addCalendarDays;
 import 'hijri.dart';
 
 enum WorshipType {
@@ -174,21 +174,51 @@ bool isDone(
   String periodKey,
 ) => checkIns.any((c) => c.type == type && c.periodKey == periodKey && c.done);
 
+/// هل تمّت صدقة الفترة التي يقع فيها [date] بأي إيقاع؟
+/// تبديل الإيقاع أسبوعي/شهري لا يمحو «تمّت» الفترة الحالية:
+/// تسجيلها بمفتاح الإيقاع الآخر يُحتسب كما هو.
+bool charityDoneForDate(List<WorshipCheckIn> checkIns, DateTime date) =>
+    isDone(checkIns, WorshipType.charity, charityWeekKey(date)) ||
+    isDone(checkIns, WorshipType.charity, charityMonthKey(date));
+
+/// هل تمّت صدقة فترة [start]..[end] (شاملة)؟ بتسجيل فعلي
+/// يومه داخلها، أيًا كان إيقاع تسجيله — فتسجيل شهري واحد
+/// يُحتسب لأسبوع يومه فقط لا لأسابيع الشهر كلها، وتسجيل
+/// أسبوعي يُحتسب لشهره. (يوم التسجيل داخل فترته دائمًا:
+/// التطبيق يسجّل اليوم الحالي، والنسخة تتحقق من التطابق.)
+bool charityDoneInRange(
+  List<WorshipCheckIn> checkIns,
+  DateTime start,
+  DateTime end, {
+  String? periodKey,
+}) {
+  final startKey = dateKeyOf(start);
+  final endKey = dateKeyOf(end);
+  return checkIns.any(
+    (c) =>
+        c.type == WorshipType.charity &&
+        c.done &&
+        (c.periodKey == periodKey ||
+            (tryDateFromKey(c.dateKey) != null &&
+                c.dateKey.compareTo(startKey) >= 0 &&
+                c.dateKey.compareTo(endKey) <= 0)),
+  );
+}
+
 /// عدد أيام الصيام المسجلة في شهر ميلادي (للهدف الشهري).
 int fastingDoneInMonth(List<WorshipCheckIn> checkIns, int year, int month) {
   final prefix = 'fasting:day:$year-${month.toString().padLeft(2, '0')}-';
-  return checkIns
-      .where(
-        (c) =>
-            c.type == WorshipType.fasting &&
-            c.done &&
-            c.periodKey.startsWith(prefix),
-      )
-      .length;
+  return checkIns.where((c) {
+    if (c.type != WorshipType.fasting || !c.done) return false;
+    if (!c.periodKey.startsWith(prefix)) return false;
+    // مفتاح قصير أو يوم مستحيل لا يُحتسب ولا يُسقط الحساب.
+    return tryDateFromKey(c.periodKey.substring('fasting:day:'.length)) != null;
+  }).length;
 }
 
 /// استمرارية هادئة: كم فترة صدقة أُتمّت من آخر [periods] فترة
-/// (شاملة الحالية) دون لغة سلاسل عقابية.
+/// (شاملة الحالية) دون لغة سلاسل عقابية. التسجيل بأي إيقاع
+/// يُحتسب (انظر [charityDoneInRange]).
 int charityDoneInLastPeriods(
   List<WorshipCheckIn> checkIns,
   DateTime today,
@@ -198,14 +228,22 @@ int charityDoneInLastPeriods(
   var count = 0;
   var cursor = _dayOnly(today);
   for (var i = 0; i < periods; i++) {
-    if (isDone(
+    final weekly = settings.charityCadence == CharityCadence.weekly;
+    final start = weekly
+        ? weekStartOf(cursor)
+        : DateTime(cursor.year, cursor.month, 1);
+    final end = weekly
+        ? addCalendarDays(start, 6)
+        : DateTime(cursor.year, cursor.month + 1, 0);
+    if (charityDoneInRange(
       checkIns,
-      WorshipType.charity,
-      charityPeriodKey(cursor, settings),
+      start,
+      end,
+      periodKey: charityPeriodKey(cursor, settings),
     )) {
       count++;
     }
-    cursor = settings.charityCadence == CharityCadence.weekly
+    cursor = weekly
         ? addCalendarDays(cursor, -7)
         : DateTime(cursor.year, cursor.month - 1, 1);
   }
@@ -213,6 +251,7 @@ int charityDoneInLastPeriods(
 }
 
 /// عدد أيام الصيام المسجلة خلال آخر [weeks] أسبوعًا (شاملًا اليوم).
+/// مفاتيح تالفة أو قصيرة تُتخطى ولا تُسقط الحساب.
 int fastingDoneInLastWeeks(
   List<WorshipCheckIn> checkIns,
   DateTime today, {
@@ -224,19 +263,38 @@ int fastingDoneInLastWeeks(
   final todayKey = dateKeyOf(today);
   return checkIns.where((c) {
     if (c.type != WorshipType.fasting || !c.done) return false;
-    final day = c.periodKey.substring('fasting:day:'.length);
+    const prefix = 'fasting:day:';
+    if (!c.periodKey.startsWith(prefix)) return false;
+    final day = c.periodKey.substring(prefix.length);
+    if (tryDateFromKey(day) == null) return false;
     return day.compareTo(startKey) >= 0 && day.compareTo(todayKey) <= 0;
   }).length;
 }
 
 /// تاريخ مفتاح فترة صدقة لعرض التاريخ (بداية الفترة).
+/// مفتاح تالف («charity:week:garbage») يعيد null ولا يرمي.
 DateTime? charityPeriodStart(String periodKey) {
   if (periodKey.startsWith('charity:week:')) {
-    return dateFromKey(periodKey.substring('charity:week:'.length));
+    return tryDateFromKey(periodKey.substring('charity:week:'.length));
   }
   if (periodKey.startsWith('charity:month:')) {
-    final parts = periodKey.substring('charity:month:'.length).split('-');
-    return DateTime(int.parse(parts[0]), int.parse(parts[1]), 1);
+    final match = RegExp(r'^(\d{4})-(\d{2})$')
+        .firstMatch(periodKey.substring('charity:month:'.length));
+    if (match == null) return null;
+    final month = int.parse(match.group(2)!);
+    if (month < 1 || month > 12) return null;
+    return DateTime(int.parse(match.group(1)!), month, 1);
   }
   return null;
+}
+
+/// هل مفتاح فترة صالح لنوعه؟ لتصفية الصفوف التالفة عند
+/// القراءة من القاعدة بدل إعادة تسميتها أو إسقاط الحسابات.
+bool isValidPeriodKey(WorshipType type, String periodKey) {
+  return switch (type) {
+    WorshipType.charity => charityPeriodStart(periodKey) != null,
+    WorshipType.fasting =>
+      periodKey.startsWith('fasting:day:') &&
+          tryDateFromKey(periodKey.substring('fasting:day:'.length)) != null,
+  };
 }

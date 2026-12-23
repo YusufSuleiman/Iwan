@@ -220,8 +220,10 @@ void main() {
       // المقام من بداية الفترة لأن التتبع أقدم منها.
       expect(summary.trackedDays, 30);
       expect(summary.done, 7 + 2 + 2);
-      expect(summary.possible, 30 * 7);
-      expect(summary.percent, closeTo(11 / 210 * 100, 0.001));
+      // اليوم بلا مواقيت: مقامه المسجل تمّ فقط، لا سبع كاملة
+      // من منتصف الليل تعاقب سنن لم يدخل وقتها.
+      expect(summary.possible, 29 * 7 + 2);
+      expect(summary.percent, closeTo(11 / 205 * 100, 0.001));
       expect(summary.rawatibDone, 5 + 2 + 1);
       expect(summary.completeDays, 1);
       expect(summary.perItem[SunnahItem.fajrBefore], 3);
@@ -235,8 +237,10 @@ void main() {
         days: 30,
       );
       expect(summary.trackedDays, 2);
-      expect(summary.possible, 14);
-      expect(summary.percent, closeTo(1 / 14 * 100, 0.001));
+      // يوم البدء من أول سنة سُجّلت (الضحى: ست سنن)، واليوم
+      // بلا مواقيت ولا تسجيل خارج المقام.
+      expect(summary.possible, 6);
+      expect(summary.percent, closeTo(1 / 6 * 100, 0.001));
 
       final empty = computeSunnahStats(const [], now, days: 30);
       expect(empty.hasData, isFalse);

@@ -136,8 +136,11 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             SimpleDateFormat("HH:mm", Locale.US).format(ms),
         )
         fun remaining(untilMs: Long): String {
-            val minutes = ((untilMs - System.currentTimeMillis()) / 60_000)
+            val diffMs = (untilMs - System.currentTimeMillis())
                 .coerceAtLeast(0)
+            // أقل من دقيقة لا تُعرض «٠ دقيقة».
+            if (diffMs < 60_000) return "أقل من دقيقة"
+            val minutes = diffMs / 60_000
             return if (minutes >= 60) {
                 num("%d:%02d".format(minutes / 60, minutes % 60))
             } else {
@@ -190,8 +193,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_progress, View.GONE)
             views.setTextViewText(
                 R.id.widget_detail,
-                if (snapshot.next != null) {
-                    "${PRAYER_NAMES[snapshot.next]} ${clock(snapshot.nextTime!!)}" +
+                if (snapshot.next != null && snapshot.nextTime != null) {
+                    "${PRAYER_NAMES[snapshot.next]} ${clock(snapshot.nextTime)}" +
                         " • بعد ${remaining(snapshot.nextTime)}"
                 } else {
                     "افتح التطبيق لتحديث المواقيت"
@@ -199,11 +202,13 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        if (snapshot.current != null && snapshot.next != null) {
+        if (snapshot.current != null && snapshot.next != null &&
+            snapshot.nextTime != null
+        ) {
             views.setViewVisibility(R.id.widget_next_line, View.VISIBLE)
             views.setTextViewText(
                 R.id.widget_next_line,
-                "التالية ${PRAYER_NAMES[snapshot.next]} ${clock(snapshot.nextTime!!)}",
+                "التالية ${PRAYER_NAMES[snapshot.next]} ${clock(snapshot.nextTime)}",
             )
         } else {
             views.setViewVisibility(R.id.widget_next_line, View.GONE)
@@ -303,8 +308,13 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             }
         }
         if (next == null && tomorrowDay != null) {
-            next = "fajr"
-            nextTime = timeOf(tomorrowDay, "fajr")
+            // يوم غد بلا فجر في الجدول: لا تالية بلا وقت،
+            // فلا يسقط البناء على nextTime!!.
+            val fajr = timeOf(tomorrowDay, "fajr")
+            if (fajr != null) {
+                next = "fajr"
+                nextTime = fajr
+            }
         }
 
         val prayed = todayDay.optJSONArray("prayed")

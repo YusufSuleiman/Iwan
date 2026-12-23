@@ -158,7 +158,7 @@ class _WeeklySummaryCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'هذا الأسبوع',
+                    'آخر ${formatNumber(7, numerals)} أيام',
                     style: theme.textTheme.titleMedium,
                   ),
                 ),
@@ -176,10 +176,10 @@ class _WeeklySummaryCard extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 delta.abs() < 0.5
-                    ? 'مثل الأسبوع السابق تقريبًا'
+                    ? 'مثل الأيام السبعة السابقة تقريبًا'
                     : delta > 0
-                    ? '+${formatNumber(delta.round(), numerals)} نقطة عن الأسبوع السابق'
-                    : '−${formatNumber(delta.abs().round(), numerals)} نقطة عن الأسبوع السابق',
+                    ? '+${formatNumber(delta.round(), numerals)} نقطة عن الأيام السبعة السابقة'
+                    : '−${formatNumber(delta.abs().round(), numerals)} نقطة عن الأيام السبعة السابقة',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -235,7 +235,13 @@ class _SummaryGrid extends StatelessWidget {
       ('في وقتها', stats.onTimeCount, scheme.primary),
       ('متأخرة', stats.lateCount, amber),
       ('فائتة', stats.missedCount, scheme.error),
-      ('غير مسجلة', stats.unrecorded, scheme.outlineVariant),
+      if (stats.pendingCount > 0)
+        ('لم يخرج وقتها', stats.pendingCount, scheme.outline),
+      if (stats.beforeTimeCount > 0)
+        ('قبل وقتها', stats.beforeTimeCount, scheme.secondary),
+      // لون بتباين واضح من عائلة الثيم، لا outlineVariant
+      // شبه المختفي على البطاقة.
+      ('غير مسجلة', stats.unrecorded, IwanPalette.of(context).unrecorded),
     ];
     return Column(
       children: [

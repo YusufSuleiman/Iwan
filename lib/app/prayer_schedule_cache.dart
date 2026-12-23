@@ -42,20 +42,25 @@ class PrayerScheduleCache {
         '${settings.apiCacheSignature}|${settings.source.name}'
         '|${settings.adjustments}';
     if (_historySignature == signature) return;
-    _historySignature = signature;
     final now = DateTime.now();
     final months = <PrayerMonthResult>[];
     for (final back in [2, 1]) {
       final target = DateTime(now.year, now.month - back);
       try {
-        months.add(
-          await _prayerRepository.month(target.year, target.month, settings),
+        final result = await _prayerRepository.month(
+          target.year,
+          target.month,
+          settings,
         );
+        if (result.days.isNotEmpty) months.add(result);
       } catch (_) {
-        // شهر بلا مواقيت: سجلاته تُصنَّف بالاحتياط.
+        // شهر بلا مواقيت: سجلاته تُصنَّف بالاحتياط مؤقتًا.
       }
     }
     _historyMonths = months;
+    // البصمة تُختم بعد نجاح الجلب كاملًا فقط: فشل شهر لا
+    // يُجمَّد طوال الجلسة، والمحاولة التالية تعيد الجلب.
+    _historySignature = months.length == 2 ? signature : null;
   }
 
   /// مواقيت شهر تقويم بعينه، مع إعادة استعمال الشهر الحالي

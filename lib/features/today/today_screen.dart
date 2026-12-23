@@ -77,7 +77,7 @@ class _TodayScreenState extends State<TodayScreen> {
         builder: (context, _) {
           final settings = state.settings;
           final today = state.dayFor(_now);
-          final tomorrow = state.dayFor(_now.add(const Duration(days: 1)));
+          final tomorrow = state.dayFor(addCalendarDays(_now, 1));
           _tomorrow = tomorrow;
           final next = today == null ? null : _nextPrayer(today, tomorrow);
           final current = today == null ? null : _currentPrayer(today);
@@ -314,7 +314,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 // السنن أسفل الفرائض ولا تظهر أصلًا إلا مفعّلة.
                 if (settings.sunnahEnabled) ...[
                   const SizedBox(height: 20),
-                  SunnahCard(state: state, date: _now),
+                  SunnahCard(state: state, date: _now, times: today.times),
                 ],
               ],
             ],

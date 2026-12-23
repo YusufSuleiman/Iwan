@@ -1,5 +1,22 @@
 part of 'app_state.dart';
 
+/// هامش ساعة صغير: علامة مزامنة بعد الآن بهذا القدر انحراف
+/// ساعة عابر لا علامة مستقبلية من ساعة مقدَّمة ثم صُحّحت.
+const _futureMarkerSlack = Duration(minutes: 5);
+
+/// نافذة إعادة التخطيط عند علامة مستقبلية: لا نعرف لحظة
+/// آخر مزامنة حقيقية، فنعيد تخطيط آخر ٣٥ يومًا. مفاتيح
+/// المصدر والسجلات المؤدّاة تمنع الازدواج والظلم، والنافذة
+/// محدودة حتى لا تُبعث إضافات حذفها المستخدم قديمًا ولا
+/// تُجلب شهور سنوات لجلسة تصحيح ساعة واحدة.
+const _futureMarkerReplanDays = 35;
+
+/// سقف جلب شهور الغياب بالتوازي: متسلسلًا كان كل شهر
+/// بمهلة شبكة كاملة يحجب التحديث والجدولة وبوابة
+/// التحوّلات، وبلا سقف يغرق الشبكة والمنصة بطلبات غياب
+/// سنوات دفعة واحدة. أربعة توازن بينهما.
+const _catchUpFetchConcurrency = 4;
+
 /// نتيجة إلغاء إضافة تلقائية عند تسجيل صلاتها مؤدّاة، حتى
 /// تقول الواجهة ما حدث فعلًا لا نجاحًا مفترضًا.
 enum AutoQadaUndoOutcome {
@@ -29,13 +46,18 @@ extension AppStateQada on AppState {
   Future<void> loadQada() async {
     try {
       _qadaMovements = await _repositories.qada.movements();
-    } catch (_) {
-      _qadaMovements = const [];
+      _failedLoads.remove('qada');
+    } catch (e, stack) {
+      logAppError('تحميل سجل القضاء', e, stack);
+      _failedLoads.add('qada');
     }
     _notifyListeners();
   }
 
-  Future<void> addQadaBalances(
+  Future<void> addQadaBalances(Map<PrayerId, int> amounts, {String? note}) =>
+      _serialized(() => _addQadaBalances(amounts, note: note));
+
+  Future<void> _addQadaBalances(
     Map<PrayerId, int> amounts, {
     String? note,
   }) async {
@@ -46,20 +68,29 @@ extension AppStateQada on AppState {
 
   /// خصم صلاة قضاء؛ يعيد الحركة للتراجع.
   /// يرمي [QadaBalanceException] إن كان الرصيد صفرًا.
-  Future<QadaMovement> deductQada(PrayerId prayer) async {
+  Future<QadaMovement> deductQada(PrayerId prayer) =>
+      _serialized(() => _deductQada(prayer));
+
+  Future<QadaMovement> _deductQada(PrayerId prayer) async {
     final movement = await _repositories.qada.deduct(prayer);
     await loadQada();
     await rescheduleReminders();
     return movement;
   }
 
-  Future<void> adjustQada(PrayerId prayer, int delta, {String? note}) async {
+  Future<void> adjustQada(PrayerId prayer, int delta, {String? note}) =>
+      _serialized(() => _adjustQada(prayer, delta, note: note));
+
+  Future<void> _adjustQada(PrayerId prayer, int delta, {String? note}) async {
     await _repositories.qada.adjust(prayer, delta, note: note);
     await loadQada();
     await rescheduleReminders();
   }
 
-  Future<void> deleteQadaMovement(int id) async {
+  Future<void> deleteQadaMovement(int id) =>
+      _serialized(() => _deleteQadaMovement(id));
+
+  Future<void> _deleteQadaMovement(int id) async {
     await _repositories.qada.deleteMovement(id);
     await loadQada();
     await rescheduleReminders();
@@ -73,15 +104,37 @@ extension AppStateQada on AppState {
   /// إقرار المستخدم برسالة فوائت فترة الغياب بعد عرضها:
   /// يُخصم العدد المعروض فقط، فما أُضيف أثناء عرضها يبقى
   /// لرسالة تالية ولا يضيع ولا يتكرر المعروض.
-  Future<void> acknowledgeAutoQadaCatchUpNotice(int count) async {
-    if (count <= 0 || _autoQadaCatchUpNoticeCount == 0) return;
-    _autoQadaCatchUpNoticeCount = count >= _autoQadaCatchUpNoticeCount
-        ? 0
-        : _autoQadaCatchUpNoticeCount - count;
-    await _preferences.saveAutoQadaCatchUpNoticeCount(
-      _autoQadaCatchUpNoticeCount,
-    );
-    _notifyListeners();
+  Future<void> acknowledgeAutoQadaCatchUpNotice(int count) =>
+      _serialized(() async {
+        if (count <= 0 || _autoQadaCatchUpNoticeCount == 0) return;
+        _autoQadaCatchUpNoticeCount = count >= _autoQadaCatchUpNoticeCount
+            ? 0
+            : _autoQadaCatchUpNoticeCount - count;
+        final saved = await _preferences.saveAutoQadaCatchUpNoticeCount(
+          _autoQadaCatchUpNoticeCount,
+        );
+        // فشل الحفظ لا يبتلع الإقرار: يُعاد حفظه في المزامنة
+        // التالية، ولا تتقدم علامة المزامنة ما دام معلّقًا.
+        // وإن أُغلق التطبيق قبل إعادة الحفظ عادت الرسالة عند
+        // الفتح؛ تكرار أهون من ضياع، والكتابة الدائمة هي
+        // التي فشلت أصلًا فلا سبيل لضمان غير ذلك.
+        _pendingNoticeCountPersist = saved ? null : _autoQadaCatchUpNoticeCount;
+        _notifyListeners();
+      });
+
+  /// إعادة حفظ ما فشل من رسالة فوائت أو مسح مؤجّلها، في
+  /// بداية كل مزامنة. نجاحه يحرّر تقدّم علامة المزامنة.
+  Future<void> _retryPendingNoticePersistence() async {
+    final pending = _pendingNoticeCountPersist;
+    if (pending != null &&
+        await _preferences.saveAutoQadaCatchUpNoticeCount(pending)) {
+      _pendingNoticeCountPersist = null;
+    }
+    if (_deferredClearPending &&
+        _autoQadaCatchUpDeferredCount == 0 &&
+        await _preferences.saveAutoQadaCatchUpDeferred(count: 0, since: null)) {
+      _deferredClearPending = false;
+    }
   }
 
   /// مزامنة الإضافة التلقائية: كل صلاة خرج وقتها منذ حدّ
@@ -95,9 +148,13 @@ extension AppStateQada on AppState {
   /// تُجلب مواقيت كل الشهور من شهرها إلى الشهر الحالي بلا
   /// سقف، مع سجلات تلك الفترة كلها حتى لا تُضاف صلاة
   /// مسجّلة مؤدّاة قديمًا خارج نافذة السجلات المحمّلة.
-  /// فشل جلب شهر أو نقصه لا يقدّم علامة آخر مزامنة فوقه:
-  /// تقف عند بداية أول شهر فاشل، فتُعاد محاولته وما بعده
-  /// في المزامنة التالية دون ازدواج بفضل مفاتيح المصدر.
+  /// فشل جلب شهر أو نقصه لا يقدّم علامة آخر مزامنة فوق
+  /// أول يوم ناقص فعليًا: تقف عنده لا عند بداية شهره،
+  /// فشهر ناقص هو شهر العلامة لا يجمّدها ولا رسالة الغياب
+  /// للأبد، ويُعاد جلب الناقص في المزامنة التالية دون
+  /// ازدواج بفضل مفاتيح المصدر. ورسالة الغياب لا تُؤجَّل
+  /// إلا مرة واحدة لفشل جلب عابر؛ فإن بقي النقص في
+  /// المزامنة التالية ظهرت بما أُضيف فعلًا.
   /// وحدّ التفعيل محترم دائمًا: صلوات يوم الإعداد قبل
   /// لحظته لا تُضاف، كما قرر يوسف.
   ///
@@ -105,31 +162,39 @@ extension AppStateQada on AppState {
   /// الماضي بثقة، فتبقى المزامنة الأولى على نافذة الشهر
   /// السابق والحالي كما كانت وتُنشئ العلامة؛ الغياب بعدها
   /// يُغطى كاملًا مهما طال.
-  Future<int> syncAutoQada({DateTime? now}) {
-    // تسلسل المزامنات: عودة بعد غياب قد تجلب شهورًا كثيرة،
-    // فلا تتداخل مع مزامنة مؤقّت أو عودة للمقدمة أثناءها.
-    final result = _autoQadaSyncQueue.then((_) => _syncAutoQadaOnce(now: now));
-    _autoQadaSyncQueue = result.then<void>(
-      (_) {},
-      onError: (Object error, StackTrace stack) {},
-    );
-    return result;
-  }
+  Future<int> syncAutoQada({DateTime? now}) =>
+      // بوابة التحوّلات الواحدة: مزامنة عودة طويلة لا
+      // تتداخل مع استيراد أو تسجيل أو مزامنة مؤقّت.
+      _serialized(() => _syncAutoQadaOnce(now: now));
 
   Future<int> _syncAutoQadaOnce({DateTime? now}) async {
     final since = _autoQadaSince;
     if (since == null) return 0;
-    final at = now ?? DateTime.now();
+    await _retryPendingNoticePersistence();
+    // نقطة التخطيط لا تتجاوز الآن الحقيقي إلا بهامش ساعة
+    // صغير: مزامنة طُلبت قبل استيراد أو تصحيح ساعة وانتظرت
+    // دورها لا تدفع العلامة إلى مستقبلها المفترض فوق
+    // البيانات المستوردة أو الساعة المصححة.
+    final realNow = DateTime.now();
+    var at = now ?? realNow;
+    if (at.isAfter(realNow.add(_futureMarkerSlack))) at = realNow;
     final previousLastSync = _autoQadaLastSyncAt;
     final previousMonthStart = DateTime(at.year, at.month - 1, 1);
+    // حدّ التفعيل نفسه في المستقبل يعني إعدادًا بساعة
+    // مقدَّمة؛ لحظته المسجلة حدّ لا نتجاوزه رجوعًا حتى لا
+    // تُضاف فوائت قبل الإعداد، فلا إعادة تخطيط عندها.
+    final markerInFuture =
+        previousLastSync != null &&
+        previousLastSync.isAfter(at.add(_futureMarkerSlack)) &&
+        !since.isAfter(at);
 
     // نقطة بدء هذه المزامنة وحدّ التخطيط وشهر أول جلب لازم.
     // شهر ما قبل نقطة البدء بيوم لازم لعشاء آخر يوم فيه،
     // فوقتها يخرج بفجر اليوم التالي عبر حدّ الشهر.
-    final DateTime plannerSince;
+    DateTime plannerSince;
     final DateTime noticeAnchor;
     final Duration noticeGap;
-    final DateTime firstRequiredMonth;
+    DateTime firstRequiredMonth;
     if (previousLastSync == null && since.isBefore(previousMonthStart)) {
       // نسخة قديمة بلا علامة: النافذة السابقة نفسها فقط.
       plannerSince = since;
@@ -137,9 +202,22 @@ extension AppStateQada on AppState {
       noticeGap = Duration.zero;
       firstRequiredMonth = previousMonthStart;
     } else {
-      final anchor = previousLastSync != null && previousLastSync.isAfter(since)
+      var anchor = previousLastSync != null && previousLastSync.isAfter(since)
           ? previousLastSync
           : since;
+      if (markerInFuture) {
+        // علامة في المستقبل: ساعة قُدّمت ثم صُحّحت. تركها
+        // يوقف القضاء التلقائي حتى يلحقها الزمن، فلا تُضاف
+        // فوائت أمس. العلامة غير موثوقة، فنعيد تخطيط نافذة
+        // محدودة قبل الآن (انظر _futureMarkerReplanDays)
+        // وتُستبدل العلامة بنتيجة هذه المزامنة ولو رجعت.
+        final replanStart = DateTime(
+          at.year,
+          at.month,
+          at.day - (_futureMarkerReplanDays - 1),
+        );
+        anchor = replanStart.isAfter(since) ? replanStart : since;
+      }
       plannerSince = anchor;
       noticeAnchor = anchor;
       noticeGap = at.isAfter(anchor) ? at.difference(anchor) : Duration.zero;
@@ -153,6 +231,20 @@ extension AppStateQada on AppState {
         dayBeforeAnchor.month,
         1,
       );
+    }
+
+    // إعادة مسح بعد تغيير إعداد مؤثر في المواقيت: نهاية
+    // نافذة قُدّمت إلى قبل آخر مزامنة لا يراها التخطيط منذ
+    // آخر مزامنة أبدًا، فتُمسح الشهرين السابق والحالي منذ
+    // حدّ التفعيل (لا قبله أبدًا) ومفاتيح المصدر تمنع
+    // الازدواج. مرساة رسالة الغياب تبقى آخر مزامنة، فإضافة
+    // قديمة اكتُشفت بالمسح لا تُحسب فوائت غياب.
+    final settingsRescan = _autoQadaSettingsRescanPending;
+    if (settingsRescan) {
+      plannerSince = since;
+      if (previousMonthStart.isBefore(firstRequiredMonth)) {
+        firstRequiredMonth = previousMonthStart;
+      }
     }
 
     final currentMonthStart = DateTime(at.year, at.month, 1);
@@ -193,30 +285,69 @@ extension AppStateQada on AppState {
       ...?_nextMonth?.days,
     ]);
 
-    // جلب شهور الغياب كلها بلا سقف، بالترتيب. فشل شهر لا
-    // يوقف بقية الشهور، لكنه يوقف تقدّم علامة المزامنة عنده.
-    DateTime? firstFailedMonth;
+    // جلب شهور الغياب كلها بلا سقف عددي، لكن بالتوازي
+    // المحدود: متسلسلًا كان غياب سنة بمهلة شبكة لكل شهر
+    // يحجب التحديث والجدولة دقائق. فشل شهر لا يوقف بقية
+    // الشهور، لكنه يوقف تقدّم علامة المزامنة عند أول يوم
+    // ناقص فعليًا (يُحسب بعد الجلب من الأيام المتوفرة).
+    final toFetch = <DateTime>[];
     for (final month in requiredMonths) {
       final loaded = loadedByMonth[monthKey(month)];
       if (loaded != null) {
         includeDays(loaded.days);
         if (_isCompletePrayerMonth(loaded.days, month)) continue;
       }
-      try {
-        final fetched = await _repository.month(
-          month.year,
-          month.month,
-          _settings,
-        );
-        includeDays(fetched.days);
-        if (!_isCompletePrayerMonth(fetched.days, month)) {
-          firstFailedMonth ??= month;
+      toFetch.add(month);
+    }
+    var fetchThrew = false;
+    final fetchedMonths = <PrayerMonthResult>[];
+    var nextFetchIndex = 0;
+    Future<void> fetchWorker() async {
+      while (nextFetchIndex < toFetch.length) {
+        final month = toFetch[nextFetchIndex++];
+        try {
+          fetchedMonths.add(
+            await _repository.month(month.year, month.month, _settings),
+          );
+        } catch (e, stack) {
+          logAppError('جلب شهر لمزامنة القضاء التلقائي', e, stack);
+          fetchThrew = true;
         }
-      } catch (e, stack) {
-        logAppError('جلب شهر لمزامنة القضاء التلقائي', e, stack);
-        firstFailedMonth ??= month;
       }
     }
+
+    await Future.wait([
+      for (var i = 0; i < _catchUpFetchConcurrency && i < toFetch.length; i++)
+        fetchWorker(),
+    ]);
+    for (final fetched in fetchedMonths) {
+      includeDays(fetched.days);
+    }
+
+    // أول يوم ناقص يحجب تقدّم العلامة: يوم مضى (أو اليوم)
+    // بلا مواقيت كاملة، ونوافذ صلواته لم تنتهِ كلها قبل
+    // نقطة البدء. يوم ناقص قبل نقطة البدء عولج في مزامنة
+    // سابقة فلا يجمّد العلامة، ويوم قادم ناقص لا يحجب ما
+    // قبله. العلامة تتقدم إلى بداية هذا اليوم لا بداية
+    // شهره، فلا يجمّد شهر ناقص هو شهر العلامة كل شيء.
+    DateTime? firstBlockingMissingDay;
+    for (final month in requiredMonths) {
+      final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+      for (var day = 1; day <= daysInMonth; day++) {
+        final date = DateTime(month.year, month.month, day);
+        if (date.isAfter(at)) break;
+        if (daysByKey.containsKey(dateKeyOf(date))) continue;
+        final dayEnd = DateTime(date.year, date.month, date.day + 1);
+        if (!dayEnd.isAfter(noticeAnchor)) continue;
+        firstBlockingMissingDay = date;
+        break;
+      }
+      if (firstBlockingMissingDay != null) break;
+    }
+    final candidateWatermark =
+        firstBlockingMissingDay == null || firstBlockingMissingDay.isAfter(at)
+        ? at
+        : firstBlockingMissingDay;
 
     final days = daysByKey.values.toList()
       ..sort((a, b) => a.date.compareTo(b.date));
@@ -306,11 +437,24 @@ extension AppStateQada on AppState {
     if (added > 0) await loadQada();
 
     // رسالة واحدة مجمّعة بعدد ما أُضيف من فترة الغياب،
-    // بالعتبة الموثقة في auto_qada_planner.dart. إن لم
-    // تكتمل المزامنة لفشل شهر، تُحفظ إضافاتها مؤجلة حتى
-    // تكتمل فتظهر الرسالة مرة واحدة بالعدد الكلي، لا
-    // رسالة جزئية ثم أخرى. وتُحفظ الرسالة قبل تقدّم
-    // العلامة حتى لا تضيع بينهما.
+    // بالعتبة الموثقة في auto_qada_planner.dart.
+    //
+    // التأجيل مرة واحدة فقط: فشل جلب شهر عابر يؤجّل الرسالة
+    // للمزامنة التالية حتى تظهر مرة واحدة بالعدد الكلي،
+    // فإن بقي النقص بعدها ظهرت بما أُضيف فعلًا بدل أن
+    // تُحبس للأبد خلف شهر ناقص دائمًا. وشهر ناقص بلا فشل
+    // جلب (أيام مفقودة من المصدر) والعلامة تتقدم إلى أول
+    // يوم ناقص: ما عدا ذلك اليوم معروف، فتظهر الرسالة
+    // الآن، وما يُضاف لاحقًا من اليوم الناقص وحده رسالة
+    // أخرى إن بلغ العتبة.
+    //
+    // ترتيب الحفظ صارم: المؤجّل أولًا نسخة دائمة للعدد،
+    // ثم الرسالة، ثم مسح المؤجّل، ثم العلامة أخيرًا. فشل
+    // أي حفظ يمنع تقدّم العلامة ويبقي ما حُفظ قبله صالحًا
+    // لإعادة الفتح: مؤجّل محفوظ يبعث الرسالة عند الفتح إن
+    // فشل حفظها، ورسالة محفوظة لا تتكرر إن فشل مسح
+    // مؤجّلها لأن المسح يُعاد قبل أي تقدّم. ابتلاع فشل
+    // الحفظ مع تقدّم العلامة كان يضيع الرسالة نهائيًا.
     final candidateByKey = {
       for (final candidate in candidates)
         '${candidate.originDateKey}/${candidate.prayer.name}': candidate,
@@ -320,19 +464,10 @@ extension AppStateQada on AppState {
           candidateByKey['${movement.originDateKey}/${movement.prayer.name}'];
       return candidate != null && candidate.windowEnd.isAfter(noticeAnchor);
     }).length;
-    if (!batchFailed && firstFailedMonth != null) {
-      if (noticeAdded > 0) {
-        if (_autoQadaCatchUpDeferredCount == 0) {
-          _autoQadaCatchUpDeferredSince = noticeAnchor;
-        }
-        _autoQadaCatchUpDeferredCount += noticeAdded;
-        await _preferences.saveAutoQadaCatchUpDeferred(
-          count: _autoQadaCatchUpDeferredCount,
-          since: _autoQadaCatchUpDeferredSince,
-        );
-      }
-    } else if (!batchFailed && !at.isBefore(noticeAnchor)) {
-      final totalNoticeAdded = _autoQadaCatchUpDeferredCount + noticeAdded;
+    final incomplete = firstBlockingMissingDay != null;
+    var persistenceOk = true;
+    if (!batchFailed) {
+      var totalNoticeAdded = _autoQadaCatchUpDeferredCount + noticeAdded;
       final deferredSince = _autoQadaCatchUpDeferredSince;
       final totalGap =
           _autoQadaCatchUpDeferredCount > 0 &&
@@ -340,28 +475,121 @@ extension AppStateQada on AppState {
               at.isAfter(deferredSince)
           ? at.difference(deferredSince)
           : noticeGap;
-      if (shouldNotifyAutoQadaCatchUp(added: totalNoticeAdded, gap: totalGap)) {
-        _autoQadaCatchUpNoticeCount += totalNoticeAdded;
-        await _preferences.saveAutoQadaCatchUpNoticeCount(
-          _autoQadaCatchUpNoticeCount,
-        );
-        _notifyListeners();
+      // إعادة بناء عدد ضاعت رسالته ومؤجّله معًا بفشل حفظين
+      // وإغلاق: مزامنة مكتملة بعد غياب طويل بلا إضافات
+      // جديدة ولا مؤجّل ولا رسالة معلّقة، لكن في السجل
+      // إضافات تلقائية أصلها بعد نقطة البدء. تلك أُضيفت في
+      // مزامنة سابقة لم تتقدم علامتها لفشل الحفظ، فعددها
+      // هو الرسالة الضائعة. لا تُستعمل إلا عند صفر الكل،
+      // حتى لا تُحسب إضافات أُخبر بها من قبل مرة أخرى.
+      if (!incomplete &&
+          totalNoticeAdded == 0 &&
+          totalGap >= autoQadaCatchUpNoticeMinGap &&
+          _autoQadaCatchUpNoticeCount == 0 &&
+          _pendingNoticeCountPersist == null) {
+        totalNoticeAdded = _qadaMovements
+            .where(
+              (movement) =>
+                  movement.isAutoAdd &&
+                  movement.originDateKey != null &&
+                  movement.originDateKey!.compareTo(dateKeyOf(noticeAnchor)) >
+                      0,
+            )
+            .length;
       }
-      if (_autoQadaCatchUpDeferredCount != 0) {
-        _autoQadaCatchUpDeferredCount = 0;
-        _autoQadaCatchUpDeferredSince = null;
-        await _preferences.saveAutoQadaCatchUpDeferred(count: 0, since: null);
+      final showNoticeNow =
+          !incomplete ||
+          _autoQadaCatchUpDeferredCount > 0 ||
+          (!fetchThrew && candidateWatermark.isAfter(noticeAnchor));
+      if (!showNoticeNow) {
+        if (noticeAdded > 0) {
+          if (_autoQadaCatchUpDeferredCount == 0) {
+            _autoQadaCatchUpDeferredSince = noticeAnchor;
+          }
+          _autoQadaCatchUpDeferredCount += noticeAdded;
+          final saved = await _preferences.saveAutoQadaCatchUpDeferred(
+            count: _autoQadaCatchUpDeferredCount,
+            since: _autoQadaCatchUpDeferredSince,
+          );
+          if (saved) {
+            _deferredClearPending = false;
+          } else {
+            persistenceOk = false;
+          }
+        }
+      } else if (!at.isBefore(noticeAnchor)) {
+        if (shouldNotifyAutoQadaCatchUp(
+          added: totalNoticeAdded,
+          gap: totalGap,
+        )) {
+          // المؤجّل بالعدد الكلي أولًا: إن فشل حفظ الرسالة
+          // بعده بعثه عند إعادة الفتح بالعدد نفسه.
+          var deferredSaved = true;
+          if (totalNoticeAdded > _autoQadaCatchUpDeferredCount) {
+            deferredSaved = await _preferences.saveAutoQadaCatchUpDeferred(
+              count: totalNoticeAdded,
+              since: deferredSince ?? noticeAnchor,
+            );
+            // مؤجّل محفوظ الآن نسخة احتياطية: يُمسح بعد
+            // نجاح حفظ الرسالة، ويبقى إن فشل ليبعثها عند
+            // إعادة الفتح. تركه بعد النجاح يكرر الرسالة.
+            if (deferredSaved) _deferredClearPending = true;
+          }
+          _autoQadaCatchUpNoticeCount += totalNoticeAdded;
+          final noticeSaved = await _preferences.saveAutoQadaCatchUpNoticeCount(
+            _autoQadaCatchUpNoticeCount,
+          );
+          _pendingNoticeCountPersist = noticeSaved
+              ? null
+              : _autoQadaCatchUpNoticeCount;
+          _notifyListeners();
+          if (!deferredSaved || !noticeSaved) {
+            // مسح المؤجّل الآن يضيع النسخة الدائمة الوحيدة
+            // للعدد إن فشل حفظ الرسالة، فالمسح مؤجل لنجاحه.
+            persistenceOk = false;
+          }
+        }
+        if (_autoQadaCatchUpDeferredCount != 0 || _deferredClearPending) {
+          _autoQadaCatchUpDeferredCount = 0;
+          _autoQadaCatchUpDeferredSince = null;
+          if (persistenceOk) {
+            final cleared = await _preferences.saveAutoQadaCatchUpDeferred(
+              count: 0,
+              since: null,
+            );
+            if (cleared) {
+              _deferredClearPending = false;
+            } else {
+              persistenceOk = false;
+              _deferredClearPending = true;
+            }
+          }
+        }
       }
     }
 
-    // تقدّم العلامة: إلى الآن إن نجحت الشهور كلها، أو إلى
-    // بداية أول شهر فاشل إن فشل شهر، ولا تراجع أبدًا.
-    if (!batchFailed) {
-      final candidateWatermark = firstFailedMonth ?? at;
-      if (previousLastSync == null ||
-          candidateWatermark.isAfter(previousLastSync)) {
+    // تقدّم العلامة أخيرًا وبعد حفظ متحقق لكل ما قبلها:
+    // إلى الآن إن اكتملت الأيام، أو إلى بداية أول يوم
+    // ناقص فعليًا، ولا تراجع إلا استبدال علامة مستقبلية
+    // غير موثوقة. فشل حفظها يبقي القديمة في الذاكرة
+    // والقرص معًا فتُعاد المحاولة، والإضافات لا تتكرر
+    // بمفاتيح مصدرها.
+    if (!batchFailed &&
+        persistenceOk &&
+        !_deferredClearPending &&
+        _pendingNoticeCountPersist == null) {
+      final shouldAdvance =
+          previousLastSync == null ||
+          candidateWatermark.isAfter(previousLastSync) ||
+          markerInFuture;
+      if (shouldAdvance &&
+          await _preferences.saveAutoQadaLastSyncAt(candidateWatermark)) {
         _autoQadaLastSyncAt = candidateWatermark;
-        await _preferences.saveAutoQadaLastSyncAt(candidateWatermark);
+      }
+      // إعادة المسح اكتملت بشهورها كلها؛ فشل شهر يبقيها
+      // للمزامنة التالية.
+      if (settingsRescan && !fetchThrew && firstBlockingMissingDay == null) {
+        _autoQadaSettingsRescanPending = false;
       }
     }
     _armAutoQadaTimer(days, at);
@@ -392,10 +620,18 @@ extension AppStateQada on AppState {
     if (nextEnd == null) return;
     _autoQadaTimer = Timer(
       nextEnd.difference(now) + const Duration(seconds: 1),
-      () async {
-        await loadRecords();
-        final added = await syncAutoQada();
-        if (added > 0) await rescheduleReminders();
+      () {
+        // المؤقّت يولد داخل منطقة تحوّل المزامنة التي
+        // ضبطته فيرث إذن دخولها؛ التشغيل من المنطقة الجذر
+        // يجعله يمرّ ببوابة التحوّلات فعلًا، فلا تتقاطع
+        // مزامنته مع استيراد جارٍ.
+        Zone.root.run(
+          () => _serialized(() async {
+            await loadRecords();
+            final added = await syncAutoQada();
+            if (added > 0) await rescheduleReminders();
+          }),
+        );
       },
     );
   }
@@ -419,7 +655,10 @@ extension AppStateQada on AppState {
   /// مؤدّاة في اليوم والتقويم والإحصائيات. وقت الأداء وقت
   /// أذانها كما في تحرير يوم سابق، فلا تُصنَّف فائتة لمجرد
   /// تأخر التسجيل عن وقتها.
-  Future<AutoQadaUndoOutcome> resolveAutoQadaAsPrayed(
+  Future<AutoQadaUndoOutcome> resolveAutoQadaAsPrayed(QadaMovement movement) =>
+      _serialized(() => _resolveAutoQadaAsPrayed(movement));
+
+  Future<AutoQadaUndoOutcome> _resolveAutoQadaAsPrayed(
     QadaMovement movement,
   ) async {
     final origin = movement.originDateKey;
@@ -451,7 +690,9 @@ extension AppStateQada on AppState {
         ? null
         : prayerWindowEnd(
             day,
-            dayFor(date.add(const Duration(days: 1))),
+            // الغد تقويميًا: ٢٤ ساعة في يوم الرجوع الشتوي
+            // (٢٥ ساعة) تبقى في التاريخ نفسه.
+            dayFor(addCalendarDays(date, 1)),
             prayer,
           );
     final now = DateTime.now();

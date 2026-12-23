@@ -7,24 +7,43 @@
 // «إلغاء الكل ثم جدولة» فتمحو إحداهما جدولة الأخرى أو تترك
 // خليطًا منهما.
 //
-// لماذا ملف يُنشأ حصريًا لا File.lock؟ قفل Dart على POSIX هو
-// fcntl، وهو مرتبط بالعملية لا بفتحة الملف: isolateان في
-// العملية نفسها لا يتعارضان عليه أصلًا (تحققنا تجريبيًا)،
-// وإغلاق أي واصف يحرّر قفل العملية كلها. وإنشاء مجلد عبر
-// Directory.create لا يصلح أيضًا لأنه لا يرمي إن وجد المجلد.
-// أما File.create(exclusive: true) فإنشاء ذري O_EXCL ينجح
-// لمنشئ واحد فقط، داخل العملية وخارجها، على تخزين التطبيق
-// الخاص (تحققنا من سلوك الثلاثة تجريبيًا).
+// لماذا ملفات لا File.lock؟ قفل Dart على POSIX هو fcntl،
+// وهو مرتبط بالعملية لا بفتحة الملف: isolateان في العملية
+// نفسها لا يتعارضان عليه أصلًا (تحققنا تجريبيًا)، وإغلاق أي
+// واصف يحرّر قفل العملية كلها.
+//
+// الخوارزمية انتخاب لا سرقة: كل متنافس ينشئ ملف مرشّح
+// باسمه الفريد (`<lock>.<pid>-<timestamp>-<counter>`) وينبض
+// وقت تعديله أثناء الانتظار والتنفيذ معًا. الفائز هو صاحب
+// أقدم مرشّح حي (نبضه أحدث من [staleAfter])؛ ومن مات حامله
+// يتقادم مرشّحه فيفوز التالي دون أن يمسّ أحد ملف غيره.
+// الصيغة السابقة كانت تسرق القفل المتقادم بإعادة تسميته،
+// لكن إعادة التسمية بالمسار قد ترحّل قفلًا حيًا أُنشئ بعد
+// فحص التقادم وقبل التسمية، فيدخل حاملان معًا (أثبته اختبار
+// تدقيق بضغط متنافسين). الانتخاب لا ينقل ملف أحد أبدًا،
+// فلا نافذة سباق كهذه.
+//
+// ملف القفل الأساسي نفسه يبقى علامة الحامل الحالي: الفائز
+// ينشئه برمز مالكه وينبضه ويحذفه عند التحرير بعد فحص
+// الرمز. وجوده حديثًا برمز أجنبي يمنع الدخول ولو فزنا في
+// الانتخاب، فتُحترم بقايا نسخة أقدم من التطبيق تعمل أثناء
+// الترقية، ولا يُحذف إلا بعد تقادمه.
 //
 // حدود صريحة:
 // - الانتظار محدود بمهلة؛ عند تجاوزها نكمل دون قفل (السلوك
-//   القديم) بدل تعطيل تسجيل صلاة أو جدولة أطول، لأن حاملًا
-//   حيًا يكمل عادة في ثوانٍ، وحاملًا ميتًا يُسرق قفله بعد
-//   تقادمه (انظر [staleAfter]).
-// - أي خطأ في الوصول إلى ملف القفل (منصة بلا path_provider،
-//   اختبارات) يعني الإكمال دون قفل، لا كسر المسار العادي.
-// - التحرير مضمون بـfinally وبفحص رمز المالك، فلا نحذف قفل
-//   غيرنا إن سُرق قفلنا بعد تقادم طويل.
+//   القديم) بدل تعطيل تسجيل صلاة أو جدولة أطول. استثناء
+//   واحد: إن كان الحاجب مرشّحًا سيموت قريبًا (عمر نبضه
+//   تجاوز [staleAfter] ناقص المهلة، فلا نبض حيًّا بهذا
+//   العمر لأن النبض أسرع بكثير من التقادم) تُمدَّد المهلة
+//   حتى لحظة تقادمه، فيُنتخب التالي مقفلًا بدل أن يكمل كل
+//   المنتظرين معًا بلا قفل. دون هذا كانت المهلة (١٠ث) أقصر
+//   من التقادم (١٥ث) فحامل مات للتوّ يترك المنتظرين كلهم
+//   يدخلون معًا عند انتهاء مهلتهم.
+// - أي خطأ في الوصول إلى ملفات القفل (منصة بلا
+//   path_provider، اختبارات) يعني الإكمال دون قفل، لا كسر
+//   المسار العادي.
+// - التحرير مضمون بـfinally وبفحص رمز المالك، فلا نحذف
+//   علامة غيرنا إن تقادمت علامتنا وحلّت محلها علامته.
 import 'dart:async';
 import 'dart:io';
 
@@ -33,7 +52,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../shared/app_log.dart';
 
-/// يسلّسل تنفيذ [run] عبر الـisolates والعمليات بملف قفل.
+/// يسلّسل تنفيذ [run] عبر الـisolates والعمليات بملفات قفل.
 class RescheduleLock {
   RescheduleLock({
     Future<File?> Function()? fileProvider,
@@ -45,12 +64,15 @@ class RescheduleLock {
 
   final Future<File?> Function() _fileProvider;
 
-  /// أقصى انتظار للحصول على القفل قبل الإكمال دونه.
+  /// أقصى انتظار للحصول على القفل قبل الإكمال دونه، مع
+  /// تمديد واحد حتى تقادم حاجب ميت كما في رأس الملف.
   final Duration acquireTimeout;
 
-  /// عمر قفل بلا نبض بعده يُعدّ حامله ميتًا ويُسرق قفله.
-  /// الحامل الحي يجدد نبضه كل [heartbeatInterval]، فلا يُسرق
-  /// قفله مهما طالت جدولته ما دام محركه حيًا.
+  /// عمر مرشّح بلا نبض بعده يُعدّ صاحبه ميتًا ويتجاوزه
+  /// الانتخاب. الحي ينبض كل [heartbeatInterval]، فلا
+  /// يتجاوزه الانتخاب مهما طال انتظاره أو تنفيذه ما دام
+  /// محركه حيًا. يلزم أن يكون النبض أسرع بكثير من التقادم
+  /// حتى يميّز عمر النبض بين الحي والميت عند المهلة.
   final Duration staleAfter;
 
   final Duration retryInterval;
@@ -74,15 +96,9 @@ class RescheduleLock {
   Future<T> run<T>(Future<T> Function() body) async {
     final held = await _acquire();
     if (held == null) return body();
-    final heartbeat = Timer.periodic(heartbeatInterval, (_) {
-      // تجديد وقت تعديل ملف القفل؛ الفشل صامت لأن أسوأ
-      // نتائجه سرقة قفل بعد [staleAfter] لا تعطيل الجدولة.
-      held.file.setLastModified(DateTime.now()).catchError((_) => held.file);
-    });
     try {
       return await body();
     } finally {
-      heartbeat.cancel();
       await held.release();
     }
   }
@@ -96,103 +112,285 @@ class RescheduleLock {
       return null;
     }
     if (lockFile == null) return null;
-    final token =
-        '$pid-${DateTime.now().microsecondsSinceEpoch}-${_tokenCounter++}';
-    final deadline = DateTime.now().add(acquireTimeout);
-    while (true) {
+    final lock = lockFile;
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final token = '$pid-$stamp-${_tokenCounter++}';
+    final candidate = File('${lock.path}.$token');
+    try {
+      final parent = lock.parent;
+      if (!await parent.exists()) await parent.create(recursive: true);
+      // اسم فريد: الإنشاء الحصري ينجح دائمًا عمليًا، وفشله
+      // يعني تعارض اسم مستحيل أو مجلدًا لا يُكتب فيه.
+      await candidate.create(exclusive: true);
+      await candidate.writeAsString(token, flush: true);
+    } catch (e, stack) {
+      logAppError('إنشاء مرشّح قفل إعادة الجدولة', e, stack);
+      return null;
+    }
+
+    // النبض من لحظة الترشّح لا من الفوز: منتظر في طابور
+    // طويل مرشّحه حي ما دام محركه حيًا، فلا يتجاوزه
+    // الانتخاب ولا يُنظَّف كميت.
+    var markerOwned = false;
+    final heartbeat = Timer.periodic(heartbeatInterval, (_) {
+      _touch(candidate, token);
+      if (markerOwned) _touch(lock, token);
+    });
+
+    Future<_HeldLock?> giveUp(Object reason) async {
+      heartbeat.cancel();
       try {
-        // الإنشاء الحصري هو القفل: ينجح لواحد فقط.
-        await lockFile.create(exclusive: true);
-      } on FileSystemException {
-        // موجود: حامل آخر، أو بقايا حامل ميت، أو مجلد أب
-        // غير موجود أصلًا (أول تشغيل قبل إنشاء مجلد الدعم).
-        final parent = lockFile.parent;
-        if (!await parent.exists()) {
-          try {
-            await parent.create(recursive: true);
-            continue;
-          } catch (_) {
-            return null;
-          }
+        await candidate.delete();
+      } catch (_) {
+        // بقايا تتقادم ويتجاوزها الانتخاب؛ لا تعطيل للمسار.
+      }
+      logAppError('قفل إعادة الجدولة', reason);
+      return null;
+    }
+
+    final waitStarted = DateTime.now();
+    var deadline = waitStarted.add(acquireTimeout);
+    // سقف كلي للتمديدات: مهلة، ثم تقادم حاجب ميت، ثم
+    // مهلتان لطابور يتقدم خلفه. بعده نكمل دون قفل كالمعتاد.
+    final hardDeadline = waitStarted.add(
+      acquireTimeout + staleAfter + acquireTimeout * 2,
+    );
+    String? extendedFor;
+    var recoveringFromDeadBlocker = false;
+    String? lastDeadlineWinner;
+    while (true) {
+      final _Election election;
+      try {
+        election = await _elect(lock, candidate, token, stamp);
+      } catch (e) {
+        return giveUp(e);
+      }
+      if (election.winnerToken == token && election.blocker == null) {
+        // فزنا ولا علامة أجنبية حديثة: نضع علامتنا. علامة
+        // متقادمة بقايا حامل ميت (أو نسخة أقدم) تُحذف أولًا؛
+        // لا متنافس حي آخر يمسّها لأن الانتخاب حسم الفائز
+        // والحاجب الحديث كان سيمنعنا.
+        try {
+          if (await lock.exists()) await lock.delete();
+          await lock.create(exclusive: true);
+          await lock.writeAsString(token, flush: true);
+          markerOwned = true;
+        } catch (_) {
+          // العلامة للتوافق والتشخيص؛ الانتخاب هو القفل،
+          // وفشل وضعها لا يلغي فوزنا ولا يعطّل الجدولة.
+          markerOwned = false;
         }
-        if (await _stealIfStale(lockFile, token)) continue;
-        if (!DateTime.now().isBefore(deadline)) {
-          logAppError(
-            'قفل إعادة الجدولة',
+        return _HeldLock(
+          lockFile: lock,
+          candidate: candidate,
+          token: token,
+          markerOwned: markerOwned,
+          heartbeat: heartbeat,
+        );
+      }
+      final now = DateTime.now();
+      if (!now.isBefore(deadline)) {
+        final blocker = election.blocker;
+        // حاجب سيموت قبل أن تنقضي مهلة أخرى: نبضه أقدم من
+        // أن يكون حيًّا (النبض أسرع بكثير من التقادم) لكنه
+        // لم يتقادم بعد. نمدّد حتى تقادمه بدل الإكمال بلا
+        // قفل مع بقية المنتظرين. وبعد تقادمه يتقدم الطابور
+        // خلفه حاملًا حاملًا، فتغيّر الفائز عند كل مهلة
+        // يمدّد مهلة أخرى حتى دورنا أو السقف الكلي؛ دون
+        // ذلك تنقضي مهلة آخر الطابور أثناء تنفيذ من قبله
+        // فيكمل بلا قفل رغم أن الطابور يتقدم بسلام.
+        final deadBlocker =
+            blocker != null &&
+            extendedFor != blocker.token &&
+            blocker.age > staleAfter - acquireTimeout &&
+            blocker.age < staleAfter;
+        final queueProgressing =
+            recoveringFromDeadBlocker &&
+            election.winnerToken != lastDeadlineWinner;
+        if (now.isBefore(hardDeadline) && (deadBlocker || queueProgressing)) {
+          if (deadBlocker) {
+            extendedFor = blocker.token;
+            recoveringFromDeadBlocker = true;
+            deadline = blocker.modified.add(staleAfter).add(retryInterval * 2);
+          } else {
+            deadline = now.add(acquireTimeout);
+          }
+          if (deadline.isAfter(hardDeadline)) deadline = hardDeadline;
+          lastDeadlineWinner = election.winnerToken;
+        } else {
+          return giveUp(
             TimeoutException('لم يُحرَّر القفل خلال $acquireTimeout'),
           );
-          return null;
         }
-        await Future<void>.delayed(retryInterval);
-        continue;
-      } catch (e, stack) {
-        logAppError('إنشاء قفل إعادة الجدولة', e, stack);
-        return null;
       }
-      // نجح الإنشاء الذري: القفل لنا. كتابة رمز المالك لفحص
-      // التحرير؛ فشلها لا يلغي امتلاكنا للملف، والنبض يعمل
-      // على وقت تعديل الملف نفسه.
-      var tokenWritten = false;
-      try {
-        await lockFile.writeAsString(token, flush: true);
-        tokenWritten = true;
-      } catch (_) {
-        // فحص التحرير يتعطل، والقفل نفسه قائم بالملف.
-      }
-      return _HeldLock(lockFile, token, tokenWritten: tokenWritten);
+      await Future<void>.delayed(retryInterval);
     }
   }
 
-  /// يسرق قفلًا تقادم نبضه (حامله مات: قُتل المحرك بمهلة
-  /// مستقبِل البث مثلًا دون تحرير). يعيد true إن أزال القفل
-  /// القديم ويستحق إعادة محاولة الإنشاء.
-  Future<bool> _stealIfStale(File lockFile, String token) async {
-    try {
-      final stat = await lockFile.stat();
-      if (DateTime.now().difference(stat.modified) < staleAfter) {
-        return false;
-      }
-      // إعادة تسمية ذرية: سارق واحد فقط ينجح، ومن خسر يجد
-      // الملف اختفى أو تبدّل فيعيد المحاولة من الإنشاء.
-      final trash = File('${lockFile.path}.stale-$token');
-      await lockFile.rename(trash.path);
+  /// تجديد وقت تعديل ملفنا؛ إن حُذف (تنظيف ظنّه ميتًا بعد
+  /// توقف نبض طويل) يُعاد إنشاؤه باسمه نفسه حتى يبقى
+  /// ترتيبنا في الانتخاب. الفشل صامت: أسوأ نتائجه تجاوز
+  /// الانتخاب لنا بعد [staleAfter] لا تعطيل الجدولة.
+  void _touch(File file, String token) {
+    file.setLastModified(DateTime.now()).catchError((_) async {
       try {
-        await trash.delete();
-      } catch (_) {
-        // بقايا مهملة باسم فريد؛ لا تؤثر في القفل الجديد.
+        await file.create(exclusive: true);
+        await file.writeAsString(token, flush: true);
+      } catch (_) {}
+      return file;
+    });
+  }
+
+  /// انتخاب الفائز الآن: أقدم مرشّح حي، مع حاجب العلامة
+  /// الأجنبية الحديثة إن وجدت. المرشّحون المتقادمون
+  /// يُنظَّفون انتهازيًا (ملفاتهم لا تُنقل ولا تُمسّ حية).
+  Future<_Election> _elect(
+    File lockFile,
+    File candidate,
+    String token,
+    int stamp,
+  ) async {
+    final now = DateTime.now();
+    final prefix = '${lockFile.path}.';
+    var winnerToken = token;
+    var winnerStamp = stamp;
+    _Blocker? winnerBlocker;
+    _Blocker? markerBlocker;
+
+    // علامة حامل حديثة برمز أجنبي تحجب ولو فزنا انتخابًا:
+    // حامل نسخة أقدم لا مرشّح له، أو حامل حُذف مرشّحه.
+    // المتقادمة لا تحجب وسيحذفها الفائز.
+    try {
+      final markerStat = await lockFile.stat();
+      if (markerStat.type != FileSystemEntityType.notFound) {
+        final age = now.difference(markerStat.modified);
+        if (age < staleAfter) {
+          String? markerToken;
+          try {
+            markerToken = await lockFile.readAsString();
+          } catch (_) {}
+          if (markerToken != token) {
+            markerBlocker = _Blocker(
+              token: 'marker:${markerToken ?? ''}',
+              modified: markerStat.modified,
+              age: age,
+            );
+            // ترتيب العلامة بوقت تعديلها: حاملها بدأ قبلنا
+            // عادة، فإن بدأ بعد ترشّحنا (نسخة أقدم دخلت
+            // أثناء انتظارنا) بقي حاجبًا بالفحص أعلاه ولو
+            // بقينا نحن الفائز انتخابًا.
+            final markerStamp = markerStat.modified.microsecondsSinceEpoch;
+            if (markerStamp < winnerStamp) {
+              winnerToken = markerBlocker.token;
+              winnerStamp = markerStamp;
+              winnerBlocker = markerBlocker;
+            }
+          }
+        }
       }
-      return true;
     } catch (_) {
-      // سباق مع تحرير/سرقة أخرى: إعادة المحاولة تحسم.
-      return false;
+      // سباق مع تحرير العلامة: الجولة التالية تحسم.
     }
+
+    await for (final entity in lockFile.parent.list(followLinks: false)) {
+      if (entity is! File || !entity.path.startsWith(prefix)) continue;
+      final name = entity.path.substring(prefix.length);
+      // صيغة المرشّح pid-stamp-counter؛ ما عداها بقايا
+      // صيغ أقدم (ملفات سرقة مهملة مثلًا) لا تدخل الانتخاب.
+      final parts = name.split('-');
+      if (parts.length != 3) continue;
+      final entityStamp = int.tryParse(parts[1]);
+      if (entityStamp == null || int.tryParse(parts[0]) == null) continue;
+      if (name == token) continue;
+      final FileStat stat;
+      try {
+        stat = await entity.stat();
+      } catch (_) {
+        continue;
+      }
+      if (stat.type == FileSystemEntityType.notFound) continue;
+      final age = now.difference(stat.modified);
+      if (age >= staleAfter) {
+        // ميت: تنظيف انتهازي. حذفه لا يمسّ حيًّا لأن الحي
+        // ينبض أسرع بكثير من التقادم، ولو عاد صاحبه بعد
+        // توقف طويل أعاد نبضُه إنشاء ملفه بترتيبه نفسه.
+        entity.delete().catchError((_) => entity);
+        continue;
+      }
+      if (entityStamp < winnerStamp ||
+          (entityStamp == winnerStamp && name.compareTo(winnerToken) < 0)) {
+        winnerToken = name;
+        winnerStamp = entityStamp;
+        winnerBlocker = _Blocker(
+          token: name,
+          modified: stat.modified,
+          age: age,
+        );
+      }
+    }
+    return _Election(
+      winnerToken: winnerToken,
+      // الحاجب لتمديد المهلة: الفائز إن لم نكنه، وإلا
+      // العلامة الأجنبية الحديثة إن وجدت.
+      blocker: winnerToken != token ? winnerBlocker : markerBlocker,
+    );
   }
 }
 
-class _HeldLock {
-  _HeldLock(this.file, this.token, {required this.tokenWritten});
+class _Blocker {
+  const _Blocker({
+    required this.token,
+    required this.modified,
+    required this.age,
+  });
 
-  final File file;
   final String token;
-  final bool tokenWritten;
+  final DateTime modified;
+  final Duration age;
+}
+
+class _Election {
+  const _Election({required this.winnerToken, required this.blocker});
+
+  final String winnerToken;
+
+  /// من يمنع دخولنا الآن (فائز آخر أو علامة أجنبية حديثة)،
+  /// لتمديد المهلة إن كان ميتًا لم يتقادم بعد.
+  final _Blocker? blocker;
+}
+
+class _HeldLock {
+  _HeldLock({
+    required this.lockFile,
+    required this.candidate,
+    required this.token,
+    required this.markerOwned,
+    required this.heartbeat,
+  });
+
+  final File lockFile;
+  final File candidate;
+  final String token;
+  final bool markerOwned;
+  final Timer heartbeat;
 
   Future<void> release() async {
-    if (tokenWritten) {
+    heartbeat.cancel();
+    if (markerOwned) {
       try {
-        // لا نحذف إلا قفلنا: إن سُرق بعد تقادم طويل صار الملف
-        // الحالي لغيرنا وحذفه يكسر تسلسله.
-        final current = await file.readAsString();
-        if (current != token) return;
+        // لا نحذف إلا علامتنا: إن تقادمت وحلّت محلها علامة
+        // غيرنا فحذفها يكسر تسلسله.
+        if (await lockFile.readAsString() == token) {
+          await lockFile.delete();
+        }
       } catch (_) {
-        // رمزنا مكتوب لكنه غير مقروء الآن: الملف تبدّل أو
-        // حُذف؛ لا نحذف ما لا نتحقق من ملكيته.
-        return;
+        // بقايا تتقادم ويحذفها الفائز التالي.
       }
     }
     try {
-      await file.delete();
+      await candidate.delete();
     } catch (_) {
-      // بقايا ستُسرق بعد تقادمها؛ لا تعطيل للمسار العادي.
+      // بقايا تتقادم ويتجاوزها الانتخاب.
     }
   }
 }

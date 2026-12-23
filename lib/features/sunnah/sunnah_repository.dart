@@ -3,7 +3,7 @@
 // على نهج تسجيلات العبادات.
 import 'package:drift/drift.dart';
 
-import '../records/prayer_record.dart' show dateKeyOf;
+import '../records/prayer_record.dart' show dateKeyOf, tryDateFromKey;
 import '../records/records_database.dart';
 import 'sunnah_models.dart';
 
@@ -18,15 +18,18 @@ abstract interface class SunnahRepository {
   Future<void> replaceAll(List<SunnahCheckIn> checkIns);
 }
 
-SunnahCheckIn _fromRow(SunnahCheckInRow row) => SunnahCheckIn(
-  dateKey: row.dateKey,
-  item: SunnahItem.values.firstWhere(
-    (i) => i.name == row.item,
-    orElse: () => SunnahItem.fajrBefore,
-  ),
-  done: row.done,
-  recordedAt: DateTime.fromMillisecondsSinceEpoch(row.recordedAtMs),
-);
+/// صف تالف (سنة مجهولة أو مفتاح تاريخ غير صالح) يُتخطى عند
+/// القراءة بدل إعادة تسميته راتبة فجر صامتًا.
+SunnahCheckIn? _fromRow(SunnahCheckInRow row) {
+  final item = SunnahItem.values.where((i) => i.name == row.item).firstOrNull;
+  if (item == null || tryDateFromKey(row.dateKey) == null) return null;
+  return SunnahCheckIn(
+    dateKey: row.dateKey,
+    item: item,
+    done: row.done,
+    recordedAt: DateTime.fromMillisecondsSinceEpoch(row.recordedAtMs),
+  );
+}
 
 class DriftSunnahRepository implements SunnahRepository {
   DriftSunnahRepository([RecordsDatabase? database])
@@ -38,7 +41,10 @@ class DriftSunnahRepository implements SunnahRepository {
   Future<List<SunnahCheckIn>> checkIns() async {
     final query = _db.select(_db.sunnahCheckInRows)
       ..orderBy([(t) => OrderingTerm.desc(t.recordedAtMs)]);
-    return (await query.get()).map(_fromRow).toList();
+    return (await query.get())
+        .map(_fromRow)
+        .whereType<SunnahCheckIn>()
+        .toList();
   }
 
   @override

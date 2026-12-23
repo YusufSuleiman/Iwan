@@ -32,6 +32,8 @@ class PrayerBreakdown {
     required this.onTime,
     required this.late,
     required this.missed,
+    this.pending = 0,
+    this.beforeTime = 0,
   });
 
   final PrayerId prayer;
@@ -48,6 +50,11 @@ class PrayerBreakdown {
   final int onTime;
   final int late;
   final int missed;
+
+  /// مسجلة غير مؤدّاة ونافذتها لم تخرج بعد (ليست فائتة)،
+  /// ومؤدّاة بوقت يسبق الأذان بفارق كبير (ليست في وقتها).
+  final int pending;
+  final int beforeTime;
 
   int get unrecorded => (due - prayed - explicitNotPrayed).clamp(0, due);
   double? get adherence => due == 0 ? null : prayed / due * 100;
@@ -86,6 +93,12 @@ class TrendBucket {
   final int due;
 
   double? get adherence => due == 0 ? null : prayed / due * 100;
+
+  /// مكتمل يعني الأيام كلها بصلواتها الخمس، لا ما دخل وقته
+  /// فقط: صلاتان من صلاتين دخلتا اليوم ليستا يومًا مكتملًا.
+  bool get isComplete =>
+      prayed == due &&
+      due == PrayerId.obligatory.length * (end.difference(start).inDays + 1);
 }
 
 class PrayerStatsSummary {
@@ -101,6 +114,8 @@ class PrayerStatsSummary {
     required this.onTimeCount,
     required this.lateCount,
     required this.missedCount,
+    this.pendingCount = 0,
+    this.beforeTimeCount = 0,
     required this.breakdown,
     required this.weakestPrayer,
     required this.mostLatePrayer,
@@ -129,6 +144,8 @@ class PrayerStatsSummary {
   final int onTimeCount;
   final int lateCount;
   final int missedCount;
+  final int pendingCount;
+  final int beforeTimeCount;
   final List<PrayerBreakdown> breakdown;
 
   /// أقل صلاة تسجيلًا عند توفر عينة كافية؛ تُعرض كفرصة تحسين.
@@ -317,6 +334,8 @@ PrayerStatsSummary computePrayerStats(
   var onTimeCount = 0;
   var lateCount = 0;
   var missedCount = 0;
+  var pendingCount = 0;
+  var beforeTimeCount = 0;
   for (final prayer in PrayerId.obligatory) {
     var prayed = 0;
     var due = 0;
@@ -325,6 +344,8 @@ PrayerStatsSummary computePrayerStats(
     var onTime = 0;
     var late = 0;
     var missed = 0;
+    var pending = 0;
+    var beforeTime = 0;
     for (
       var date = effectiveStart;
       !date.isAfter(today);
@@ -345,6 +366,7 @@ PrayerStatsSummary computePrayerStats(
         day: schedules[dateKeyOf(date)],
         nextDay: schedules[dateKeyOf(_addDays(date, 1))],
         lateThresholdMinutes: lateThresholdMinutes,
+        now: now,
       );
       switch (category) {
         case PrayerTimingCategory.onTime:
@@ -353,12 +375,18 @@ PrayerStatsSummary computePrayerStats(
           late++;
         case PrayerTimingCategory.missed:
           missed++;
+        case PrayerTimingCategory.pending:
+          pending++;
+        case PrayerTimingCategory.beforeTime:
+          beforeTime++;
       }
     }
     mosqueCount += mosque;
     onTimeCount += onTime;
     lateCount += late;
     missedCount += missed;
+    pendingCount += pending;
+    beforeTimeCount += beforeTime;
     breakdown.add(
       PrayerBreakdown(
         prayer: prayer,
@@ -369,6 +397,8 @@ PrayerStatsSummary computePrayerStats(
         onTime: onTime,
         late: late,
         missed: missed,
+        pending: pending,
+        beforeTime: beforeTime,
       ),
     );
   }
@@ -452,7 +482,10 @@ PrayerStatsSummary computePrayerStats(
   final completeDays = daily.where((day) => day.isComplete).length;
   var currentStreak = 0;
   for (final day in daily.reversed) {
-    if (isPendingDay(day)) continue;
+    // اليوم الحالي وحده يُتخطى وهو لم يكتمل؛ عشاء أمس غير
+    // المكتملة تقطع السلسلة الحالية حتى تتمّ، فلا تُعرض
+    // سلسلة عبر يوم لم يكتمل بعد.
+    if (day.date == today && !day.isComplete) continue;
     if (!day.isComplete) break;
     currentStreak++;
   }
@@ -483,6 +516,8 @@ PrayerStatsSummary computePrayerStats(
     onTimeCount: onTimeCount,
     lateCount: lateCount,
     missedCount: missedCount,
+    pendingCount: pendingCount,
+    beforeTimeCount: beforeTimeCount,
     breakdown: breakdown,
     weakestPrayer: weakest,
     mostLatePrayer: mostLate,

@@ -227,9 +227,11 @@ void main() {
       expect(hanafi[PrayerId.asr].isAfter(majority[PrayerId.asr]), isTrue);
     });
 
-    test('عشاء بعد منتصف الليل تبقى في الغد قبل فجره', () {
-      // لندن ٢١ يونيو بطريقة ISNA وإزاحة صيفية +١:
-      // العشاء ٠٠:٤٩ من الغد وفجر الغد ٠١:١٦.
+    test('لندن صيفًا: سُبع الليل يبقي العشاء قبل نصف الليل', () {
+      // لندن ٢١ يونيو بطريقة ISNA وإزاحة صيفية +١: بالزاوية
+      // وحدها العشاء ٠٠:٤٩ من الغد بعد نصف الليل الشرعي،
+      // فتضيع تذكيراتها. فوق ٤٨° تسري قاعدة سُبع الليل:
+      // العشاء ٢٢:٢٥ والفجر ٠٣:٤٠.
       const source = LocalCalculationSource(utcOffset: Duration(hours: 1));
       const settings = AppSettings(
         method: CalculationMethodOption.isna,
@@ -238,7 +240,8 @@ void main() {
       );
       final day = source.calculateDay(DateTime(2026, 6, 21), settings);
       final next = source.calculateDay(DateTime(2026, 6, 22), settings);
-      expect(day[PrayerId.isha], DateTime(2026, 6, 22, 0, 49));
+      expect(day[PrayerId.isha], DateTime(2026, 6, 21, 22, 25));
+      expect(day[PrayerId.fajr], DateTime(2026, 6, 21, 3, 40));
       expect(day[PrayerId.isha].isAfter(day[PrayerId.maghrib]), isTrue);
       expect(day[PrayerId.isha].isBefore(next[PrayerId.fajr]), isTrue);
     });
@@ -360,7 +363,7 @@ void main() {
       }
     });
 
-    test('فشل يوم في البديل اليومي يرمي AlAdhanException', () async {
+    test('فشل يوم في البديل اليومي يرجع بقية الأيام للدمج', () async {
       final client = MockClient((request) async {
         if (request.url.path.contains('/calendar')) {
           return http.Response('{"code":500}', 500);
@@ -374,10 +377,9 @@ void main() {
       });
       final source = AlAdhanSource(client: client);
 
-      await expectLater(
-        source.fetchMonth(2026, 12, precise),
-        throwsA(isA<AlAdhanException>()),
-      );
+      final days = await source.fetchMonth(2026, 12, precise);
+      expect(days, hasLength(30));
+      expect(days.any((d) => d.date.day == 3), isFalse);
     });
   });
 

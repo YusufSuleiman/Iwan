@@ -33,6 +33,9 @@ class QadaScreen extends StatelessWidget {
           final numerals = state.settings.numerals;
           final balances = state.qadaBalances;
           final movements = state.qadaMovements;
+          // توفّر التراجع عن كل إضافة بمسح واحد للسجل، لا
+          // مسح كامل لكل حركة فيصير البناء تربيعيًا.
+          final undoAvailabilities = autoAddUndoAvailabilities(movements);
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             children: [
@@ -120,7 +123,7 @@ class QadaScreen extends StatelessWidget {
                     onDelete: () => _deleteMovement(context, movement),
                     onUndoAuto: () => _undoAuto(context, movement),
                     canUndoAuto:
-                        autoAddUndoAvailability(movements, movement) ==
+                        undoAvailabilities[movement] ==
                         AutoAddUndoAvailability.available,
                   ),
                   const SizedBox(height: 8),

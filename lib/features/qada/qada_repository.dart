@@ -75,17 +75,20 @@ abstract interface class QadaRepository {
   Future<void> replaceAll(List<QadaMovement> movements);
 }
 
-QadaMovement _fromRow(QadaMovementRow row) {
+/// صف تالف (نوع أو صلاة مجهولة) يُتخطى عند القراءة بدل
+/// إعادة تسميته تعديلَ فجرٍ صامتًا يغيّر المتبقي عليك.
+QadaMovement? _fromRow(QadaMovementRow row) {
+  final type = QadaMovementType.values
+      .where((t) => t.name == row.type)
+      .firstOrNull;
+  final prayer = PrayerId.values.where((p) => p.name == row.prayer).firstOrNull;
+  if (type == null || prayer == null || !PrayerId.obligatory.contains(prayer)) {
+    return null;
+  }
   return QadaMovement(
     id: row.id,
-    type: QadaMovementType.values.firstWhere(
-      (t) => t.name == row.type,
-      orElse: () => QadaMovementType.adjust,
-    ),
-    prayer: PrayerId.values.firstWhere(
-      (p) => p.name == row.prayer,
-      orElse: () => PrayerId.fajr,
-    ),
+    type: type,
+    prayer: prayer,
     delta: row.delta,
     createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAtMs),
     note: row.note,
@@ -108,7 +111,7 @@ class DriftQadaRepository implements QadaRepository {
         (t) => OrderingTerm.desc(t.id),
       ]);
     final rows = await query.get();
-    return rows.map(_fromRow).toList();
+    return rows.map(_fromRow).whereType<QadaMovement>().toList();
   }
 
   Future<int> _balanceOf(PrayerId prayer) async {

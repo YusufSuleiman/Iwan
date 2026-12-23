@@ -24,14 +24,18 @@ class CityOption {
 
   String get label => '$arabicName، $arabicCountry';
 
-  /// تطبيق المدينة على الإعدادات: وضع يدوي مع إحداثياتها،
-  /// فلا يعود الحساب المحلي لاحتياط القاهرة لمدينة أخرى.
+  /// تطبيق المدينة على الإعدادات: وضع يدوي مع إحداثياتها في
+  /// حقل المدينة المستقل (والقديم المشترك لتوافق النسخ)،
+  /// فلا يعود الحساب المحلي لاحتياط القاهرة لمدينة أخرى،
+  /// وإحداثيات GPS المحفوظة تبقى للعودة لوضعها.
   AppSettings applyTo(AppSettings settings) => settings.copyWith(
     locationMode: LocationMode.manual,
     city: englishName,
     country: englishCountry,
     latitude: latitude,
     longitude: longitude,
+    cityLatitude: latitude,
+    cityLongitude: longitude,
   );
 
   bool matchesSettings(AppSettings settings) =>
@@ -78,6 +82,19 @@ List<CityOption> searchCities(String query) {
 CityOption? cityForSettings(AppSettings settings) {
   for (final city in arabCities) {
     if (city.matchesSettings(settings)) return city;
+  }
+  return null;
+}
+
+/// مدينة القائمة باسمها الإنجليزي بصرف النظر عن وضع الموقع
+/// الحالي؛ للتبديل من GPS لليدوي فيأخذ المدينة المحفوظة
+/// بإحداثياتها لا إحداثيات GPS الباقية.
+CityOption? cityByEnglishName(String city, String country) {
+  for (final option in arabCities) {
+    if (option.englishName.toLowerCase() == city.trim().toLowerCase() &&
+        option.englishCountry.toLowerCase() == country.trim().toLowerCase()) {
+      return option;
+    }
   }
   return null;
 }

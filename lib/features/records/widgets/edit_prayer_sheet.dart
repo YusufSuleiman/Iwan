@@ -51,15 +51,31 @@ class _EditPrayerSheetState extends State<_EditPrayerSheet> {
       initialTime: TimeOfDay.fromDateTime(_prayedAt),
     );
     if (picked == null || !mounted) return;
-    setState(() {
-      _prayedAt = DateTime(
-        widget.date.year,
-        widget.date.month,
-        widget.date.day,
-        picked.hour,
-        picked.minute,
+    var chosen = DateTime(
+      widget.date.year,
+      widget.date.month,
+      widget.date.day,
+      picked.hour,
+      picked.minute,
+    );
+    // عشاء صُلّيت بعد منتصف الليل: ساعة فجرية تعني اليوم
+    // التالي لا قبل أذان العشاء.
+    if (chosen.isBefore(widget.scheduledAt) &&
+        widget.scheduledAt.hour >= 18 &&
+        chosen.hour < 12) {
+      chosen = chosen.add(const Duration(days: 1));
+    }
+    // حدّ أدنى لوقت الأداء: الأذان نفسه. أداء قبل الأذان
+    // بساعات ليس «في وقتها» ولا يُحفظ كما هو.
+    if (chosen.isBefore(widget.scheduledAt)) {
+      chosen = widget.scheduledAt;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('وقت الأداء لا يسبق الأذان، فحُفظ عند الأذان.'),
+        ),
       );
-    });
+    }
+    setState(() => _prayedAt = chosen);
   }
 
   Future<void> _save() async {
@@ -99,9 +115,12 @@ class _EditPrayerSheetState extends State<_EditPrayerSheet> {
       );
       if (confirmed != true || !mounted) return;
     }
-    Navigator.of(
-      context,
-    ).pop(_EditResult(status: _status, mosque: _mosque, prayedAt: _prayedAt));
+    // سجل سابق بوقت أداء قبل الأذان يُقصّ عند الحفظ أيضًا.
+    final prayedAt = _prayedAt.isBefore(widget.scheduledAt)
+        ? widget.scheduledAt
+        : _prayedAt;
+    Navigator.of(context)
+        .pop(_EditResult(status: _status, mosque: _mosque, prayedAt: prayedAt));
   }
 
   @override

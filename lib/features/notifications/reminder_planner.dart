@@ -77,16 +77,23 @@ const maxReminderSlots = 24;
 /// الضرورة) وهو ما يتبعه التصنيف، لا التذكير. [nextDay]
 /// لازم لنصف الليل؛ بدونه منتصف الليل على الساعة احتياطًا
 /// لآخر يوم في الأفق، وهو الموضع الوحيد الباقي فيه حدّ الساعة.
+///
+/// السقف لا يسبق الأذان أبدًا: في خطوط العرض العالية صيفًا
+/// قد يقع أذان العشاء بعد نصف الليل الشرعي، فكان المخطط
+/// يتخطى العشاء كلها بلا حتى تنبيه أذان. السقف الفعلي
+/// الأكبر من نصف الليل والأذان + [minPrayerWindow]، فخانة
+/// الأذان مضمونة دائمًا.
 DateTime reminderWindowEnd(
   DayPrayerTimes day,
   DayPrayerTimes? nextDay,
   PrayerId prayer,
 ) {
   if (prayer != PrayerId.isha) return prayerWindowEnd(day, nextDay, prayer);
-  if (nextDay == null) {
-    return DateTime(day.date.year, day.date.month, day.date.day + 1);
-  }
-  return nightHalfEnd(day[PrayerId.maghrib], nextDay[PrayerId.fajr]);
+  final cap = nextDay == null
+      ? DateTime(day.date.year, day.date.month, day.date.day + 1)
+      : nightHalfEnd(day[PrayerId.maghrib], nextDay[PrayerId.fajr]);
+  final floor = day[PrayerId.isha].add(minPrayerWindow);
+  return cap.isAfter(floor) ? cap : floor;
 }
 
 List<DateTime> _offsetsFor(
@@ -172,48 +179,77 @@ List<PlannedReminder> planReminders({
   // التذكيرات أو الحديث، أو تسجيل الصلاة) لا تُحسب ظاهرة ولا
   // تحجز حديثها عن خانات قائمة، وخانة ماضية بقيت في هيكل خطة
   // صلاة غير مسجّلة يُفترض أنها ظهرت فتُحسب.
+  // خانات حديث سُلّمت فعلًا قبل الآن: كان لها تعيين مجدول
+  // (قبل تسوية هذا التخطيط) أو سُوّيت ظاهرة في تخطيط سابق.
+  // خانة ماضية بلا تعيين لم تُجدول أصلًا (فُتح التطبيق أو
+  // فُعّلت التذكيرات بعد موعدها)، فلا تُحسب مُسلَّمة.
+  final deliveredSlotKeys = <String>{
+    ...?hadithSelector?.state.assignments.keys,
+    ...?hadithSelector?.state.shownHadithBySlot.keys,
+  };
   final entries =
       <
         ({
           DayPrayerTimes day,
+          DayPrayerTimes? prevDay,
           DayPrayerTimes? nextDay,
           String dateKey,
           PrayerId prayer,
           DateTime adhan,
           DateTime windowEnd,
           List<DateTime> offsets,
+          int deliveredHadiths,
         })
       >[];
   final activeHadithSlots = <String>{};
   final shownHadithSlots = <String>{};
   for (var i = 0; i < sorted.length; i++) {
     final day = sorted[i];
-    final nextDay = i + 1 < sorted.length ? sorted[i + 1] : null;
+    // التجاور التقويمي شرط: فجوة في الأيام (جلب جزئي عند حدّ
+    // الشهر مثلًا) تعني أن «اليوم التالي في القائمة» ليس غدًا،
+    // فمعاملته كغد تمدّ تذكيرات العشاء لظهر اليوم التالي.
+    // بلا مجاور يُعامل اليوم كآخر يوم في الأفق.
+    final prevDay =
+        i > 0 && calendarDaysBetween(sorted[i - 1].date, day.date) == 1
+        ? sorted[i - 1]
+        : null;
+    final nextDay =
+        i + 1 < sorted.length &&
+            calendarDaysBetween(day.date, sorted[i + 1].date) == 1
+        ? sorted[i + 1]
+        : null;
     final dateKey = dateKeyOf(day.date);
     for (final prayer in PrayerId.obligatory) {
       final adhan = day[prayer];
       final windowEnd = reminderWindowEnd(day, nextDay, prayer);
-      if (!windowEnd.isAfter(adhan)) continue;
+      // نافذة التذكير بعد الأذان دائمًا (حدّ أدنى في
+      // reminderWindowEnd وprayerWindowEnd)، فخانة الأذان
+      // موجودة حتى في مواقيت خطوط العرض العالية.
       final offsets = _offsetsFor(pattern, adhan, windowEnd);
+      var deliveredHadiths = 0;
+      if (!recordedKeys.contains('$dateKey/${prayer.name}')) {
+        for (var slot = 1; slot < offsets.length; slot++) {
+          final fireAt = offsets[slot];
+          final slotKey = '$dateKey/${prayer.name}/$slot';
+          if (!fireAt.isAfter(now)) {
+            shownHadithSlots.add(slotKey);
+            if (deliveredSlotKeys.contains(slotKey)) deliveredHadiths++;
+          } else if (enabled && hadithEnabled && !fireAt.isAfter(horizon)) {
+            activeHadithSlots.add(slotKey);
+          }
+        }
+      }
       entries.add((
         day: day,
+        prevDay: prevDay,
         nextDay: nextDay,
         dateKey: dateKey,
         prayer: prayer,
         adhan: adhan,
         windowEnd: windowEnd,
         offsets: offsets,
+        deliveredHadiths: deliveredHadiths,
       ));
-      if (recordedKeys.contains('$dateKey/${prayer.name}')) continue;
-      for (var slot = 1; slot < offsets.length; slot++) {
-        final fireAt = offsets[slot];
-        final slotKey = '$dateKey/${prayer.name}/$slot';
-        if (!fireAt.isAfter(now)) {
-          shownHadithSlots.add(slotKey);
-        } else if (enabled && hadithEnabled && !fireAt.isAfter(horizon)) {
-          activeHadithSlots.add(slotKey);
-        }
-      }
     }
   }
   // المصالحة تتم حتى والتذكيرات أو الحديث مغلقان، حتى تُمسح
@@ -228,9 +264,22 @@ List<PlannedReminder> planReminders({
 
   final planned = <PlannedReminder>[];
   for (final entry in entries) {
-    final (:day, :nextDay, :dateKey, :prayer, :adhan, :windowEnd, :offsets) =
-        entry;
+    final (
+      :day,
+      :prevDay,
+      :nextDay,
+      :dateKey,
+      :prayer,
+      :adhan,
+      :windowEnd,
+      :offsets,
+      :deliveredHadiths,
+    ) = entry;
     if (recordedKeys.contains('$dateKey/${prayer.name}')) continue;
+    // ترتيب الحديث بين ما سُلّم فعلًا لا برقم الخانة: إن فاتت
+    // خانة +٥ قبل أول جدولة، فأول خانة مستقبلية هي أول حديث
+    // يصل المستخدم، فتُعامل كأولى (لا ترهيب فيها أبدًا).
+    var hadithOrdinal = deliveredHadiths;
     for (var slot = 0; slot < offsets.length; slot++) {
       final fireAt = offsets[slot];
       if (!fireAt.isAfter(now) || fireAt.isAfter(horizon)) continue;
@@ -240,16 +289,20 @@ List<PlannedReminder> planReminders({
               prayer: prayer,
               date: day.date,
               fireAt: fireAt,
-              hadithOrdinal: slot - 1,
+              hadithOrdinal: hadithOrdinal,
               windowExpired: !fireAt.isBefore(windowEnd),
-              previousPrayerMissed: PrayerId.obligatory.any(
-                (earlier) =>
-                    earlier.index < prayer.index &&
-                    !prayedKeys.contains('$dateKey/${earlier.name}') &&
-                    !reminderWindowEnd(day, nextDay, earlier).isAfter(fireAt),
+              previousPrayerMissed: _previousPrayerMissed(
+                day: day,
+                prevDay: prevDay,
+                nextDay: nextDay,
+                dateKey: dateKey,
+                prayer: prayer,
+                fireAt: fireAt,
+                prayedKeys: prayedKeys,
               ),
             )
           : null;
+      if (hadith != null) hadithOrdinal++;
       planned.add(
         PlannedReminder(
           id: reminderId(dateKey, prayer, slot),
@@ -267,4 +320,36 @@ List<PlannedReminder> planReminders({
   }
   planned.sort((a, b) => a.fireAt.compareTo(b.fireAt));
   return planned;
+}
+
+/// هل فاتت صلاة سابقة لهذه الصلاة دون تسجيل مؤدّاة؟ يمنع
+/// حديث ترك الصلاة (w1) أن يظهر كحكم بعد الفوات. سابقة
+/// الفجر عشاء أمس: فواتها بفجر اليوم، فلا يظهر w1 في فجر
+/// اليوم التالي بعد فواتها. بلا مواقيت أمس في اللقطة يُفترض
+/// فواتها ما لم تُسجَّل مؤدّاة — كتم w1 وحده هو الثمن، وهو
+/// الاتجاه الآمن؛ ولقطة إعادة الجدولة تشمل الشهر السابق
+/// أصلًا فتتوفر مواقيتها عند حدّ الشهر.
+bool _previousPrayerMissed({
+  required DayPrayerTimes day,
+  required DayPrayerTimes? prevDay,
+  required DayPrayerTimes? nextDay,
+  required String dateKey,
+  required PrayerId prayer,
+  required DateTime fireAt,
+  required Set<String> prayedKeys,
+}) {
+  if (prayer == PrayerId.fajr) {
+    final yesterdayKey = dateKeyOf(addCalendarDays(day.date, -1));
+    if (prayedKeys.contains('$yesterdayKey/${PrayerId.isha.name}')) {
+      return false;
+    }
+    if (prevDay == null) return true;
+    return !prayerWindowEnd(prevDay, day, PrayerId.isha).isAfter(fireAt);
+  }
+  return PrayerId.obligatory.any(
+    (earlier) =>
+        earlier.index < prayer.index &&
+        !prayedKeys.contains('$dateKey/${earlier.name}') &&
+        !reminderWindowEnd(day, nextDay, earlier).isAfter(fireAt),
+  );
 }

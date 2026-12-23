@@ -41,8 +41,10 @@ extension AppStateRecords on AppState {
         dateKeyOf(from),
         dateKeyOf(now),
       );
-    } catch (_) {
-      _records = const [];
+      _failedLoads.remove('records');
+    } catch (e, stack) {
+      logAppError('تحميل سجلات الصلاة', e, stack);
+      _failedLoads.add('records');
     }
     _notifyListeners();
   }
@@ -50,6 +52,16 @@ extension AppStateRecords on AppState {
   /// يسجّل الصلاة مؤدّاة، ويعيد نتيجة إلغاء إضافتها التلقائية
   /// إن كانت أُضيفت للقضاء من قبل (لرسالة صادقة في الواجهة).
   Future<AutoQadaUndoOutcome> markPrayed(
+    DateTime date,
+    PrayerId prayer,
+    DateTime scheduledAt, {
+    DateTime? at,
+    bool mosque = false,
+  }) => _serialized(
+    () => _markPrayed(date, prayer, scheduledAt, at: at, mosque: mosque),
+  );
+
+  Future<AutoQadaUndoOutcome> _markPrayed(
     DateTime date,
     PrayerId prayer,
     DateTime scheduledAt, {
@@ -76,7 +88,10 @@ extension AppStateRecords on AppState {
     return outcome;
   }
 
-  Future<void> unmarkPrayed(DateTime date, PrayerId prayer) async {
+  Future<void> unmarkPrayed(DateTime date, PrayerId prayer) =>
+      _serialized(() => _unmarkPrayed(date, prayer));
+
+  Future<void> _unmarkPrayed(DateTime date, PrayerId prayer) async {
     await _repositories.records.delete(dateKeyOf(date), prayer);
     await loadRecords();
     // إلغاء التسجيل بعد خروج الوقت يعيدها فائتة في القضاء.
@@ -86,14 +101,20 @@ extension AppStateRecords on AppState {
     await rescheduleReminders();
   }
 
-  Future<void> setMosque(DateTime date, PrayerId prayer, bool mosque) async {
+  Future<void> setMosque(DateTime date, PrayerId prayer, bool mosque) =>
+      _serialized(() => _setMosque(date, prayer, mosque));
+
+  Future<void> _setMosque(DateTime date, PrayerId prayer, bool mosque) async {
     final existing = recordFor(date, prayer);
     if (existing == null) return;
     await _repositories.records.upsert(existing.copyWith(mosque: mosque));
     await loadRecords();
   }
 
-  Future<void> setPrayedAt(
+  Future<void> setPrayedAt(DateTime date, PrayerId prayer, DateTime prayedAt) =>
+      _serialized(() => _setPrayedAt(date, prayer, prayedAt));
+
+  Future<void> _setPrayedAt(
     DateTime date,
     PrayerId prayer,
     DateTime prayedAt,
@@ -107,7 +128,10 @@ extension AppStateRecords on AppState {
   }
 
   /// حفظ سجل معدَّل كما هو (تحرير يوم سابق): حالة ومسجد ووقت أداء.
-  Future<void> saveRecord(PrayerRecord record) async {
+  Future<void> saveRecord(PrayerRecord record) =>
+      _serialized(() => _saveRecord(record));
+
+  Future<void> _saveRecord(PrayerRecord record) async {
     await _repositories.records.upsert(record);
     await loadRecords();
     final date = dateFromKey(record.dateKey);
@@ -129,6 +153,12 @@ extension AppStateRecords on AppState {
     DateTime date,
     PrayerId prayer,
     DateTime scheduledAt,
+  ) => _serialized(() => _markNotPrayed(date, prayer, scheduledAt));
+
+  Future<void> _markNotPrayed(
+    DateTime date,
+    PrayerId prayer,
+    DateTime scheduledAt,
   ) async {
     await _repositories.records.upsert(
       PrayerRecord(
@@ -144,7 +174,10 @@ extension AppStateRecords on AppState {
   }
 
   /// حذف سجل صلاة نهائيًا (تعود «غير مسجلة»).
-  Future<void> deleteRecord(DateTime date, PrayerId prayer) async {
+  Future<void> deleteRecord(DateTime date, PrayerId prayer) =>
+      _serialized(() => _deleteRecord(date, prayer));
+
+  Future<void> _deleteRecord(DateTime date, PrayerId prayer) async {
     await _repositories.records.delete(dateKeyOf(date), prayer);
     await loadRecords();
     if (_autoQadaSince != null) {

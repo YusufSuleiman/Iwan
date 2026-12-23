@@ -80,7 +80,7 @@ class _TrendBar extends StatelessWidget {
     final scheme = theme.colorScheme;
     final adherence = bucket.adherence;
     final fraction = ((adherence ?? 0) / 100).clamp(0.0, 1.0);
-    final complete = bucket.due > 0 && bucket.prayed == bucket.due;
+    final complete = bucket.isComplete;
     final label = bucket.start == bucket.end
         ? formatDayLabel(bucket.start, numerals)
         : '${formatDayLabel(bucket.start, numerals)} إلى '

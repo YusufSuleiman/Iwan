@@ -219,12 +219,18 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                     final record = state.recordFor(widget.date, prayer);
                     final prayed = record?.prayed ?? false;
                     final explicitNotPrayed = record != null && !prayed;
-                    final entered = !_isToday || !now.isBefore(times[prayer]);
+                    final entered = !now.isBefore(times[prayer]);
+                    // صلاة لم يدخل وقتها لا تُحرَّر: لا تسجيل
+                    // مؤدّاة/غير مؤدّاة قبل الأذان. سجل قائم
+                    // (بيانات سابقة) يبقى قابلًا للتصحيح.
+                    final editable = entered || record != null;
                     return Card(
                       margin: EdgeInsets.zero,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(20),
-                        onTap: () => _editPrayer(prayer, times),
+                        onTap: editable
+                            ? () => _editPrayer(prayer, times)
+                            : null,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -268,11 +274,12 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                                         ),
                                   ),
                                   const SizedBox(width: 4),
-                                  Icon(
-                                    Icons.edit_outlined,
-                                    size: 19,
-                                    color: scheme.outline,
-                                  ),
+                                  if (editable)
+                                    Icon(
+                                      Icons.edit_outlined,
+                                      size: 19,
+                                      color: scheme.outline,
+                                    ),
                                 ],
                               ),
                               const SizedBox(height: 2),

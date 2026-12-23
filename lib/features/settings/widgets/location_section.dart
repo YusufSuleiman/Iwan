@@ -41,9 +41,27 @@ class _LocationSection extends StatelessWidget {
             ),
           ],
           selected: {settings.locationMode},
-          onSelectionChanged: (selection) => state.updateSettings(
-            settings.copyWith(locationMode: selection.first),
-          ),
+          onSelectionChanged: (selection) {
+            // التبديل يغيّر الموقع الفعلي فورًا: لليدوي تأخذ
+            // المدينة المحفوظة إحداثياتها من القائمة (أو تُمسح
+            // إحداثيات مدينة حرة) فلا تبقى مواقيت GPS تحت اسم
+            // مدينة، ولـGPS تُستعمل آخر إحداثيات محددة وحدها.
+            final mode = selection.first;
+            if (mode == LocationMode.manual) {
+              final listed = cityByEnglishName(settings.city, settings.country);
+              state.updateSettings(
+                listed?.applyTo(settings) ??
+                    settings.copyWith(
+                      locationMode: LocationMode.manual,
+                      clearCoordinates: true,
+                    ),
+              );
+            } else {
+              state.updateSettings(
+                settings.copyWith(locationMode: LocationMode.gps),
+              );
+            }
+          },
         ),
         const SizedBox(height: 12),
         if (settings.locationMode == LocationMode.gps) ...[
@@ -57,10 +75,12 @@ class _LocationSection extends StatelessWidget {
                   )
                 : const Icon(Icons.my_location),
             label: Text(
-              settings.hasCoordinates ? 'تحديث موقعي الآن' : 'تحديد موقعي الآن',
+              settings.hasGpsCoordinates
+                  ? 'تحديث موقعي الآن'
+                  : 'تحديد موقعي الآن',
             ),
           ),
-          if (!settings.hasCoordinates)
+          if (!settings.hasGpsCoordinates)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(

@@ -5,7 +5,11 @@
 //   أولًا) حتى تنفد السلة، ثم تبدأ دورة جديدة تلقائيًا لأن
 //   العدّادات تتساوى ويرتفع الحد الأدنى.
 // - الترهيب باحتمال ثابت صغير (واحد من عشرة) لا يتغير
-//   بنفاد الترغيب، ولا يظهر في أول تنبيه حديث للصلاة.
+//   بنفاد الترغيب، ولا يظهر في أول حديث يُسلَّم فعلًا للصلاة
+//   (ولو فاتت خانة +٥ قبل أول جدولة).
+// - لا تكرار لحديث داخل الصلاة أو اليوم منعًا صلبًا، ولو
+//   نفدت السلة بحجز الأسبوع؛ المحجوز لخانات قادمة يُحسب
+//   في عدّ الظهور حتى لا يُختار الحديث نفسه مرارًا.
 // - التعيينات محفوظة بمفتاح الخانة حتى لا تتغير إعادة
 //   الجدولة حديثًا سبق تعيينه، ولا يُحسب الظهور إلا لخانة
 //   بقيت في الخطة ومرّ موعدها؛ خانة خرجت من الخطة أو سُجّلت
@@ -43,9 +47,11 @@ class HadithRotationState {
     Map<String, int>? encouragementCounts,
     Map<String, int>? warningCounts,
     Map<String, HadithAssignment>? assignments,
+    Map<String, String>? shownHadithBySlot,
   }) : encouragementCounts = encouragementCounts ?? {},
        warningCounts = warningCounts ?? {},
-       assignments = assignments ?? {};
+       assignments = assignments ?? {},
+       shownHadithBySlot = shownHadithBySlot ?? {};
 
   /// عدد مرات ظهور كل حديث ترغيب فعليًا (بعد موعده).
   final Map<String, int> encouragementCounts;
@@ -56,12 +62,21 @@ class HadithRotationState {
   /// تعيينات الخانات القادمة بمفتاح «اليوم/الصلاة/الخانة».
   final Map<String, HadithAssignment> assignments;
 
+  /// أحاديث خانات ظهرت وسُوّيت، بمفتاح الخانة نفسه. التسوية
+  /// تمسح التعيين بعد حساب ظهوره، فبدون هذا السجل لا يعرف
+  /// التخطيط التالي أن حديثًا سُلّم في صلاة اليوم أصلًا:
+  /// فيتكرر داخل الصلاة/اليوم، ويُعامل أول حديث قادم كأول
+  /// حديث رغم تسليم سابق. يُقصّ الأقدم من ثلاثين يومًا في
+  /// التسوية.
+  final Map<String, String> shownHadithBySlot;
+
   Map<String, dynamic> toJson() => {
     'encouragementCounts': encouragementCounts,
     'warningCounts': warningCounts,
     'assignments': {
       for (final e in assignments.entries) e.key: e.value.toJson(),
     },
+    'shownHadithBySlot': shownHadithBySlot,
   };
 
   static HadithRotationState fromJson(Map<String, dynamic> json) {
@@ -75,6 +90,7 @@ class HadithRotationState {
     }
 
     final rawAssignments = json['assignments'];
+    final rawShown = json['shownHadithBySlot'];
     return HadithRotationState(
       encouragementCounts: counts('encouragementCounts'),
       warningCounts: counts('warningCounts'),
@@ -85,6 +101,14 @@ class HadithRotationState {
               e.key.toString(): ?HadithAssignment.fromJson(
                 Map<String, dynamic>.from(e.value as Map),
               ),
+      },
+      // غائب في النسخ الأقدم: يبدأ فارغًا، وأول إعادة جدولة
+      // بعد التحديث قد تعامل أول حديث قادم كأول (ترغيب فقط)،
+      // وهو الاتجاه الآمن.
+      shownHadithBySlot: {
+        if (rawShown is Map)
+          for (final e in rawShown.entries)
+            if (e.value is String) e.key.toString(): e.value as String,
       },
     );
   }
@@ -139,6 +163,9 @@ class HadithSelector {
           ? (shownSlotKeys?.contains(entry.key) ?? false)
           : !assignment.fireAt.isAfter(now);
       if (shown) {
+        // سجل الظاهر يبقى بعد مسح التعيين لمنع التكرار داخل
+        // الصلاة/اليوم ومعرفة أن حديثًا سُلّم قبل الخانة القادمة.
+        state.shownHadithBySlot[entry.key] = assignment.hadithId;
         final hadith = hadithById(assignment.hadithId);
         if (hadith != null) {
           final counts = hadith.tone == HadithTone.warning
@@ -162,6 +189,14 @@ class HadithSelector {
     for (final key in done) {
       state.assignments.remove(key);
     }
+    // قصّ سجل الظاهر: خانة يومها قبل ثلاثين يومًا لا تؤثر في
+    // منع تكرار اليوم ولا في أول حديث قادم.
+    final staleDayKey = _dayKey(staleBefore);
+    state.shownHadithBySlot.removeWhere((slotKey, _) {
+      final dayPart = slotKey.split('/').first;
+      return RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(dayPart) &&
+          dayPart.compareTo(staleDayKey) < 0;
+    });
   }
 
   /// يوم تعيين من مفتاح خانته «اليوم/الصلاة/الخانة»؛ مفاتيح
@@ -187,12 +222,39 @@ class HadithSelector {
         return true;
       }
     }
+    // ظهور سُوّي في تخطيط سابق (مثيل محدّد جديد) يستهلك
+    // سقف اليوم كذلك.
+    for (final entry in state.shownHadithBySlot.entries) {
+      if (entry.key == excludingSlotKey) continue;
+      if (entry.key.split('/').first != dayKey) continue;
+      if (hadithById(entry.value)?.mosqueOrJamaah ?? false) return true;
+    }
     return false;
+  }
+
+  /// أحاديث مستعملة في يوم هذه الخانة نفسه (تعيين قادم أو
+  /// ظهور سُوّي)، عدا الخانة نفسها. يوم الخانة من مفتاحها
+  /// «اليوم/الصلاة/الخانة» وهو تاريخ الصلاة لا موعد الإطلاق
+  /// (عشاء بعد منتصف الليل تتبع يومها). منع التكرار داخل
+  /// الصلاة واليوم صلب: لا يُكسر عند نفاد السلة بالحجز،
+  /// بل يرجع الاختيار بلا حديث إن لم يبقَ بديل صالح.
+  Set<String> _sameDayHadithIds(String slotKey) {
+    final dayPart = slotKey.split('/').first;
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(dayPart)) return const {};
+    return {
+      for (final entry in state.assignments.entries)
+        if (entry.key != slotKey && entry.key.split('/').first == dayPart)
+          entry.value.hadithId,
+      for (final entry in state.shownHadithBySlot.entries)
+        if (entry.key != slotKey && entry.key.split('/').first == dayPart)
+          entry.value,
+    };
   }
 
   /// يختار حديث خانة تنبيه، أو يعيد تعيينها السابق كما هو.
   ///
-  /// [hadithOrdinal] ترتيب تنبيه الحديث داخل الصلاة (٠ = +٥).
+  /// [hadithOrdinal] ترتيب هذا الحديث بين أحاديث الصلاة
+  /// المُسلَّمة فعلًا (٠ = أول حديث يصل، ولو لم يكن خانة +٥).
   PrayerHadith? pick({
     required String slotKey,
     required PrayerId prayer,
@@ -202,7 +264,9 @@ class HadithSelector {
     bool windowExpired = false,
     bool previousPrayerMissed = false,
   }) {
+    final sameDayIds = _sameDayHadithIds(slotKey);
     bool eligible(PrayerHadith h) =>
+        !sameDayIds.contains(h.id) &&
         h.appliesTo(prayer, date) &&
         (hadithOrdinal <= 1 || !h.sunnah) &&
         (!h.firstHadithOnly || hadithOrdinal == 0) &&
@@ -277,14 +341,27 @@ class HadithSelector {
         .toList();
     if (notPending.isNotEmpty) candidates = notPending;
 
-    // الأقل ظهورًا أولًا (غير الظاهر قبل الظاهر)، وعشوائي
-    // بين المتساوين: نفاد السلة يرفع الحد الأدنى فتبدأ دورة
-    // جديدة دون إعادة ضبط صريحة.
+    // المحجوز لخانات قادمة يُحسب في العدّ كأنه ظهر: دون ذلك
+    // يبقى حديث محجوز لعدة خانات في الأسبوع «الأقل ظهورًا»
+    // فيُختار مرارًا، وعند نفاد السلة بالحجز يتكرر متتاليًا
+    // داخل الصلاة الواحدة.
+    final reservedCounts = <String, int>{};
+    for (final entry in state.assignments.entries) {
+      if (entry.key == slotKey) continue;
+      reservedCounts[entry.value.hadithId] =
+          (reservedCounts[entry.value.hadithId] ?? 0) + 1;
+    }
+    int effectiveCount(PrayerHadith h) =>
+        (counts[h.id] ?? 0) + (reservedCounts[h.id] ?? 0);
+
+    // الأقل ظهورًا وحجزًا أولًا (غير الظاهر قبل الظاهر)،
+    // وعشوائي بين المتساوين: نفاد السلة يرفع الحد الأدنى
+    // فتبدأ دورة جديدة دون إعادة ضبط صريحة.
     final minCount = candidates
-        .map((h) => counts[h.id] ?? 0)
+        .map(effectiveCount)
         .reduce((a, b) => a < b ? a : b);
     final least = candidates
-        .where((h) => (counts[h.id] ?? 0) == minCount)
+        .where((h) => effectiveCount(h) == minCount)
         .toList();
     final chosen = least[_random.nextInt(least.length)];
 

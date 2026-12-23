@@ -4,10 +4,15 @@
 // سجل الأيام صفحات مقروءة في كل يوم، ومنه الإيقاع والسلسلة
 // وتقدير الإتمام. لا نص قرآني في التطبيق: تتبّع فقط.
 import '../records/prayer_record.dart'
-    show dateKeyOf, dateFromKey, addCalendarDays, calendarDaysBetween;
+    show dateKeyOf, tryDateFromKey, addCalendarDays, calendarDaysBetween;
 
 /// صفحات المصحف المدني.
 const mushafPages = 604;
+
+/// أقصى صفحات تُسجَّل في يوم واحد (عشر ختمات). يوافق حدّ
+/// استيراد النسخة الاحتياطية، فلا ينتج عدد مخصص نسخة لا
+/// تُستورد.
+const maxWirdDayPages = mushafPages * 10;
 
 /// صفحات الجزء تقريبًا عند تحويل هدف بالأجزاء (٦٠٤/٣٠).
 const pagesPerJuz = 20;
@@ -279,9 +284,28 @@ DateTime _dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 int wirdPagesOn(List<WirdDayEntry> entries, DateTime date) {
   final key = dateKeyOf(date);
   for (final entry in entries) {
-    if (entry.dateKey == key) return entry.pages;
+    if (entry.dateKey == key) return entry.pages < 0 ? 0 : entry.pages;
   }
   return 0;
+}
+
+/// هدف صفحات يوم بعد قصّه لما يمكن تطبيقه فعلًا: بين صفر
+/// و[maxWirdDayPages]، وتراجع لا يتجاوز ما بلغه الموضع
+/// المطلق. دون القصّ الأخير يصفّر تعديلُ يومٍ سابق الموضعَ
+/// عند صفر فيضيع جزء من التراجع، ثم تعيد إعادةُ اليوم
+/// كاملةً صفحاتٍ وهمية لم تُقرأ.
+int wirdDayPagesTarget({
+  required WirdState state,
+  required int existingPages,
+  required int requestedPages,
+}) {
+  final existing = existingPages < 0 ? 0 : existingPages;
+  var target = requestedPages.clamp(0, maxWirdDayPages);
+  final absolute =
+      state.completedKhatmas * mushafPages + state.pagesDoneInKhatma;
+  final minTarget = existing - absolute;
+  if (target < minTarget) target = minTarget;
+  return target;
 }
 
 /// مجموع صفحات آخر [days] يومًا شاملًا [today].
@@ -298,7 +322,7 @@ int wirdPagesInLastDays(
             e.dateKey.compareTo(startKey) >= 0 &&
             e.dateKey.compareTo(todayKey) <= 0,
       )
-      .fold(0, (sum, e) => sum + e.pages);
+      .fold(0, (sum, e) => sum + (e.pages < 0 ? 0 : e.pages));
 }
 
 /// أيام آخر [days] يومًا (الأقدم أولًا) بصفحات كل يوم،
@@ -308,7 +332,7 @@ List<({DateTime date, int pages})> wirdHistory(
   DateTime today, {
   int days = 30,
 }) {
-  final byKey = {for (final e in entries) e.dateKey: e.pages};
+  final byKey = {for (final e in entries) e.dateKey: e.pages < 0 ? 0 : e.pages};
   final start = addCalendarDays(_dayOnly(today), -(days - 1));
   return [
     for (var i = 0; i < days; i++)
@@ -322,7 +346,7 @@ List<({DateTime date, int pages})> wirdHistory(
 /// سلسلة أيام متتالية فيها قراءة، منتهية اليوم أو أمس
 /// (اليوم لم ينتهِ بعد فلا يكسر السلسلة قبل القراءة).
 int wirdStreak(List<WirdDayEntry> entries, DateTime today) {
-  final byKey = {for (final e in entries) e.dateKey: e.pages};
+  final byKey = {for (final e in entries) e.dateKey: e.pages < 0 ? 0 : e.pages};
   var cursor = _dayOnly(today);
   if ((byKey[dateKeyOf(cursor)] ?? 0) <= 0) {
     cursor = addCalendarDays(cursor, -1);
@@ -348,7 +372,8 @@ double? wirdPacePerDay(
   var total = 0;
   for (final entry in entries) {
     if (entry.pages <= 0) continue;
-    final date = dateFromKey(entry.dateKey);
+    final date = tryDateFromKey(entry.dateKey);
+    if (date == null) continue;
     if (date.isBefore(start) || date.isAfter(_dayOnly(today))) continue;
     total += entry.pages;
     if (first == null || date.isBefore(first)) first = date;

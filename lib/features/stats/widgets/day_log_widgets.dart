@@ -13,6 +13,48 @@ class _DayLog extends StatelessWidget {
   final DateTime now;
   final NumeralSystem numerals;
 
+  /// مقام يوم في السجل: ما دخل وقته منذ بدء التتبع فقط،
+  /// فلا يعرض «٠/٥» قبل دخول الصلوات أو قبل أول تسجيل.
+  int _dueFor(DateTime date) {
+    final records = state.records;
+    if (records.isEmpty) return 0;
+    final firstKey = records
+        .map((r) => r.dateKey)
+        .reduce((a, b) => a.compareTo(b) < 0 ? a : b);
+    final key = dateKeyOf(date);
+    if (key.compareTo(firstKey) < 0) return 0;
+    final firstIndex = records
+        .where((r) => r.dateKey == firstKey)
+        .map((r) => PrayerId.obligatory.indexOf(r.prayer))
+        .reduce((a, b) => a < b ? a : b);
+    final times = state.loadedSchedules[key];
+    final todayKey = dateKeyOf(now);
+    var due = 0;
+    for (var i = 0; i < PrayerId.obligatory.length; i++) {
+      final prayer = PrayerId.obligatory[i];
+      if (key == firstKey && i < firstIndex) continue;
+      final record = state.recordFor(date, prayer);
+      if (key == todayKey) {
+        final entered = times != null && !now.isBefore(times[prayer]);
+        if (!entered && !(record?.prayed ?? false)) continue;
+      }
+      // عشاء أمس ما زال وقتها مفتوحًا قبل فجر اليوم.
+      if (prayer == PrayerId.isha && record == null) {
+        final todayFajr = state.loadedSchedules[todayKey]?[PrayerId.fajr];
+        final yesterdayKey = dateKeyOf(
+          DateTime(now.year, now.month, now.day - 1),
+        );
+        if (key == yesterdayKey &&
+            todayFajr != null &&
+            now.isBefore(todayFajr)) {
+          continue;
+        }
+      }
+      due++;
+    }
+    return due;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -23,7 +65,7 @@ class _DayLog extends StatelessWidget {
       ('مسجد', scheme.secondary),
       ('متأخرة', isDark ? IwanColors.amberDark : IwanColors.amber),
       ('فائتة', scheme.error),
-      ('غير مسجلة', scheme.outlineVariant),
+      ('غير مسجلة', IwanPalette.of(context).unrecorded),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -82,6 +124,9 @@ class _DayLog extends StatelessWidget {
                     state: state,
                     numerals: numerals,
                     isToday: offset == 0,
+                    due: _dueFor(
+                      DateTime(now.year, now.month, now.day - offset),
+                    ),
                   ),
                 ],
               ],
@@ -99,12 +144,16 @@ class _DayRow extends StatelessWidget {
     required this.state,
     required this.numerals,
     required this.isToday,
+    required this.due,
   });
 
   final DateTime date;
   final AppState state;
   final NumeralSystem numerals;
   final bool isToday;
+
+  /// صلوات اليوم الداخلة في المقام (دخل وقتها ومنذ التتبع).
+  final int due;
 
   PrayerTimingCategory? _categoryFor(PrayerId prayer) {
     final record = state.recordFor(date, prayer);
@@ -142,8 +191,10 @@ class _DayRow extends StatelessWidget {
               ),
             ),
             Text(
-              '${formatNumber(PrayerId.obligatory.where((p) => state.recordFor(date, p)?.prayed ?? false).length, numerals)}/'
-              '${formatNumber(PrayerId.obligatory.length, numerals)}',
+              due == 0
+                  ? '—'
+                  : '${formatNumber(PrayerId.obligatory.where((p) => state.recordFor(date, p)?.prayed ?? false).length, numerals)}/'
+                        '${formatNumber(due, numerals)}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
                 fontWeight: FontWeight.w700,
@@ -206,11 +257,12 @@ class _StatusDot extends StatelessWidget {
               record!.mosque ? scheme.secondary : scheme.primary,
             PrayerTimingCategory.late => amber,
             PrayerTimingCategory.missed => scheme.error,
-            null => Colors.transparent,
+            PrayerTimingCategory.beforeTime => scheme.secondary,
+            PrayerTimingCategory.pending || null => Colors.transparent,
           },
           border: Border.all(
-            color: category == null
-                ? scheme.outlineVariant
+            color: category == null || category == PrayerTimingCategory.pending
+                ? IwanPalette.of(context).unrecorded
                 : Colors.transparent,
             width: 1.5,
           ),

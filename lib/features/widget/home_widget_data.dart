@@ -70,7 +70,7 @@ HomeWidgetSnapshot computeHomeWidgetSnapshot({
   DayPrayerTimes? tomorrow;
   for (final day in days) {
     if (dateKeyOf(day.date) == dateKeyOf(now)) today = day;
-    if (dateKeyOf(day.date) == dateKeyOf(now.add(const Duration(days: 1)))) {
+    if (dateKeyOf(day.date) == dateKeyOf(addCalendarDays(now, 1))) {
       tomorrow = day;
     }
   }

@@ -75,6 +75,17 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (state == AppLifecycleState.resumed) _loadPermissionStatus();
   }
 
+  /// ما سيحدث فعلًا عند تعذّر GPS، بلا ادعاء استعمال مدينة
+  /// يدوية والوضع باقٍ على GPS: آخر موقع محدد إن وُجد،
+  /// وإلا القاهرة مؤقتًا حتى يحدد موقعه أو يختار مدينة.
+  String get _gpsFallbackMessage => widget.state.settings.hasGpsCoordinates
+      ? 'سنبقى على آخر موقع محدد حتى ينجح التحديث.'
+      : 'ستُستخدم القاهرة مؤقتًا حتى تحدد موقعك أو تختار مدينة يدوية.';
+
+  void _setLocationMessage(String message) {
+    if (mounted) setState(() => _locationMessage = message);
+  }
+
   Future<void> _useGps() async {
     setState(() {
       _locating = true;
@@ -87,33 +98,35 @@ class _SettingsScreenState extends State<SettingsScreen>
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        setState(() {
-          _locationMessage =
-              'لم يُمنح إذن الموقع، فسنستخدم المدينة اليدوية. '
-              'يمكنك منحه لاحقًا من إعدادات الهاتف.';
-        });
+        _setLocationMessage(
+          'لم يُمنح إذن الموقع. $_gpsFallbackMessage '
+          'يمكنك منحه لاحقًا من إعدادات الهاتف.',
+        );
         return;
       }
       if (!await Geolocator.isLocationServiceEnabled()) {
-        setState(() {
-          _locationMessage =
-              'خدمة الموقع متوقفة على الهاتف، فسنستخدم المدينة اليدوية.';
-        });
+        _setLocationMessage(
+          'خدمة الموقع متوقفة على الهاتف. $_gpsFallbackMessage',
+        );
         return;
       }
-      final position = await Geolocator.getCurrentPosition();
+      // مهلة صريحة: بلا مهلة قد يعلّق التحديد بلا نهاية
+      // داخل مبنى أو بلا إشارة.
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
       await widget.state.updateSettings(
         widget.state.settings.copyWith(
           locationMode: LocationMode.gps,
-          latitude: position.latitude,
-          longitude: position.longitude,
+          gpsLatitude: position.latitude,
+          gpsLongitude: position.longitude,
         ),
       );
-      setState(() => _locationMessage = 'تم تحديث موقعك بنجاح.');
+      _setLocationMessage('تم تحديث موقعك بنجاح.');
     } catch (_) {
-      setState(() {
-        _locationMessage = 'تعذّر تحديد الموقع الآن، فسنستخدم المدينة اليدوية.';
-      });
+      _setLocationMessage('تعذّر تحديد الموقع الآن. $_gpsFallbackMessage');
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -126,7 +139,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
     if (selection == null || !mounted) return;
     await widget.state.updateSettings(selection.applyTo(widget.state.settings));
-    setState(() => _locationMessage = 'تم حفظ المدينة.');
+    _setLocationMessage('تم حفظ المدينة.');
   }
 
   void _showMessage(String message) {

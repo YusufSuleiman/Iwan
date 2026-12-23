@@ -6,16 +6,52 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../prayer_times/numerals.dart';
-import '../prayer_times/prayer_models.dart' show NumeralSystem;
+import '../prayer_times/prayer_models.dart' show NumeralSystem, PrayerId;
 import 'sunnah_models.dart';
 
 class SunnahCard extends StatelessWidget {
-  const SunnahCard({super.key, required this.state, required this.date});
+  const SunnahCard({
+    super.key,
+    required this.state,
+    required this.date,
+    this.times,
+  });
 
   final AppState state;
 
   /// يوم التسجيل (اليوم المعروض في شاشة اليوم).
   final DateTime date;
+
+  /// مواقيت اليوم لبوابة دخول وقت كل سنة؛ غيابها يلغي
+  /// البوابة بدل منع التسجيل بلا معلومة.
+  final Map<PrayerId, DateTime>? times;
+
+  Future<void> _toggle(BuildContext context, SunnahItem item, bool done) async {
+    if (done && times != null) {
+      final entry = sunnahEntryTime(item, times!);
+      if (entry != null && DateTime.now().isBefore(entry)) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('لم يدخل وقت ${item.arabicName} بعد'),
+            content: const Text('تسجيلها الآن رغم ذلك؟'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('سجّلها'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true) return;
+      }
+    }
+    await state.setSunnahDone(date, item, done);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,11 +118,18 @@ class SunnahCard extends StatelessWidget {
                     ),
                   _SunnahRow(
                     item: SunnahItem.values[i],
+                    entered:
+                        times == null ||
+                        !(sunnahEntryTime(
+                              SunnahItem.values[i],
+                              times!,
+                            )?.isAfter(DateTime.now()) ??
+                            false),
                     done: state.sunnahDoneFor(date, SunnahItem.values[i]),
                     dhuhrBeforeRakats: settings.sunnahDhuhrBeforeRakats,
                     numerals: numerals,
                     onToggle: (done) =>
-                        state.setSunnahDone(date, SunnahItem.values[i], done),
+                        _toggle(context, SunnahItem.values[i], done),
                   ),
                 ],
               ],
@@ -101,6 +144,7 @@ class SunnahCard extends StatelessWidget {
 class _SunnahRow extends StatelessWidget {
   const _SunnahRow({
     required this.item,
+    required this.entered,
     required this.done,
     required this.dhuhrBeforeRakats,
     required this.numerals,
@@ -108,6 +152,9 @@ class _SunnahRow extends StatelessWidget {
   });
 
   final SunnahItem item;
+
+  /// دخل وقتها؛ قبل ذلك يظهر «لم يدخل وقتها» بدل «سجّلها».
+  final bool entered;
   final bool done;
   final int dhuhrBeforeRakats;
   final NumeralSystem numerals;
@@ -165,7 +212,11 @@ class _SunnahRow extends StatelessWidget {
               ),
             ),
             Text(
-              done ? 'تمّت' : 'سجّلها',
+              done
+                  ? 'تمّت'
+                  : entered
+                  ? 'سجّلها'
+                  : 'لم يدخل وقتها',
               style: theme.textTheme.labelLarge?.copyWith(
                 color: done ? scheme.primary : scheme.secondary,
                 fontWeight: FontWeight.w600,

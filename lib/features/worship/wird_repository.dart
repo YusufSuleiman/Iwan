@@ -3,7 +3,7 @@
 // يختلف السجل عن الموضع أبدًا عند أي فشل.
 import 'package:drift/drift.dart';
 
-import '../records/prayer_record.dart' show dateKeyOf;
+import '../records/prayer_record.dart' show dateKeyOf, tryDateFromKey;
 import '../records/records_database.dart';
 import 'wird_models.dart';
 
@@ -33,11 +33,16 @@ WirdState _stateFromRow(WirdStateRow row) => WirdState(
       : DateTime.fromMillisecondsSinceEpoch(row.khatmaStartedAtMs!),
 );
 
-WirdDayEntry _entryFromRow(WirdDayRow row) => WirdDayEntry(
-  dateKey: row.dateKey,
-  pages: row.pages,
-  recordedAt: DateTime.fromMillisecondsSinceEpoch(row.recordedAtMs),
-);
+/// صف تالف (مفتاح تاريخ غير صالح) يُتخطى عند القراءة،
+/// وصفحات سالبة تُقصّ عند صفر، فلا تسقط الحسابات بسببه.
+WirdDayEntry? _entryFromRow(WirdDayRow row) {
+  if (tryDateFromKey(row.dateKey) == null) return null;
+  return WirdDayEntry(
+    dateKey: row.dateKey,
+    pages: row.pages < 0 ? 0 : row.pages,
+    recordedAt: DateTime.fromMillisecondsSinceEpoch(row.recordedAtMs),
+  );
+}
 
 class DriftWirdRepository implements WirdRepository {
   DriftWirdRepository([RecordsDatabase? database])
@@ -57,7 +62,10 @@ class DriftWirdRepository implements WirdRepository {
   Future<List<WirdDayEntry>> entries() async {
     final query = _db.select(_db.wirdDayRows)
       ..orderBy([(t) => OrderingTerm.desc(t.dateKey)]);
-    return (await query.get()).map(_entryFromRow).toList();
+    return (await query.get())
+        .map(_entryFromRow)
+        .whereType<WirdDayEntry>()
+        .toList();
   }
 
   Future<void> _saveState(WirdState state) {
@@ -77,13 +85,20 @@ class DriftWirdRepository implements WirdRepository {
 
   @override
   Future<void> setDayPages(DateTime date, int pages) {
-    final target = pages < 0 ? 0 : pages;
     return _db.transaction(() async {
       final key = dateKeyOf(date);
       final existing = await (_db.select(
         _db.wirdDayRows,
       )..where((t) => t.dateKey.equals(key))).getSingleOrNull();
-      final delta = target - (existing?.pages ?? 0);
+      final existingPages = existing == null || existing.pages < 0
+          ? 0
+          : existing.pages;
+      final target = wirdDayPagesTarget(
+        state: await state(),
+        existingPages: existingPages,
+        requestedPages: pages,
+      );
+      final delta = target - existingPages;
       if (delta == 0) return;
       final now = DateTime.now();
       await _db
@@ -155,10 +170,17 @@ class InMemoryWirdRepository implements WirdRepository {
 
   @override
   Future<void> setDayPages(DateTime date, int pages) async {
-    final target = pages < 0 ? 0 : pages;
     final key = dateKeyOf(date);
     final index = _entries.indexWhere((e) => e.dateKey == key);
-    final delta = target - (index >= 0 ? _entries[index].pages : 0);
+    final existingPages = index >= 0 && _entries[index].pages > 0
+        ? _entries[index].pages
+        : 0;
+    final target = wirdDayPagesTarget(
+      state: _state,
+      existingPages: existingPages,
+      requestedPages: pages,
+    );
+    final delta = target - existingPages;
     if (delta == 0) return;
     final entry = WirdDayEntry(
       dateKey: key,

@@ -174,7 +174,7 @@ class _SunnahStatsCard extends StatelessWidget {
                     child: Text(
                       '${item.arabicName}: '
                       '${formatNumber(summary.perItem[item] ?? 0, numerals)}/'
-                      '${formatNumber(summary.trackedDays, numerals)}',
+                      '${formatNumber(summary.perItemPossible[item] ?? 0, numerals)}',
                       style: theme.textTheme.labelLarge?.copyWith(
                         color: scheme.onSurface,
                       ),

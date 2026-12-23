@@ -129,7 +129,54 @@ class _HomeShellState extends State<HomeShell> {
     final scaler = MediaQuery.textScalerOf(context).scale(1);
     final narrowNav = MediaQuery.sizeOf(context).width < 380 || scaler > 1.15;
     return Scaffold(
-      body: IndexedStack(index: _index, children: _screens),
+      body: ListenableBuilder(
+        listenable: widget.state,
+        builder: (context, _) {
+          final loadError = widget.state.dataLoadError;
+          return Column(
+            children: [
+              if (loadError != null)
+                SafeArea(
+                  bottom: false,
+                  child: Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.errorContainer,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.error_outline,
+                          color: scheme.onErrorContainer,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            loadError,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onErrorContainer,
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: IndexedStack(index: _index, children: _screens),
+              ),
+            ],
+          );
+        },
+      ),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(

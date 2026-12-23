@@ -8,8 +8,9 @@
 // المستخدم، الافتراضي أربع ليكتمل مجموع الرواتب اثنتي عشرة
 // ركعة) وركعتان بعدها، وركعتان بعد المغرب، وركعتان بعد العشاء.
 // لا راتبة للعصر. والضحى والوتر بلا عدد ركعات مفروض في العرض.
+import '../prayer_times/prayer_models.dart' show PrayerId;
 import '../records/prayer_record.dart'
-    show dateFromKey, dateKeyOf, addCalendarDays, calendarDaysBetween;
+    show tryDateFromKey, dateKeyOf, addCalendarDays, calendarDaysBetween;
 
 enum SunnahItem {
   fajrBefore('قبل الفجر', 'راتبة الفجر'),
@@ -46,6 +47,21 @@ enum SunnahItem {
 /// ١٢ مع أربع قبل الظهر، و١٠ مع ركعتين.
 int rawatibDailyRakats(int dhuhrBeforeRakats) =>
     dhuhrBeforeRakats == 2 ? 10 : 12;
+
+/// وقت دخول سنة في يومها من مواقيت اليوم: راتبة الفجر
+/// بدخول الفجر، والضحى بالشروق، وراتبتا الظهر بدخوله،
+/// وراتبة المغرب بدخوله، وراتبة العشاء والوتر بدخولها.
+/// قبل ذلك لا تُسجَّل إلا بتأكيد، ولا تدخل مقام الإحصاء.
+DateTime? sunnahEntryTime(SunnahItem item, Map<PrayerId, DateTime> schedule) {
+  final prayer = switch (item) {
+    SunnahItem.fajrBefore => PrayerId.fajr,
+    SunnahItem.duha => PrayerId.sunrise,
+    SunnahItem.dhuhrBefore || SunnahItem.dhuhrAfter => PrayerId.dhuhr,
+    SunnahItem.maghribAfter => PrayerId.maghrib,
+    SunnahItem.ishaAfter || SunnahItem.witr => PrayerId.isha,
+  };
+  return schedule[prayer];
+}
 
 /// تسجيل سنة واحدة في يوم واحد.
 class SunnahCheckIn {
@@ -95,7 +111,9 @@ class SunnahStatsSummary {
     required this.days,
     required this.trackedDays,
     required this.done,
+    required this.possible,
     required this.perItem,
+    required this.perItemPossible,
     required this.rawatibDone,
     required this.completeDays,
   });
@@ -103,15 +121,23 @@ class SunnahStatsSummary {
   /// طول الفترة المطلوبة بالأيام.
   final int days;
 
-  /// أيام المقام: من أول تسجيل معروف داخل الفترة إلى اليوم،
-  /// فلا تُحتسب أيام ما قبل بدء التتبع. صفر بلا أي تسجيل.
+  /// أيام منذ أول تسجيل معروف داخل الفترة إلى اليوم، فلا
+  /// تُحتسب أيام ما قبل بدء التتبع. صفر بلا أي تسجيل.
   final int trackedDays;
 
   /// مجموع السنن المُتمّة داخل الفترة.
   final int done;
 
+  /// مقام النسبة: ما دخل وقته فقط. الأيام السابقة كاملة،
+  /// واليوم بحسب مواقيته، ويوم بدء التتبع من أول سنة
+  /// سُجّلت فيه فلا يُعاقَب على ما قبل بدئه.
+  final int possible;
+
   /// المُتمّ من كل سنة داخل الفترة.
   final Map<SunnahItem, int> perItem;
+
+  /// مقام كل سنة على حدة (أيام دخل وقتها فيها).
+  final Map<SunnahItem, int> perItemPossible;
 
   /// المُتمّ من الرواتب وحدها داخل الفترة.
   final int rawatibDone;
@@ -119,52 +145,116 @@ class SunnahStatsSummary {
   /// أيام أُتمّت فيها السنن السبع كلها داخل الفترة.
   final int completeDays;
 
-  /// أقصى ممكن داخل المقام (سبع سنن في كل يوم متتبَّع).
-  int get possible => trackedDays * SunnahItem.values.length;
-
   double? get percent => possible == 0 ? null : done / possible * 100;
 
   bool get hasData => trackedDays > 0;
 }
 
-/// إحصاء السنن لآخر [days] يومًا شاملًا اليوم. المقام يبدأ من
-/// أول تسجيل معروف (حتى لو كان تراجعًا done=false، فهو بدء
-/// تتبع)، ولا يسبق بداية الفترة إن كان التتبع أقدم منها.
+/// إحصاء السنن لآخر [days] يومًا شاملًا اليوم. المقام يبدأ
+/// من أول تسجيل معروف (حتى لو كان تراجعًا done=false، فهو
+/// بدء تتبع)، وفي يومه الأول من أول سنة مسجلة، واليوم
+/// الحالي بما دخل وقته من [todaySchedule]؛ وبلا مواقيت
+/// اليوم يُستبعد اليوم من المقام والبسط معًا بدل معاقبة
+/// سنن لم يدخل وقتها. مفاتيح تاريخ تالفة تُتخطى.
 SunnahStatsSummary computeSunnahStats(
   List<SunnahCheckIn> checkIns,
   DateTime now, {
   int days = 30,
+  Map<PrayerId, DateTime>? todaySchedule,
 }) {
   final today = DateTime(now.year, now.month, now.day);
   final periodStart = addCalendarDays(today, -(days - 1));
 
+  // تسجيلات صالحة التاريخ حتى اليوم، مجمّعة باليوم.
+  final byDay = <String, List<SunnahCheckIn>>{};
   DateTime? firstTracked;
   for (final checkIn in checkIns) {
-    final date = dateFromKey(checkIn.dateKey);
-    if (date.isAfter(today)) continue;
+    final date = tryDateFromKey(checkIn.dateKey);
+    if (date == null || date.isAfter(today)) continue;
+    byDay.putIfAbsent(checkIn.dateKey, () => []).add(checkIn);
     if (firstTracked == null || date.isBefore(firstTracked)) {
       firstTracked = date;
     }
   }
-  final trackedStart = firstTracked == null
-      ? null
-      : (firstTracked.isBefore(periodStart) ? periodStart : firstTracked);
-  final trackedDays = trackedStart == null
+  if (firstTracked == null) {
+    return SunnahStatsSummary(
+      days: days,
+      trackedDays: 0,
+      done: 0,
+      possible: 0,
+      perItem: {for (final item in SunnahItem.values) item: 0},
+      perItemPossible: {for (final item in SunnahItem.values) item: 0},
+      rawatibDone: 0,
+      completeDays: 0,
+    );
+  }
+  final trackedStart = firstTracked.isBefore(periodStart)
+      ? periodStart
+      : firstTracked;
+  final trackedDays = calendarDaysBetween(trackedStart, today) + 1;
+  // أول سنة سُجّلت في يوم بدء التتبع: ما قبلها في ذلك اليوم
+  // خارج المقام، على نهج إحصاء الفرائض.
+  final firstDayItems = byDay[dateKeyOf(firstTracked)] ?? const [];
+  final firstItemIndex = firstDayItems.isEmpty
       ? 0
-      : calendarDaysBetween(trackedStart, today) + 1;
+      : firstDayItems.map((c) => c.item.index).reduce((a, b) => a < b ? a : b);
+
+  final doneToday = <SunnahItem>{
+    for (final c in byDay[dateKeyOf(today)] ?? const <SunnahCheckIn>[])
+      if (c.done) c.item,
+  };
+  // سنن اليوم الداخلة في المقام: ما دخل وقته، وما سُجّل
+  // تمّ فعلًا ولو قبل وقته (بيانات سابقة) حتى لا تتجاوز
+  // النسبة مئة. بلا مواقيت: المسجل فقط.
+  final todayPossible = <SunnahItem>{
+    ...doneToday,
+    if (todaySchedule != null)
+      for (final item in SunnahItem.values)
+        if (sunnahEntryTime(item, todaySchedule) case final entry?
+            when !entry.isAfter(now))
+          item,
+  };
+
+  bool inPossible(DateTime date, SunnahItem item) {
+    if (date.isBefore(trackedStart) || date.isAfter(today)) return false;
+    if (date == firstTracked && item.index < firstItemIndex) return false;
+    if (date == today) return todayPossible.contains(item);
+    return true;
+  }
 
   final perItem = {for (final item in SunnahItem.values) item: 0};
-  final donePerDay = <String, int>{};
+  final perItemPossible = {for (final item in SunnahItem.values) item: 0};
+  var possible = 0;
+  for (
+    var date = trackedStart;
+    !date.isAfter(today);
+    date = addCalendarDays(date, 1)
+  ) {
+    for (final item in SunnahItem.values) {
+      if (!inPossible(date, item)) continue;
+      possible++;
+      perItemPossible[item] = perItemPossible[item]! + 1;
+    }
+  }
+
   var done = 0;
   var rawatibDone = 0;
-  for (final checkIn in checkIns) {
-    if (!checkIn.done) continue;
-    final date = dateFromKey(checkIn.dateKey);
-    if (date.isBefore(periodStart) || date.isAfter(today)) continue;
-    done++;
-    if (checkIn.item.isRawatib) rawatibDone++;
-    perItem[checkIn.item] = perItem[checkIn.item]! + 1;
-    donePerDay[checkIn.dateKey] = (donePerDay[checkIn.dateKey] ?? 0) + 1;
+  final donePerDay = <String, int>{};
+  for (final entry in byDay.entries) {
+    final date = tryDateFromKey(entry.key)!;
+    if (date.isBefore(periodStart)) continue;
+    // يوم بدء التتبع قبل الفترة: مقامه كامل داخلها.
+    for (final checkIn in entry.value) {
+      if (!checkIn.done) continue;
+      if (!inPossible(date, checkIn.item) &&
+          !(date == firstTracked && firstTracked.isBefore(periodStart))) {
+        continue;
+      }
+      done++;
+      if (checkIn.item.isRawatib) rawatibDone++;
+      perItem[checkIn.item] = perItem[checkIn.item]! + 1;
+      donePerDay[entry.key] = (donePerDay[entry.key] ?? 0) + 1;
+    }
   }
   final completeDays = donePerDay.values
       .where((count) => count >= SunnahItem.values.length)
@@ -174,7 +264,9 @@ SunnahStatsSummary computeSunnahStats(
     days: days,
     trackedDays: trackedDays,
     done: done,
+    possible: possible,
     perItem: perItem,
+    perItemPossible: perItemPossible,
     rawatibDone: rawatibDone,
     completeDays: completeDays,
   );

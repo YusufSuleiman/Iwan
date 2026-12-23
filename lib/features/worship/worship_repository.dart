@@ -3,7 +3,7 @@
 // أثر هادئ دون حذف، والتاريخ يعرض المُتمّ فقط.
 import 'package:drift/drift.dart';
 
-import '../records/prayer_record.dart' show dateKeyOf;
+import '../records/prayer_record.dart' show dateKeyOf, tryDateFromKey;
 import '../records/records_database.dart';
 import 'worship_models.dart';
 
@@ -23,16 +23,22 @@ abstract interface class WorshipRepository {
   Future<void> replaceAll(List<WorshipCheckIn> checkIns);
 }
 
-WorshipCheckIn _fromRow(WorshipCheckInRow row) => WorshipCheckIn(
-  type: WorshipType.values.firstWhere(
-    (t) => t.name == row.type,
-    orElse: () => WorshipType.charity,
-  ),
-  periodKey: row.periodKey,
-  dateKey: row.dateKey,
-  done: row.done,
-  recordedAt: DateTime.fromMillisecondsSinceEpoch(row.recordedAtMs),
-);
+/// صف تالف (نوع مجهول أو مفتاح فترة/يوم غير صالح) يُتخطى
+/// عند القراءة بدل إعادة تسميته صدقة صامتًا أو إسقاط
+/// الإحصائيات لاحقًا.
+WorshipCheckIn? _fromRow(WorshipCheckInRow row) {
+  final type = WorshipType.values.where((t) => t.name == row.type).firstOrNull;
+  if (type == null) return null;
+  if (!isValidPeriodKey(type, row.periodKey)) return null;
+  if (tryDateFromKey(row.dateKey) == null) return null;
+  return WorshipCheckIn(
+    type: type,
+    periodKey: row.periodKey,
+    dateKey: row.dateKey,
+    done: row.done,
+    recordedAt: DateTime.fromMillisecondsSinceEpoch(row.recordedAtMs),
+  );
+}
 
 class DriftWorshipRepository implements WorshipRepository {
   DriftWorshipRepository([RecordsDatabase? database])
@@ -44,7 +50,10 @@ class DriftWorshipRepository implements WorshipRepository {
   Future<List<WorshipCheckIn>> checkIns() async {
     final query = _db.select(_db.worshipCheckInRows)
       ..orderBy([(t) => OrderingTerm.desc(t.recordedAtMs)]);
-    return (await query.get()).map(_fromRow).toList();
+    return (await query.get())
+        .map(_fromRow)
+        .whereType<WorshipCheckIn>()
+        .toList();
   }
 
   @override

@@ -14,10 +14,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../prayer_times/prayer_models.dart';
 import '../records/prayer_record.dart';
+import '../qada/qada_models.dart';
 import '../qada/qada_repository.dart';
 import '../records/records_repository.dart';
 import '../widget/home_widget_data.dart';
-import 'qada_reminder_planner.dart' show qadaReminderId;
+import 'qada_reminder_planner.dart'
+    show qadaReminderId, qadaReminderDateKeysToCancel;
 import 'reminder_planner.dart';
 
 const prayedActionId = 'prayed';
@@ -260,14 +262,26 @@ void notificationBackgroundHandler(NotificationResponse response) async {
     try {
       DartPluginRegistrant.ensureInitialized();
     } catch (_) {}
+    var remainingAfter = -1;
     try {
-      await DriftQadaRepository().deduct(qadaAction.prayer);
+      final repository = DriftQadaRepository();
+      await repository.deduct(qadaAction.prayer);
+      remainingAfter = QadaBalances.fromMovements(await repository.movements())
+          .totalRemaining;
     } catch (_) {
       // الرصيد صفر أو فشل: إعادة الجدولة عند التشغيل تحسم.
     }
     try {
       final plugin = FlutterLocalNotificationsPlugin();
       await plugin.cancel(id: qadaReminderId(qadaAction.dateKey));
+      // خصم أوصل المتبقي صفرًا: تذكيرات قضاء مستقبلية
+      // مجدولة من قبل لا معنى لها، تُلغى الآن من الخلفية
+      // بدل انتظار فتح التطبيق.
+      if (remainingAfter == 0) {
+        for (final dateKey in qadaReminderDateKeysToCancel(DateTime.now())) {
+          await plugin.cancel(id: qadaReminderId(dateKey));
+        }
+      }
     } catch (_) {}
     return;
   }

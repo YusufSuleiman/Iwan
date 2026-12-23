@@ -92,7 +92,7 @@ class QiblaScreen extends StatelessWidget {
           );
           final city = cityForSettings(settings);
           final locationLabel = settings.locationMode == LocationMode.gps
-              ? (settings.hasCoordinates
+              ? (settings.hasGpsCoordinates
                     ? 'من موقعك الحالي'
                     : 'من القاهرة مؤقتًا — حدّد موقعك من الإعدادات')
               : (city?.label ?? '${settings.city}، ${settings.country}');

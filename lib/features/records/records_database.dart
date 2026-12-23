@@ -191,6 +191,86 @@ class RecordsDatabase extends _$RecordsDatabase {
     });
   }
 
+  /// إنشاء الجداول والأعمدة الغائبة في قاعدة جزئية.
+  /// الصيغ مطابقة لتعريفات drift أعلاه؛ ما وُجد لا يُمسّ.
+  Future<void> _ensureSchema() async {
+    const tables = <String, String>{
+      'prayer_record_rows':
+          'CREATE TABLE IF NOT EXISTS prayer_record_rows ('
+          'date_key TEXT NOT NULL, prayer TEXT NOT NULL, '
+          'prayed INTEGER NOT NULL DEFAULT 0, '
+          'scheduled_at_ms INTEGER NOT NULL, prayed_at_ms INTEGER, '
+          'mosque INTEGER NOT NULL DEFAULT 0, '
+          'PRIMARY KEY (date_key, prayer))',
+      'qada_movement_rows':
+          'CREATE TABLE IF NOT EXISTS qada_movement_rows ('
+          'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+          'type TEXT NOT NULL, prayer TEXT NOT NULL, '
+          'delta INTEGER NOT NULL, created_at_ms INTEGER NOT NULL, '
+          'note TEXT, origin_date_key TEXT, source_key TEXT)',
+      'worship_check_in_rows':
+          'CREATE TABLE IF NOT EXISTS worship_check_in_rows ('
+          'type TEXT NOT NULL, period_key TEXT NOT NULL, '
+          'date_key TEXT NOT NULL, '
+          'done INTEGER NOT NULL DEFAULT 0, '
+          'recorded_at_ms INTEGER NOT NULL, '
+          'PRIMARY KEY (type, period_key))',
+      'wird_state_rows':
+          'CREATE TABLE IF NOT EXISTS wird_state_rows ('
+          'id INTEGER NOT NULL, '
+          'next_page INTEGER NOT NULL DEFAULT 1, '
+          'completed_khatmas INTEGER NOT NULL DEFAULT 0, '
+          'khatma_started_at_ms INTEGER, PRIMARY KEY (id))',
+      'wird_day_rows':
+          'CREATE TABLE IF NOT EXISTS wird_day_rows ('
+          'date_key TEXT NOT NULL, '
+          'pages INTEGER NOT NULL DEFAULT 0, '
+          'recorded_at_ms INTEGER NOT NULL, PRIMARY KEY (date_key))',
+      'sunnah_check_in_rows':
+          'CREATE TABLE IF NOT EXISTS sunnah_check_in_rows ('
+          'date_key TEXT NOT NULL, item TEXT NOT NULL, '
+          'done INTEGER NOT NULL DEFAULT 0, '
+          'recorded_at_ms INTEGER NOT NULL, '
+          'PRIMARY KEY (date_key, item))',
+    };
+    // أعمدة قد تغيب عن جدول قائم من ترحيل جزئي، بصيغة
+    // إضافتها (قابلة للفراغ أو بقيمة افتراضية كما يقبل SQLite).
+    const columns = <String, Map<String, String>>{
+      'prayer_record_rows': {
+        'prayed': 'INTEGER NOT NULL DEFAULT 0',
+        'prayed_at_ms': 'INTEGER',
+        'mosque': 'INTEGER NOT NULL DEFAULT 0',
+      },
+      'qada_movement_rows': {
+        'note': 'TEXT',
+        'origin_date_key': 'TEXT',
+        'source_key': 'TEXT',
+      },
+      'worship_check_in_rows': {'done': 'INTEGER NOT NULL DEFAULT 0'},
+      'wird_state_rows': {
+        'next_page': 'INTEGER NOT NULL DEFAULT 1',
+        'completed_khatmas': 'INTEGER NOT NULL DEFAULT 0',
+        'khatma_started_at_ms': 'INTEGER',
+      },
+      'wird_day_rows': {'pages': 'INTEGER NOT NULL DEFAULT 0'},
+      'sunnah_check_in_rows': {'done': 'INTEGER NOT NULL DEFAULT 0'},
+    };
+    for (final entry in tables.entries) {
+      await customStatement(entry.value);
+      final existing = await customSelect('PRAGMA table_info(${entry.key})')
+          .get();
+      final names = {for (final row in existing) row.read<String>('name')};
+      for (final column in (columns[entry.key] ?? const {}).entries) {
+        if (!names.contains(column.key)) {
+          await customStatement(
+            'ALTER TABLE ${entry.key} ADD COLUMN ${column.key} '
+            '${column.value}',
+          );
+        }
+      }
+    }
+  }
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
@@ -205,6 +285,11 @@ class RecordsDatabase extends _$RecordsDatabase {
       } catch (e, stack) {
         logAppError('تفعيل WAL لقاعدة السجلات', e, stack);
       }
+      // قاعدة جزئية (ترحيل انقطع أو ملف ناقص الجداول) لا
+      // يجب أن تفشل كلها عند أول DELETE/فهرس: ننشئ ما غاب
+      // من الجداول والأعمدة أولًا، فيفتح ما سلم من البيانات
+      // بدل فراغ كاذب في كل الشاشات.
+      await _ensureSchema();
       // مكررات مفتاح المصدر من قبل وجود الفهرس الفريد تمنع
       // إنشاءه أصلًا؛ نبقي أقدم حركة لكل مفتاح ونحذف الازدواج
       // حتى ينجح إنشاء الفهرس ولا يبقى رصيد مضاعف.

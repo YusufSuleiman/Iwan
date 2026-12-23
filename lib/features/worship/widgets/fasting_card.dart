@@ -217,14 +217,19 @@ class _FastingCard extends StatelessWidget {
                     '${fast.reasons.join(' و')}',
                   ),
                 ),
-            const SizedBox(height: 8),
-            Text(
-              'صمتَ ${formatNumber(continuity, numerals)} أيام في آخر '
-              '${formatNumber(8, numerals)} أسابيع. تقبّل الله منك.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            // لا استمرارية بصفر لمستخدم لم يسجّل صيامًا بعد.
+            if (state.worshipCheckIns.any(
+              (c) => c.type == WorshipType.fasting && c.done,
+            )) ...[
+              const SizedBox(height: 8),
+              Text(
+                'صمتَ ${formatNumber(continuity, numerals)} أيام في آخر '
+                '${formatNumber(8, numerals)} أسابيع. تقبّل الله منك.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),

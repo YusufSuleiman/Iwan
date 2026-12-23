@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_state.dart';
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
+import '../records/prayer_record.dart' show tryDateFromKey;
 import 'hijri.dart';
 import 'wird_models.dart';
 import 'worship_models.dart';

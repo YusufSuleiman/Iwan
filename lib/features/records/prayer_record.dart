@@ -6,9 +6,33 @@ String dateKeyOf(DateTime date) =>
     '${date.year}-${date.month.toString().padLeft(2, '0')}-'
     '${date.day.toString().padLeft(2, '0')}';
 
+/// فكّ مفتاح تاريخ «2026-12-18» بتحقق صارم: صيغة ناقصة
+/// («2026-12») أو تاريخ مستحيل («2026-02-30») يعيد null بدل
+/// رمي RangeError أو الانزلاق صامتًا ليوم آخر، فتتخطى
+/// الحسابات الصف التالف ولا تسقط كلها بسببه.
+DateTime? tryDateFromKey(String key) {
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(key);
+  if (match == null) return null;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  final date = DateTime(year, month, day);
+  // DateTime يطبع الفائض لشهر تالٍ؛ المطابقة ترفض المستحيل.
+  if (date.year != year || date.month != month || date.day != day) {
+    return null;
+  }
+  return date;
+}
+
+/// كـ[tryDateFromKey] لكنه يرمي [FormatException] عند التلف،
+/// للمفاتيح التي ينتجها التطبيق نفسه ويُتوقع سلامتها.
 DateTime dateFromKey(String key) {
-  final parts = key.split('-').map(int.parse).toList();
-  return DateTime(parts[0], parts[1], parts[2]);
+  final date = tryDateFromKey(key);
+  if (date == null) {
+    throw FormatException('مفتاح تاريخ غير صالح', key);
+  }
+  return date;
 }
 
 /// إضافة أيام تقويمية مع الحفاظ على وقت اليوم المحلي.

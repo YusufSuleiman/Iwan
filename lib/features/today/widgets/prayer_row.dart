@@ -101,13 +101,19 @@ class _PrayerRow extends StatelessWidget {
                     ),
                     if (state == _PrayerState.current) ...[
                       const SizedBox(width: 8),
-                      Flexible(child: _Chip(label: 'الآن', color: palette.accent)),
+                      Flexible(
+                        child: _Chip(label: 'الآن', color: palette.accent),
+                      ),
                     ] else if (state == _PrayerState.next) ...[
                       const SizedBox(width: 8),
-                      Flexible(child: _Chip(label: 'التالية', color: scheme.secondary)),
+                      Flexible(
+                        child: _Chip(label: 'التالية', color: scheme.secondary),
+                      ),
                     ] else if (state == _PrayerState.missed) ...[
                       const SizedBox(width: 8),
-                      Flexible(child: _Chip(label: 'فات وقتها', color: amber)),
+                      Flexible(
+                        child: _Chip(label: 'فات وقتها', color: amber),
+                      ),
                     ],
                   ],
                 ),
@@ -180,8 +186,13 @@ class _PrayerRow extends StatelessWidget {
           else if (state == _PrayerState.missed)
             Padding(
               padding: const EdgeInsetsDirectional.only(start: 34, bottom: 2),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              // التفاف كصف المؤدّاة: على 320dp بخط كبير ينزل
+              // زر لسطر ثانٍ بدل فيض الصف.
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
                 children: [
                   TextButton(
                     onPressed: () {

@@ -103,7 +103,9 @@ void main() {
       final isha = stats.breakdown.firstWhere(
         (item) => item.prayer == PrayerId.isha,
       );
-      expect(isha.onTime, 1);
+      // أداء قبل الأذان بثلاث ساعات ليس «في وقتها».
+      expect(isha.onTime, 0);
+      expect(isha.beforeTime, 1);
       expect(isha.late, 0);
     });
 

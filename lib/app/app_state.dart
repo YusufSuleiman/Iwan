@@ -89,7 +89,7 @@ class AppState extends ChangeNotifier {
     );
     notifications.onNotificationTap = () => todayTabRequests.value++;
     notifications.onWorshipTap = () => worshipTabRequests.value++;
-    notifications.onQadaAction = (action) async {
+    notifications.onQadaAction = (action) => _serialized(() async {
       try {
         await _repositories.qada.deduct(action.prayer);
       } catch (_) {
@@ -97,14 +97,20 @@ class AppState extends ChangeNotifier {
       }
       await loadQada();
       await rescheduleReminders();
-    };
-    notifications.onPrayerAction = (action) async {
+    });
+    notifications.onPrayerAction = (action) => _serialized(() async {
       await applyPrayerAction(_repositories.records, action);
       await loadRecords();
+      // إلغاء إضافتها التلقائية فورًا إن كانت أُضيفت قبل
+      // التسجيل، وتحديث المتبقي قبل إعادة الجدولة حتى لا
+      // يبقى رصيد قديم ولا تذكير قضاء مبني عليه. (تسوية
+      // syncAutoQada كانت تلتقطها لاحقًا فقط.)
+      await cancelAutoQadaFor(dateFromKey(action.dateKey), action.prayer);
+      await loadQada();
       await rescheduleReminders();
       // إخفاء أي إشعار آخر معروض لنفس الصلاة.
       await notifications.cancelPrayer(action.dateKey, action.prayer);
-    };
+    });
   }
 
   final PrayerRepository _repository;
@@ -139,9 +145,51 @@ class AppState extends ChangeNotifier {
   int _autoQadaCatchUpDeferredCount = 0;
   DateTime? _autoQadaCatchUpDeferredSince;
 
-  /// سلسلة تسلسل مزامنات القضاء التلقائي، حتى لا تتداخل
-  /// مزامنة عودة طويلة مع مزامنة مؤقّت أو إعادة فتح.
-  Future<void> _autoQadaSyncQueue = Future.value();
+  /// تغيّر إعداد مؤثر في المواقيت (مصدر/موقع/طريقة/تعديل
+  /// دقائق) قد يقدّم نهاية نافذة صلاة إلى قبل آخر مزامنة،
+  /// فلا يراها التخطيط منذ آخر مزامنة أبدًا. عندها تُعاد
+  /// مسح الشهرين السابق والحالي منذ حدّ التفعيل في المزامنة
+  /// التالية؛ مفاتيح المصدر تمنع أي ازدواج.
+  bool _autoQadaSettingsRescanPending = false;
+
+  /// بوابة تحوّلات واحدة: كل فعل يغيّر البيانات أو الحالة
+  /// (استيراد نسخة، مزامنة قضاء، تسجيل صلاة، أفعال قضاء
+  /// وعبادات، عودة للمقدمة، تحديث مواقيت) يمرّ بها متسلسلًا،
+  /// فلا تتقاطع مزامنة أو تسجيل مع استيراد جارٍ فيمحو أحدهما
+  /// أثر الآخر أو يدفع علامة المزامنة فوق بيانات مستبدَلة.
+  /// الفعل المتداخل داخل فعل آخر (مزامنة داخل تحديث داخل
+  /// استيراد) يعمل مباشرة لأنه محمي بموضع الخارجي في
+  /// السلسلة، ويُعرف بعلامة المنطقة الزمنية في [_serialized].
+  Future<void> _mutationQueue = Future.value();
+
+  /// عدد رسالة فوائت فشل حفظه وينتظر إعادة الحفظ في
+  /// المزامنة التالية؛ ما دام قائمًا لا تتقدم علامة
+  /// المزامنة، حتى لا تضيع الرسالة بإغلاق التطبيق.
+  int? _pendingNoticeCountPersist;
+
+  /// مسح مؤجّل فوائت فشل حفظه وينتظر إعادة المسح؛ ما دام
+  /// قائمًا لا تتقدم علامة المزامنة، حتى لا يبعث المؤجّل
+  /// المحفوظ رسالة مكررة عند إعادة الفتح.
+  bool _deferredClearPending = false;
+
+  static const _mutationZoneKey = #iwanMutation;
+
+  /// تنفيذ [action] في دوره من بوابة التحوّلات. إن كنا داخل
+  /// فعل جارٍ أصلًا (منطقة موسومة) ننفّذ مباشرة: موضع
+  /// الفعل الخارجي في السلسلة يحمي الداخلي، وانتظاره دوره
+  /// وهو داخل الخارجي جمود لا ينتهي.
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    if (Zone.current[_mutationZoneKey] == true) return action();
+    final result = _mutationQueue.then(
+      (_) => runZoned(action, zoneValues: {_mutationZoneKey: true}),
+    );
+    _mutationQueue = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {},
+    );
+    return result;
+  }
+
   bool _disposed = false;
   PrayerMonthResult? _previousMonth;
 
@@ -172,6 +220,17 @@ class AppState extends ChangeNotifier {
   bool _loading = true;
   String? _error;
 
+  /// مجالات فشل تحميلها من القاعدة (سجلات/قضاء/عبادات/ورد/
+  /// سنن). فشلها لا يعرض فراغًا كاذبًا: تبقى البيانات السابقة
+  /// كما هي وتظهر رسالة خطأ صريحة حتى ينجح تحميل لاحق.
+  final _failedLoads = <String>{};
+
+  String? get dataLoadError => _failedLoads.isEmpty
+      ? null
+      : 'تعذّر تحميل بعض بياناتك المحفوظة، فما تراه قد لا يكون '
+            'كاملًا. أعد فتح التطبيق، وإن تكرر فاستورد نسختك '
+            'الاحتياطية إن وُجدت.';
+
   AppSettings get settings => _settings;
 
   /// إشعار المستمعين من امتدادات المجالات في ملفات `part`.
@@ -188,7 +247,10 @@ class AppState extends ChangeNotifier {
 
   /// إنهاء إعداد أول تشغيل (إتمامًا أو تخطيًا) مع تطبيق
   /// الإعدادات المختارة إن وُجدت. لا يظهر بعدها أبدًا.
-  Future<void> completeOnboarding([AppSettings? settings]) async {
+  Future<void> completeOnboarding([AppSettings? settings]) =>
+      _serialized(() => _completeOnboarding(settings));
+
+  Future<void> _completeOnboarding([AppSettings? settings]) async {
     _onboardingCompleted = true;
     // الإضافة التلقائية تبدأ من لحظة الإعداد، فلا تُحسب صلوات
     // يوم التثبيت قبل أن يعرف التطبيق موقع المستخدم ومواقيته.
@@ -266,7 +328,9 @@ class AppState extends ChangeNotifier {
   /// أخرى، فدون هذا تظل الواجهة عارضة حالة قديمة. وتغيّر اليوم
   /// أو المنطقة الزمنية (سفر/توقيت صيفي) أثناء الخلفية يستلزم
   /// مواقيت وإعادة جدولة، لأن مؤقّت منتصف الليل لا يعمل معلَّقًا.
-  Future<void> onResumed() async {
+  Future<void> onResumed() => _serialized(_onResumed);
+
+  Future<void> _onResumed() async {
     await drainPendingPrayerActions(_repositories.records);
     await loadRecords();
     await loadQada();
@@ -295,9 +359,14 @@ class AppState extends ChangeNotifier {
     _midnightTimer?.cancel();
     final now = DateTime.now();
     final nextMidnight = DateTime(now.year, now.month, now.day + 1, 0, 1);
-    _midnightTimer = Timer(nextMidnight.difference(now), () async {
-      await refresh();
-      _armMidnightTimer();
+    _midnightTimer = Timer(nextMidnight.difference(now), () {
+      // المؤقّت قد يولد داخل منطقة تحوّل جارٍ فيرث إذن
+      // الدخول؛ إعادة التشغيل من المنطقة الجذر تجعله يمرّ
+      // ببوابة التحوّلات فعلًا لا أن يتجاوزها.
+      Zone.root.run(() async {
+        await refresh();
+        _armMidnightTimer();
+      });
     });
   }
 
@@ -307,7 +376,14 @@ class AppState extends ChangeNotifier {
   /// النمط، ومنتصف الليل.
   Future<void> rescheduleReminders() async {
     await _reminderCoordinator.reschedule((
-      days: <DayPrayerTimes>[...?_month?.days, ...?_nextMonth?.days],
+      // الشهر السابق داخل اللقطة: تذكيرات عشاء آخر يوم فيه
+      // بعد منتصف الليل (أول الشهر الحالي) لا تضيع، وعشاء
+      // أمس سابقة لفجر اليوم في قاعدة حديث ترك الصلاة.
+      days: <DayPrayerTimes>[
+        ...?_previousMonth?.days,
+        ...?_month?.days,
+        ...?_nextMonth?.days,
+      ],
       records: _records,
       settings: _settings,
       hadithRotation: _hadithRotation,
@@ -318,35 +394,44 @@ class AppState extends ChangeNotifier {
     ));
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh() => _serialized(_refresh);
+
+  Future<void> _refresh() async {
     // مواقيت التاريخ القديمة قد لا تطابق الإعدادات الجديدة؛
     // تُعاد عند فتح الإحصائيات.
     _scheduleCache.invalidateHistory();
     _loading = true;
     _error = null;
     notifyListeners();
-    try {
-      final now = DateTime.now();
-      _month = await _repository.month(now.year, now.month, _settings);
-      final next = DateTime(now.year, now.month + 1);
-      _nextMonth = await _repository.month(next.year, next.month, _settings);
-      // الشهر السابق لعشاء أمس عند أول الشهر ولغياب طويل،
-      // حتى تُضاف فوائته بتاريخها لا أن تضيع عند حدّ الشهر.
-      final previous = DateTime(now.year, now.month - 1);
+    final now = DateTime.now();
+    // الأشهر الثلاثة بالتوازي: جلبها متسلسلًا بمهلة شبكة
+    // لكل شهر كان يحجب التحديث وبوابة التحوّلات كلها،
+    // فتتأخر أفعال المستخدم خلفه بلا سبب.
+    Future<PrayerMonthResult?> tryMonth(DateTime month) async {
       try {
-        _previousMonth = await _repository.month(
-          previous.year,
-          previous.month,
-          _settings,
-        );
+        return await _repository.month(month.year, month.month, _settings);
       } catch (_) {
-        // الشهر السابق مساعد للإضافة التلقائية فقط؛ فشله لا
-        // يكسر مواقيت الشهر الحالي المحمّلة.
-        _previousMonth = null;
+        return null;
       }
-    } catch (_) {
+    }
+
+    final next = DateTime(now.year, now.month + 1);
+    // الشهر السابق لعشاء أمس عند أول الشهر ولغياب طويل،
+    // حتى تُضاف فوائته بتاريخها لا أن تضيع عند حدّ الشهر.
+    final previous = DateTime(now.year, now.month - 1);
+    final months = await Future.wait([
+      tryMonth(now),
+      tryMonth(next),
+      tryMonth(previous),
+    ]);
+    if (months[0] != null) _month = months[0];
+    if (months[1] != null) _nextMonth = months[1];
+    if (months[0] == null || months[1] == null) {
       _error = 'تعذّر تحميل المواقيت الآن. حاول مرة أخرى بعد قليل.';
     }
+    // الشهر السابق مساعد للإضافة التلقائية فقط؛ فشله لا
+    // يكسر مواقيت الشهر الحالي المحمّلة.
+    _previousMonth = months[2];
     await loadRecords();
     await loadQada();
     await syncAutoQada();
@@ -363,11 +448,18 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> updateSettings(AppSettings settings) async {
+  Future<void> updateSettings(AppSettings settings) =>
+      _serialized(() => _updateSettings(settings));
+
+  Future<void> _updateSettings(AppSettings settings) async {
     final needsRefetch =
         settings.source != _settings.source ||
         settings.apiCacheSignature != _settings.apiCacheSignature ||
         settings.adjustments.toString() != _settings.adjustments.toString();
+    // إعداد مؤثر في المواقيت: إعادة مسح الشهرين السابق
+    // والحالي منذ حدّ التفعيل في مزامنة refresh التالية،
+    // فنهاية نافذة قُدّمت قبل آخر مزامنة لا تضيع فائتتها.
+    if (needsRefetch) _autoQadaSettingsRescanPending = true;
     _settings = settings;
     notifyListeners();
     await _preferences.saveSettings(settings);
@@ -439,7 +531,24 @@ class AppState extends ChangeNotifier {
 
   /// بناء نسخة احتياطية كاملة من كل بيانات المستخدم الحالية.
   /// إجراءات الإشعارات المنتظرة تُطبَّق أولًا حتى لا تضيع من النسخة.
-  Future<IwanBackup> buildBackup() => _backupCoordinator.build(_settings);
+  ///
+  /// تحقق ذاتي قبل التسليم: فكّ صورة النسخة المُصدَّرة
+  /// نفسها، فلا تُحفظ نسخة يرفضها الاستيراد لاحقًا (قيد
+  /// دلالي أضيق مما ينتجه التطبيق مثلًا) ويُكتشف ذلك عند
+  /// الحاجة إليها. فشله يرمي [BackupException] قبل حفظ أي
+  /// ملف، برسالة تقول إن شيئًا لم يُحفظ.
+  Future<IwanBackup> buildBackup() => _serialized(() async {
+    final backup = await _backupCoordinator.build(_settings);
+    try {
+      IwanBackup.decode(backup.encode());
+    } catch (e, stack) {
+      logAppError('التحقق الذاتي من النسخة قبل التصدير', e, stack);
+      throw const BackupException(
+        'تعذّر إنشاء نسخة صالحة للاستيراد، فلم يُحفظ شيء.',
+      );
+    }
+    return backup;
+  });
 
   /// استيراد نسخة: استبدال كامل لبيانات المستخدم الحالية
   /// وإعداداتها (لا دمج)، بذرية قدر الإمكان عبر مخزنين لا
@@ -469,7 +578,10 @@ class AppState extends ChangeNotifier {
   ///
   /// يرمي [BackupException] برسالة تصف ما حدث فعلًا: «لم
   /// تتغير بياناتك» لا تُقال إلا بعد تعويض مُتحقق منه.
-  Future<BackupRestoreOutcome> restoreBackup(IwanBackup backup) async {
+  Future<BackupRestoreOutcome> restoreBackup(IwanBackup backup) =>
+      _serialized(() => _restoreBackup(backup));
+
+  Future<BackupRestoreOutcome> _restoreBackup(IwanBackup backup) async {
     const unchangedMessage = 'تعذّر استيراد النسخة، ولم تتغير بياناتك.';
     // ١. تحقق كامل قبل أي كتابة.
     final IwanBackup validated;
@@ -563,6 +675,7 @@ class AppState extends ChangeNotifier {
         validated.settings.apiCacheSignature != _settings.apiCacheSignature ||
         validated.settings.adjustments.toString() !=
             _settings.adjustments.toString();
+    if (needsRefetch) _autoQadaSettingsRescanPending = true;
     _settings = validated.settings;
     _onboardingCompleted = true;
     // رسالة فوائت معلّقة تخص البيانات المستبدَلة، فلا تظهر
@@ -573,8 +686,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     var postCommitWarning = false;
     try {
-      await _preferences.saveAutoQadaCatchUpNoticeCount(0);
-      await _preferences.saveAutoQadaCatchUpDeferred(count: 0, since: null);
+      // مسح رسالة ومؤجّل البيانات المستبدَلة مفحوص: فشله
+      // تحذير ما بعد التزام، ويُعاد في المزامنة التالية حتى
+      // لا تبعث إعادة الفتح رسالة بعدد لا يطابق السجل الجديد.
+      final noticeCleared = await _preferences.saveAutoQadaCatchUpNoticeCount(
+        0,
+      );
+      final deferredCleared = await _preferences.saveAutoQadaCatchUpDeferred(
+        count: 0,
+        since: null,
+      );
+      _pendingNoticeCountPersist = noticeCleared ? null : 0;
+      _deferredClearPending = !deferredCleared;
+      if (!noticeCleared || !deferredCleared) postCommitWarning = true;
       await loadRecords();
       await loadQada();
       await loadWorship();
@@ -587,7 +711,7 @@ class AppState extends ChangeNotifier {
       }
       // إشعارات معروضة لصلوات صارت مسجلة في النسخة المستوردة.
       final now = DateTime.now();
-      for (final day in [now, now.subtract(const Duration(days: 1))]) {
+      for (final day in [now, addCalendarDays(now, -1)]) {
         for (final prayer in PrayerId.obligatory) {
           if (recordFor(day, prayer)?.prayed ?? false) {
             await notifications.cancelPrayer(dateKeyOf(day), prayer);
