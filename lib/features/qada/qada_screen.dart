@@ -119,6 +119,9 @@ class QadaScreen extends StatelessWidget {
                     numerals: numerals,
                     onDelete: () => _deleteMovement(context, movement),
                     onUndoAuto: () => _undoAuto(context, movement),
+                    canUndoAuto:
+                        autoAddUndoAvailability(movements, movement) ==
+                        AutoAddUndoAvailability.available,
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -284,15 +287,23 @@ class QadaScreen extends StatelessWidget {
     );
     if (confirmed != true || !context.mounted) return;
     try {
-      await state.resolveAutoQadaAsPrayed(movement);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            'سجّلنا ${movement.prayer.arabicName} مؤدّاة في '
-            'تاريخها، وأُلغيت إضافتها إلى المتبقي عليك.',
-          ),
-        ),
-      );
+      final outcome = await state.resolveAutoQadaAsPrayed(movement);
+      // الرسالة بحسب ما حدث فعلًا: الحالة قد تتغير بين عرض
+      // الزر وتأكيد الحوار (قضاء من إشعار مثلًا).
+      final message = switch (outcome) {
+        AutoQadaUndoOutcome.undone =>
+          'سجّلنا ${movement.prayer.arabicName} مؤدّاة في '
+              'تاريخها، وأُلغيت إضافتها إلى المتبقي عليك.',
+        AutoQadaUndoOutcome.nothingPending =>
+          'سجّلنا ${movement.prayer.arabicName} مؤدّاة في '
+              'تاريخها. إضافتها التلقائية لم تعد قائمة، فلم '
+              'يتغيّر المتبقي عليك.',
+        AutoQadaUndoOutcome.balanceZero =>
+          'سجّلنا ${movement.prayer.arabicName} مؤدّاة في '
+              'تاريخها. المتبقي من قضائها صفر الآن، فلم يتغيّر '
+              'المتبقي عليك.',
+      };
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     } on QadaBalanceException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }

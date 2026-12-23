@@ -47,7 +47,9 @@ extension AppStateRecords on AppState {
     _notifyListeners();
   }
 
-  Future<void> markPrayed(
+  /// يسجّل الصلاة مؤدّاة، ويعيد نتيجة إلغاء إضافتها التلقائية
+  /// إن كانت أُضيفت للقضاء من قبل (لرسالة صادقة في الواجهة).
+  Future<AutoQadaUndoOutcome> markPrayed(
     DateTime date,
     PrayerId prayer,
     DateTime scheduledAt, {
@@ -67,10 +69,11 @@ extension AppStateRecords on AppState {
     );
     await loadRecords();
     // كانت أُضيفت تلقائيًا للقضاء؟ تسجيلها مؤدّاة يلغي الإضافة.
-    await cancelAutoQadaFor(date, prayer);
+    final outcome = await cancelAutoQadaFor(date, prayer);
     await rescheduleReminders();
     // إخفاء إشعار الصلاة المعروض حاليًا إن وجد.
     await notifications.cancelPrayer(dateKeyOf(date), prayer);
+    return outcome;
   }
 
   Future<void> unmarkPrayed(DateTime date, PrayerId prayer) async {

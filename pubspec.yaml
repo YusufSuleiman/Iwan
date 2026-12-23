@@ -45,6 +45,9 @@ dependencies:
   timezone: ^0.11.2
   flutter_timezone: ^5.1.1
   cryptography: ^2.9.0
+  # مجلد دعم التطبيق لملف قفل إعادة الجدولة عبر الـisolates
+  # والعمليات (كان يصل تبعًا عبر drift_flutter).
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:

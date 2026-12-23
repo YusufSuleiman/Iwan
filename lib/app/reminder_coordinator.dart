@@ -10,6 +10,7 @@ import '../features/widget/home_widget_data.dart';
 import '../features/worship/wird_models.dart';
 import '../features/worship/worship_models.dart';
 import 'preferences_store.dart';
+import 'reschedule_lock.dart';
 
 /// لقطة البيانات التي تحتاجها إعادة جدولة كل التذكيرات.
 ///
@@ -32,10 +33,15 @@ typedef ReminderSnapshot = ({
 /// لقطة حالية إلى خطط، وحفظ دوران الأحاديث بعد التخطيط، ثم
 /// جدولة النتائج وتحديث ودجت الشاشة الرئيسية بنفس البيانات.
 class ReminderCoordinator {
-  ReminderCoordinator({required this.notifications, required this.preferences});
+  ReminderCoordinator({
+    required this.notifications,
+    required this.preferences,
+    RescheduleLock? lock,
+  }) : _lock = lock ?? RescheduleLock();
 
   final NotificationService notifications;
   final PreferencesStore preferences;
+  final RescheduleLock _lock;
 
   /// سلسلة تسلسل إعادة الجدولة داخل هذه الـisolate.
   ///
@@ -45,15 +51,17 @@ class ReminderCoordinator {
   /// بالسلسلة تُنفَّذ اللقطات بترتيب استدعائها كاملة، فالأخيرة
   /// المستدعاة هي الأخيرة المطبَّقة دائمًا.
   ///
-  /// حدّ معروف: هذا لا ينسّق مع isolate أخرى (معالج إجراءات
-  /// الإشعارات في الخلفية، أو إعادة جدولة تغيّر المنطقة الزمنية
-  /// التي يطلقها مستقبِل Kotlin)؛ تلك تحتاج قفلًا عبر العمليات
-  /// أو تسلسلًا أصليًا، ولم يُنفَّذ هنا حتى لا يُدَّعى أمان غير
-  /// مختبر على جهاز.
+  /// وبين الـisolates والعمليات يسلّسل [RescheduleLock] التنفيذ
+  /// نفسه (واجهة التطبيق مقابل محرك خلفية تغيّر المنطقة الزمنية
+  /// مثلًا). حدّ معروف: معالج إجراءات الإشعارات في الخلفية لا
+  /// يعيد الجدولة أصلًا، بل يلغي خانات صلاة بعينها، فلا يدخل
+  /// القفل؛ إلغاؤه قد يتقاطع نظريًا مع جدولة جارية، وأثره
+  /// الأقصى إشعار يُعاد جدولته ثم يختفي عند أول إعادة جدولة
+  /// تالية أو يبقى معروضًا حتى تسجيل صلاته.
   Future<void> _queue = Future.value();
 
   Future<void> reschedule(ReminderSnapshot snapshot) {
-    final result = _queue.then((_) => _reschedule(snapshot));
+    final result = _queue.then((_) => _lock.run(() => _reschedule(snapshot)));
     // فشل لقطة لا يوقف ما بعدها، وخطؤها يصل مستدعيها وحده.
     _queue = result.catchError((_) {});
     return result;
@@ -94,6 +102,13 @@ class ReminderCoordinator {
       worshipReminders: worshipPlanned,
       qadaReminders: qadaPlanned,
     );
+    // المعروض حاليًا لا يمسّه إلغاء المعلّق: إشعار صلاة سُجّلت
+    // (مؤدّاة أو غير مؤدّاة) يجب أن يختفي من الدرج أيضًا، أيًا
+    // كان مسار التسجيل الذي أطلق إعادة الجدولة هذه.
+    await notifications.dismissDisplayedForRecordedPrayers({
+      for (final record in snapshot.records)
+        '${record.dateKey}/${record.prayer.name}',
+    });
     // ودجت الشاشة الرئيسية تتبع نفس لحظات التغيير: تسجيل صلاة،
     // تغيير موقع/مصدر/أرقام، ومنتصف الليل.
     await updateHomeWidgetData(

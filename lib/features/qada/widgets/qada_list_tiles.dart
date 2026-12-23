@@ -114,12 +114,18 @@ class _MovementTile extends StatelessWidget {
     required this.numerals,
     required this.onDelete,
     required this.onUndoAuto,
+    required this.canUndoAuto,
   });
 
   final QadaMovement movement;
   final NumeralSystem numerals;
   final VoidCallback onDelete;
   final VoidCallback onUndoAuto;
+
+  /// هل التراجع عن هذه الإضافة التلقائية ممكن الآن فعلًا؟
+  /// بعد قضائها أو التراجع عنها يختفي الزر بدل أن يعرض فعلًا
+  /// مصيره الرفض أو اللاشيء.
+  final bool canUndoAuto;
 
   @override
   Widget build(BuildContext context) {
@@ -157,11 +163,13 @@ class _MovementTile extends StatelessWidget {
         subtitle: Text(subtitle, style: const TextStyle(height: 1.5)),
         isThreeLine: subtitle.contains('\n'),
         trailing: movement.isAutoAdd
-            ? TextButton.icon(
-                onPressed: onUndoAuto,
-                icon: const Icon(Icons.undo_outlined),
-                label: const Text('تراجع'),
-              )
+            ? (canUndoAuto
+                  ? TextButton.icon(
+                      onPressed: onUndoAuto,
+                      icon: const Icon(Icons.undo_outlined),
+                      label: const Text('تراجع'),
+                    )
+                  : null)
             : IconButton(
                 tooltip: 'حذف الحركة',
                 onPressed: onDelete,

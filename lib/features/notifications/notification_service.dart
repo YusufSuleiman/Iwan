@@ -364,4 +364,60 @@ class NotificationService {
           }
         }
       });
+
+  /// يخفي الإشعارات المعروضة حاليًا لصلوات مسجّلة.
+  ///
+  /// إعادة الجدولة (scheduleAll) تلغي المعلّق فقط، فإشعار ظهر
+  /// فعلًا ينجو منها: تسجيل الصلاة «غير مؤدّاة» صراحة، أو
+  /// تطبيق إجراء منتظر عند فتح التطبيق، أو استيراد نسخة، كلها
+  /// توقف التذكيرات القادمة وتبقي المعروض في درج الإشعارات
+  /// يعرض «صلّيت» لصلاة حُسمت. لذلك بعد كل إعادة جدولة نفحص
+  /// المعروض فعليًا ونلغي ما يخص صلاة مسجّلة، بمطابقة حمولته
+  /// لا بتخمين خانات، فلا نمس إشعار صلاة لم تُسجَّل بعد.
+  ///
+  /// [recordedKeys] مفاتيح «yyyy-MM-dd/prayerName» لكل سجل قائم
+  /// (مؤدّاة أو غير مؤدّاة صراحة؛ كلاهما يوقف التذكيرات).
+  Future<void> dismissDisplayedForRecordedPrayers(Set<String> recordedKeys) =>
+      _serialized(() async {
+        if (_inFlutterTest || recordedKeys.isEmpty) return;
+        await initialize();
+        final List<ActiveNotification> active;
+        try {
+          active = await _plugin.getActiveNotifications();
+        } catch (e, stack) {
+          logAppError('فحص الإشعارات المعروضة', e, stack);
+          return;
+        }
+        for (final id in displayedIdsForRecordedPrayers(active, recordedKeys)) {
+          try {
+            await _plugin.cancel(id: id);
+          } catch (_) {
+            // اختفى بين الفحص والإلغاء: لا شيء.
+          }
+        }
+      });
+}
+
+/// معرّفات الإشعارات المعروضة التي تخص صلوات مسجّلة، من
+/// حمولاتها «dateKey|prayerName|scheduledMs». حمولات القضاء
+/// والعبادات تبدأ بوسم نصي فلا تطابق مفتاح صلاة أبدًا، وما لا
+/// حمولة له أو بلا معرّف يُترك كما هو. دالة نقية للاختبار.
+List<int> displayedIdsForRecordedPrayers(
+  List<ActiveNotification> active,
+  Set<String> recordedKeys,
+) {
+  final ids = <int>[];
+  for (final notification in active) {
+    final id = notification.id;
+    final payload = notification.payload;
+    if (id == null || payload == null) continue;
+    final parts = payload.split('|');
+    if (parts.length != 3) continue;
+    // الجزء الثالث في حمولة الصلاة لحظة أذان رقمية؛ وسم
+    // القضاء/العبادات النصي في الأول يمنع المطابقة أصلًا،
+    // وهذا فحص ثانٍ حتى لا تُقرأ حمولة غريبة كصلاة.
+    if (int.tryParse(parts[2]) == null) continue;
+    if (recordedKeys.contains('${parts[0]}/${parts[1]}')) ids.add(id);
+  }
+  return ids;
 }

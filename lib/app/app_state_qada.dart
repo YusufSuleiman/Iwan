@@ -1,5 +1,20 @@
 part of 'app_state.dart';
 
+/// نتيجة إلغاء إضافة تلقائية عند تسجيل صلاتها مؤدّاة، حتى
+/// تقول الواجهة ما حدث فعلًا لا نجاحًا مفترضًا.
+enum AutoQadaUndoOutcome {
+  /// أُلغيت الإضافة وخُصمت من المتبقي عليك.
+  undone,
+
+  /// لا إضافة قائمة: تُراجع عنها من قبل أو لم توجد، فلم
+  /// يتغيّر المتبقي عليك بهذا التسجيل.
+  nothingPending,
+
+  /// المتبقي صفر (قُضيت من قبل غالبًا) فرفض المستودع الخصم
+  /// حتى لا يصير سالبًا؛ التسجيل مؤدّاة تمّ والمتبقي كما هو.
+  balanceZero,
+}
+
 /// عمليات قضاء الفوائت في حالة التطبيق.
 ///
 /// امتداد على [AppState] حتى تبقى الواجهة العامة واحدة، بينما
@@ -261,6 +276,9 @@ extension AppStateQada on AppState {
           note: 'سُجّلت الصلاة مؤدّاة فأُلغيت إضافتها التلقائية',
         );
         if (undone != null) changed = true;
+      } on QadaBalanceException {
+        // قُضيت قبل تسجيلها مؤدّاة والمتبقي صفر: لا خصم ممكن
+        // ولا خطأ؛ تبقى الإضافة في السجل شاهدة على ما حدث.
       } catch (e, stack) {
         logAppError('تسوية إضافة تلقائية بعد التسجيل', e, stack);
       }
@@ -401,13 +419,21 @@ extension AppStateQada on AppState {
   /// مؤدّاة في اليوم والتقويم والإحصائيات. وقت الأداء وقت
   /// أذانها كما في تحرير يوم سابق، فلا تُصنَّف فائتة لمجرد
   /// تأخر التسجيل عن وقتها.
-  Future<void> resolveAutoQadaAsPrayed(QadaMovement movement) async {
+  Future<AutoQadaUndoOutcome> resolveAutoQadaAsPrayed(
+    QadaMovement movement,
+  ) async {
     final origin = movement.originDateKey;
-    if (origin == null) return;
+    if (origin == null) return AutoQadaUndoOutcome.nothingPending;
     final date = dateFromKey(origin);
     final scheduledAt = await _originScheduledAt(date, movement.prayer);
-    await markPrayed(date, movement.prayer, scheduledAt, at: scheduledAt);
+    final outcome = await markPrayed(
+      date,
+      movement.prayer,
+      scheduledAt,
+      at: scheduledAt,
+    );
     await loadQada();
+    return outcome;
   }
 
   /// ضمان إضافة فائتة بعينها بعد فعل صريح (تسجيلها غير مؤدّاة
@@ -449,16 +475,30 @@ extension AppStateQada on AppState {
   }
 
   /// إلغاء إضافة تلقائية عند تسجيل صلاتها مؤدّاة.
-  Future<void> cancelAutoQadaFor(DateTime date, PrayerId prayer) async {
+  ///
+  /// يعيد ما حدث فعلًا: أُلغيت، أو لا قائمة أصلًا، أو المتبقي
+  /// صفر فلا خصم. ابتلاع الرفض هنا دون إخبار المستدعي كان
+  /// يجعل رسالة النجاح تدّعي إلغاءً لم يقع بعد قضاء الصلاة.
+  Future<AutoQadaUndoOutcome> cancelAutoQadaFor(
+    DateTime date,
+    PrayerId prayer,
+  ) async {
     try {
       final undone = await _repositories.qada.undoAutoMissed(
         prayer: prayer,
         originDateKey: dateKeyOf(date),
         note: 'سُجّلت الصلاة مؤدّاة فأُلغيت إضافتها التلقائية',
       );
-      if (undone != null) await loadQada();
+      if (undone == null) return AutoQadaUndoOutcome.nothingPending;
+      await loadQada();
+      return AutoQadaUndoOutcome.undone;
+    } on QadaBalanceException {
+      // الحارس الوحيد في undoAutoMissed بعد وجود إضافة قائمة
+      // هو المتبقي الصفري؛ لا خطأ برمجي يُبتلع هنا.
+      return AutoQadaUndoOutcome.balanceZero;
     } catch (e, stack) {
       logAppError('إلغاء إضافة تلقائية بعد التسجيل', e, stack);
+      return AutoQadaUndoOutcome.nothingPending;
     }
   }
 }

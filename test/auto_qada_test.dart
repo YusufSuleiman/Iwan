@@ -368,4 +368,181 @@ void main() {
       );
     },
   );
+
+  group('autoAddUndoAvailability', () {
+    QadaMovement auto({int id = 1, String source = 'auto:2026-12-21:fajr'}) =>
+        QadaMovement(
+          id: id,
+          type: QadaMovementType.autoAdd,
+          prayer: PrayerId.fajr,
+          delta: 1,
+          createdAt: DateTime(2026, 12, 21, 7),
+          originDateKey: '2026-12-21',
+          sourceKey: source,
+        );
+
+    test('قائمة ومتبقٍّ قائم: متاح', () {
+      final movement = auto();
+      expect(
+        autoAddUndoAvailability([movement], movement),
+        AutoAddUndoAvailability.available,
+      );
+    });
+
+    test('بعد التراجع عنها: غير متاح', () {
+      final movement = auto();
+      final undo = QadaMovement(
+        id: 2,
+        type: QadaMovementType.adjust,
+        prayer: PrayerId.fajr,
+        delta: -1,
+        createdAt: DateTime(2026, 12, 22),
+        originDateKey: '2026-12-21',
+        sourceKey: 'auto:2026-12-21:fajr:undo:1',
+      );
+      expect(
+        autoAddUndoAvailability([undo, movement], movement),
+        AutoAddUndoAvailability.alreadyUndone,
+      );
+    });
+
+    test('بعد قضائها حتى صفر المتبقي: غير متاح', () {
+      final movement = auto();
+      final paid = QadaMovement(
+        id: 2,
+        type: QadaMovementType.deduct,
+        prayer: PrayerId.fajr,
+        delta: -1,
+        createdAt: DateTime(2026, 12, 22),
+      );
+      expect(
+        autoAddUndoAvailability([paid, movement], movement),
+        AutoAddUndoAvailability.balanceZero,
+      );
+    });
+
+    test('قُضيت وبقي متبقٍّ من إضافة أخرى: متاح بخصم المجموع', () {
+      final movement = auto();
+      final manual = QadaMovement(
+        id: 2,
+        type: QadaMovementType.add,
+        prayer: PrayerId.fajr,
+        delta: 5,
+        createdAt: DateTime(2026, 12, 20),
+      );
+      final paid = QadaMovement(
+        id: 3,
+        type: QadaMovementType.deduct,
+        prayer: PrayerId.fajr,
+        delta: -1,
+        createdAt: DateTime(2026, 12, 22),
+      );
+      expect(
+        autoAddUndoAvailability([paid, manual, movement], movement),
+        AutoAddUndoAvailability.available,
+      );
+    });
+
+    test('إعادة إضافة بعد تراجع: القديمة منتهية والجديدة متاحة', () {
+      final old = auto();
+      final undo = QadaMovement(
+        id: 2,
+        type: QadaMovementType.adjust,
+        prayer: PrayerId.fajr,
+        delta: -1,
+        createdAt: DateTime(2026, 12, 22),
+        originDateKey: '2026-12-21',
+        sourceKey: 'auto:2026-12-21:fajr:undo:1',
+      );
+      final readded = auto(id: 3, source: 'auto:2026-12-21:fajr:readd:1');
+      final movements = [readded, undo, old];
+      expect(
+        autoAddUndoAvailability(movements, old),
+        AutoAddUndoAvailability.alreadyUndone,
+      );
+      expect(
+        autoAddUndoAvailability(movements, readded),
+        AutoAddUndoAvailability.available,
+      );
+    });
+  });
+
+  test('نتيجة التراجع صادقة: إلغاء ثم لا شيء ثم صفر بعد القضاء', () async {
+    final qada = InMemoryQadaRepository();
+    final movement = await qada.addAutoMissed(
+      prayer: PrayerId.fajr,
+      originDateKey: '2026-12-21',
+    );
+    final state = AppState(
+      repository: PrayerRepository(apiSource: FakePrayerSource()),
+      recordsRepository: InMemoryRecordsRepository(),
+      qadaRepository: qada,
+    );
+    await state.refresh();
+    addTearDown(state.dispose);
+
+    expect(
+      await state.resolveAutoQadaAsPrayed(movement!),
+      AutoQadaUndoOutcome.undone,
+    );
+    expect(state.qadaBalances[PrayerId.fajr], 0);
+    // تكراره لا يدّعي إلغاءً ثانيًا.
+    expect(
+      await state.resolveAutoQadaAsPrayed(movement),
+      AutoQadaUndoOutcome.nothingPending,
+    );
+
+    // إضافة ثانية لصلاة أخرى قُضيت قبل تسجيلها مؤدّاة:
+    // التسجيل يتم والمتبقي لا يتغير، والنتيجة تقول ذلك.
+    final second = await qada.addAutoMissed(
+      prayer: PrayerId.dhuhr,
+      originDateKey: '2026-12-21',
+    );
+    await state.loadQada();
+    await state.deductQada(PrayerId.dhuhr);
+    expect(state.qadaBalances[PrayerId.dhuhr], 0);
+    expect(
+      await state.resolveAutoQadaAsPrayed(second!),
+      AutoQadaUndoOutcome.balanceZero,
+    );
+    expect(state.qadaBalances[PrayerId.dhuhr], 0);
+    expect(
+      state.recordFor(DateTime(2026, 12, 21), PrayerId.dhuhr)?.prayed,
+      isTrue,
+    );
+  });
+
+  testWidgets('زر التراجع يختفي بعد قضاء الإضافة التلقائية', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final qada = InMemoryQadaRepository();
+    await qada.addAutoMissed(
+      prayer: PrayerId.fajr,
+      originDateKey: '2026-12-21',
+    );
+    final state = AppState(
+      repository: PrayerRepository(apiSource: FakePrayerSource()),
+      recordsRepository: InMemoryRecordsRepository(),
+      qadaRepository: qada,
+    );
+    await state.refresh();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        home: Scaffold(body: QadaScreen(state: state)),
+      ),
+    );
+    await tester.pump();
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('تراجع'), findsOneWidget);
+
+    // قضاء الفائتة يخفي الزر: لا فعل يعرضه مصيره الرفض.
+    await state.deductQada(PrayerId.fajr);
+    await tester.pump();
+    expect(state.qadaBalances[PrayerId.fajr], 0);
+    expect(find.text('تراجع'), findsNothing);
+  });
 }

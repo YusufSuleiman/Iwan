@@ -84,7 +84,7 @@ class _PrayerRow extends StatelessWidget {
                       }
                     : null,
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Row(
                   children: [
@@ -101,13 +101,13 @@ class _PrayerRow extends StatelessWidget {
                     ),
                     if (state == _PrayerState.current) ...[
                       const SizedBox(width: 8),
-                      _Chip(label: 'الآن', color: palette.accent),
+                      Flexible(child: _Chip(label: 'الآن', color: palette.accent)),
                     ] else if (state == _PrayerState.next) ...[
                       const SizedBox(width: 8),
-                      _Chip(label: 'التالية', color: scheme.secondary),
+                      Flexible(child: _Chip(label: 'التالية', color: scheme.secondary)),
                     ] else if (state == _PrayerState.missed) ...[
                       const SizedBox(width: 8),
-                      _Chip(label: 'فات وقتها', color: amber),
+                      Flexible(child: _Chip(label: 'فات وقتها', color: amber)),
                     ],
                   ],
                 ),
@@ -118,7 +118,7 @@ class _PrayerRow extends StatelessWidget {
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               if (state == _PrayerState.prayed)
                 TextButton(onPressed: onUnmark, child: const Text('تراجع'))
               else if (state == _PrayerState.current)
@@ -129,7 +129,7 @@ class _PrayerRow extends StatelessWidget {
                   },
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
+                      horizontal: 14,
                       vertical: 10,
                     ),
                     minimumSize: const Size(0, 44),
@@ -301,6 +301,9 @@ class _Chip extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: Theme.of(context).colorScheme.onSurface,
           fontWeight: FontWeight.bold,

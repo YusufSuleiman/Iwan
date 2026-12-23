@@ -44,6 +44,55 @@ class QadaMovement {
   bool get isAutoAdd => type == QadaMovementType.autoAdd;
 }
 
+/// هل يمكن التراجع عن إضافة تلقائية بعينها الآن، ولماذا لا؟
+enum AutoAddUndoAvailability {
+  /// قائمة لم يُتراجع عنها والمتبقي يسمح بخصمها.
+  available,
+
+  /// تُراجع عنها من قبل (حركة التراجع موجودة في السجل).
+  alreadyUndone,
+
+  /// المتبقي من صلاتها صفر: قُضيت أو عُدّلت حتى الصفر،
+  /// والتراجع الآن يجعل المتبقي سالبًا فيرفضه المستودع.
+  balanceZero,
+
+  /// ليست إضافة تلقائية أصلًا.
+  notAutoAdd,
+}
+
+/// توفّر التراجع عن [movement] بحسب سجل [movements] كاملًا.
+///
+/// يطابق حارسَي المستودع في undoAutoMissed تمامًا حتى لا تعرض
+/// الواجهة زرًا مصيره الرفض أو اللاشيء: إضافة قائمة لم
+/// يُتراجع عنها، ومتبقٍّ من صلاتها لا يقل عن واحد. المتبقي
+/// وحده هو الحسم لا نسبة الخصم إلى هذه الإضافة بعينها: إن
+/// قُضيت وبقي متبقٍّ من إضافات أخرى فالتراجع يخصم واحدًا من
+/// المجموع، وهو الصواب حسابيًا لأن الصلاة صُلّيت في وقتها
+/// فلا قضاء عليها، وما قُضي يُحسب من غيرها.
+AutoAddUndoAvailability autoAddUndoAvailability(
+  List<QadaMovement> movements,
+  QadaMovement movement,
+) {
+  if (!movement.isAutoAdd) return AutoAddUndoAvailability.notAutoAdd;
+  final undone = movements.any((m) {
+    final key = m.sourceKey;
+    if (key == null || !key.contains(':undo:')) return false;
+    // حركة التراجع تحمل معرّف الإضافة في آخر مفتاحها، وتبدأ
+    // بمفتاح مصدرها؛ أيٌّ منهما يكفي إن غاب الآخر (بذور
+    // اختبار بلا معرّفات مثلًا).
+    if (movement.id != null && key.split(':undo:').last == '${movement.id}') {
+      return true;
+    }
+    final source = movement.sourceKey;
+    return source != null && key.startsWith('$source:undo:');
+  });
+  if (undone) return AutoAddUndoAvailability.alreadyUndone;
+  if (QadaBalances.fromMovements(movements)[movement.prayer] < 1) {
+    return AutoAddUndoAvailability.balanceZero;
+  }
+  return AutoAddUndoAvailability.available;
+}
+
 /// أرصدة القضاء المشتقة من سجل الحركة.
 class QadaBalances {
   const QadaBalances(this.byPrayer, {this.totalAdded = 0, this.totalPaid = 0});
