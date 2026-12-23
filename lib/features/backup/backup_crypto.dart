@@ -133,7 +133,8 @@ List<int> _aad(int iterations, List<int> salt) => utf8.encode(
   '$iterations|${base64Encode(salt)}',
 );
 
-Map<String, dynamic> _parseEnvelope(String raw) {
+Map<String, dynamic> _parseEnvelope(String rawInput) {
+  final raw = stripBackupBom(rawInput);
   if (raw.length > maxBackupBytes) {
     throw const BackupException('ملف النسخة كبير جدًا، فلم نستورده.');
   }

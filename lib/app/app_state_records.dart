@@ -1,11 +1,27 @@
 part of 'app_state.dart';
 
+/// بداية نافذة السجلات المحمّلة: الأبكر من بداية الشهر
+/// السابق وبداية آخر ٦٠ يومًا، بحساب تقويمي لا بطرح مدة
+/// (طرح مدة من منتصف الليل يعبر التوقيت الصيفي فينقص يومًا).
+/// بداية الشهر السابق تغطي نافذة مزامنة القضاء التلقائي
+/// (الشهر السابق والحالي والتالي) حتى في آخر الشهر حين
+/// يبعد أول الشهر السابق أكثر من ٦٠ يومًا، و٦٠ يومًا تغطي
+/// الإحصائيات أول الشهر حين يقصر الشهر السابق عنها.
+DateTime recordsWindowStart(DateTime now) {
+  final previousMonthStart = DateTime(now.year, now.month - 1, 1);
+  final sixtyDayStart = DateTime(now.year, now.month, now.day - 59);
+  return previousMonthStart.isBefore(sixtyDayStart)
+      ? previousMonthStart
+      : sixtyDayStart;
+}
+
 /// عمليات سجلات الصلاة في حالة التطبيق.
 ///
 /// امتداد على [AppState] حتى تبقى الواجهة العامة واحدة، بينما
 /// يعيش كل مجال في ملفه. لا حالة جديدة هنا؛ الحقول في الحالة.
 extension AppStateRecords on AppState {
-  /// سجلات آخر ٦٠ يومًا المحمّلة (لليوم والتاريخ والإحصائيات).
+  /// السجلات المحمّلة من [recordsWindowStart] لليوم
+  /// (لليوم والتاريخ والإحصائيات ومزامنة القضاء).
   List<PrayerRecord> get records => _records;
 
   PrayerRecord? recordFor(DateTime date, PrayerId prayer) {
@@ -20,11 +36,7 @@ extension AppStateRecords on AppState {
     _scheduleCache.invalidateCalendarRecords();
     try {
       final now = DateTime.now();
-      final from = DateTime(
-        now.year,
-        now.month,
-        now.day,
-      ).subtract(const Duration(days: 59));
+      final from = recordsWindowStart(now);
       _records = await _repositories.records.recordsBetween(
         dateKeyOf(from),
         dateKeyOf(now),

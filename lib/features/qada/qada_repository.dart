@@ -154,58 +154,70 @@ class DriftQadaRepository implements QadaRepository {
   }
 
   @override
-  Future<QadaMovement> deduct(PrayerId prayer, {String? note}) async {
-    if (await _balanceOf(prayer) <= 0) {
-      throw QadaBalanceException(
-        prayer,
-        'المتبقي من قضاء ${prayer.arabicName} صفر الآن، '
-        'فلا شيء يُخصم منه.',
-      );
-    }
-    return _insert(QadaMovementType.deduct, prayer, -1, note);
+  Future<QadaMovement> deduct(PrayerId prayer, {String? note}) {
+    // فحص الرصيد والإدراج في معاملة واحدة، فلا يسبق خصمان
+    // متزامنان بعضهما إلى رصيد سالب.
+    return _db.transaction(() async {
+      if (await _balanceOf(prayer) <= 0) {
+        throw QadaBalanceException(
+          prayer,
+          'المتبقي من قضاء ${prayer.arabicName} صفر الآن، '
+          'فلا شيء يُخصم منه.',
+        );
+      }
+      return _insert(QadaMovementType.deduct, prayer, -1, note);
+    });
   }
 
   @override
-  Future<QadaMovement> adjust(
-    PrayerId prayer,
-    int delta, {
-    String? note,
-  }) async {
-    if (delta == 0) {
-      throw QadaBalanceException(prayer, 'التعديل بمقدار صفر لا يغيّر شيئًا.');
-    }
-    if (await _balanceOf(prayer) + delta < 0) {
-      throw QadaBalanceException(
-        prayer,
-        'هذا التعديل يجعل المتبقي من ${prayer.arabicName} أقل من صفر.',
-      );
-    }
-    return _insert(QadaMovementType.adjust, prayer, delta, note);
+  Future<QadaMovement> adjust(PrayerId prayer, int delta, {String? note}) {
+    // فحص الرصيد والإدراج في معاملة واحدة كالخصم.
+    return _db.transaction(() async {
+      if (delta == 0) {
+        throw QadaBalanceException(
+          prayer,
+          'التعديل بمقدار صفر لا يغيّر شيئًا.',
+        );
+      }
+      if (await _balanceOf(prayer) + delta < 0) {
+        throw QadaBalanceException(
+          prayer,
+          'هذا التعديل يجعل المتبقي من ${prayer.arabicName} أقل من صفر.',
+        );
+      }
+      return _insert(QadaMovementType.adjust, prayer, delta, note);
+    });
   }
 
   @override
-  Future<void> deleteMovement(int id) async {
-    final all = await movements();
-    final target = all.where((m) => m.id == id).firstOrNull;
-    if (target == null) return;
-    if (target.isAutoAdd) {
-      throw QadaBalanceException(
-        target.prayer,
-        'الإضافة التلقائية لا تُحذف؛ تراجع عنها من زر التراجع '
-        'حتى لا تعود عند إعادة فتح التطبيق.',
+  Future<void> deleteMovement(int id) {
+    // قراءة السجل وفحص الرصيد والحذف في معاملة واحدة، فلا
+    // يتغير الرصيد بين الفحص والحذف بعملية متزامنة.
+    return _db.transaction(() async {
+      final all = await movements();
+      final target = all.where((m) => m.id == id).firstOrNull;
+      if (target == null) return;
+      if (target.isAutoAdd) {
+        throw QadaBalanceException(
+          target.prayer,
+          'الإضافة التلقائية لا تُحذف؛ تراجع عنها من زر التراجع '
+          'حتى لا تعود عند إعادة فتح التطبيق.',
+        );
+      }
+      final remaining = QadaBalances.fromMovements(
+        all.where((m) => m.id != id),
       );
-    }
-    final remaining = QadaBalances.fromMovements(all.where((m) => m.id != id));
-    if (remaining[target.prayer] < 0) {
-      throw QadaBalanceException(
-        target.prayer,
-        'حذف هذه الحركة يجعل المتبقي من ${target.prayer.arabicName} '
-        'أقل من صفر، فأبقيناها كما هي.',
-      );
-    }
-    await (_db.delete(
-      _db.qadaMovementRows,
-    )..where((t) => t.id.equals(id))).go();
+      if (remaining[target.prayer] < 0) {
+        throw QadaBalanceException(
+          target.prayer,
+          'حذف هذه الحركة يجعل المتبقي من ${target.prayer.arabicName} '
+          'أقل من صفر، فأبقيناها كما هي.',
+        );
+      }
+      await (_db.delete(
+        _db.qadaMovementRows,
+      )..where((t) => t.id.equals(id))).go();
+    });
   }
 
   @override

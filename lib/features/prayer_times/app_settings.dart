@@ -310,10 +310,15 @@ class AppSettings {
           : 'Egypt',
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
+      // تعديل يدوي معقول بالدقائق؛ ما جاوز ±١٢٠ من ملف معبث
+      // به أو تفضيلات تالفة فيُقصّ بدل إزاحة الوقت ساعات.
       adjustments: {
         for (final prayer in PrayerId.values)
           if (rawAdjustments[prayer.name] is num)
-            prayer: (rawAdjustments[prayer.name] as num).toInt(),
+            prayer: (rawAdjustments[prayer.name] as num).toInt().clamp(
+              -120,
+              120,
+            ),
       },
       remindersEnabled: json['remindersEnabled'] as bool? ?? true,
       reminderPattern: enumByName(

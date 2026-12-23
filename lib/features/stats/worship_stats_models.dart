@@ -187,12 +187,17 @@ WeeklySummary computeWeeklySummary(
     schedules: schedules,
     lateThresholdMinutes: lateThresholdMinutes,
   );
-  // الأسبوع السابق: نفس الحساب منتهيًا قبل ٧ أيام، فتكون
-  // فترته هي الأيام السبعة التي تسبق الأسبوع الحالي.
+  // الأسبوع السابق: الأيام السبعة التي تسبق الأسبوع الحالي،
+  // منتهيًا بنهاية آخر أيامه تقويميًا ومقامه كامل: يومه الأخير
+  // ماضٍ مكتمل، فلا يُحتسب جزئيًا بحسب ساعة اليوم ولا
+  // بالمسجل فقط عند غياب جدوله.
+  final previousEnd = DateTime(now.year, now.month, now.day - 7);
   final previous = computePrayerStats(
     records,
-    now.subtract(const Duration(days: 7)),
+    DateTime(previousEnd.year, previousEnd.month, previousEnd.day, 23, 59, 59),
     period: StatsPeriod.week,
+    todaySchedule: schedules[dateKeyOf(previousEnd)]?.times,
+    endDayIsComplete: true,
     schedules: schedules,
     lateThresholdMinutes: lateThresholdMinutes,
   );

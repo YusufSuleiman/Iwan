@@ -72,7 +72,11 @@ class PrayerRepository {
 
     final cacheKey = _cacheKey(year, month, settings);
     final cached = await _readCache(cacheKey);
-    if (cached != null && _now().difference(cached.fetchedAt) < _cacheMaxAge) {
+    // كاش ناقص (من جلب جزئي سابق) لا يُعرض كأنه شهر كامل ولو
+    // كان حديثًا؛ يُعاد الجلب ويُدمج معه قبل التخزين.
+    if (cached != null &&
+        _coversMonth(cached.days, year, month) &&
+        _now().difference(cached.fetchedAt) < _cacheMaxAge) {
       return PrayerMonthResult(
         days: _adjusted(cached.days, settings),
         usedSource: PrayerTimesSourceKind.api,
@@ -82,7 +86,11 @@ class PrayerRepository {
     }
 
     try {
-      final days = await _api.fetchMonth(year, month, settings);
+      final fetched = await _api.fetchMonth(year, month, settings);
+      // جلب جزئي لا يمسح أيامًا مخزّنة: تُدمج أيام الكاش
+      // الناقصة من الجلب (والجلب يتقدم عند التعارض) ثم
+      // تُخزَّن النتيجة المدمجة وتُعرض.
+      final days = _mergeWithCache(fetched, cached?.days, year, month);
       await _writeCache(cacheKey, days);
       return PrayerMonthResult(
         days: _adjusted(days, settings),
@@ -111,6 +119,32 @@ class PrayerRepository {
     }
   }
 
+  /// هل تغطي الأيام كل أيام الشهر المطلوب؟
+  bool _coversMonth(List<DayPrayerTimes> days, int year, int month) {
+    final present = {
+      for (final day in days)
+        if (day.date.year == year && day.date.month == month) day.date.day,
+    };
+    return present.length == DateTime(year, month + 1, 0).day;
+  }
+
+  /// دمج أيام جلب (ربما جزئي) مع كاش الشهر نفسه: أيام الشهر
+  /// فقط، مرتبة، والجلب يتقدم على الكاش عند تعارض اليوم.
+  List<DayPrayerTimes> _mergeWithCache(
+    List<DayPrayerTimes> fetched,
+    List<DayPrayerTimes>? cached,
+    int year,
+    int month,
+  ) {
+    final byDay = <int, DayPrayerTimes>{};
+    for (final day in [...?cached, ...fetched]) {
+      if (day.date.year == year && day.date.month == month) {
+        byDay[day.date.day] = day;
+      }
+    }
+    return [for (final day in byDay.keys.toList()..sort()) byDay[day]!];
+  }
+
   List<DayPrayerTimes> _adjusted(
     List<DayPrayerTimes> days,
     AppSettings settings,
@@ -130,7 +164,11 @@ class PrayerRepository {
       return (
         days: [
           for (final day in decoded['days'] as List)
-            DayPrayerTimes.fromJson((day as Map).cast<String, dynamic>()),
+            // الكاش يحفظ الساعة والدقيقة فقط، فعشاء الغد
+            // ٠٠:٣٠ تعود لتاريخ يومها؛ التطبيع يعيدها للغد.
+            normalizePrayerDayOrder(
+              DayPrayerTimes.fromJson((day as Map).cast<String, dynamic>()),
+            ),
         ],
         fetchedAt: DateTime.parse(decoded['fetchedAt'] as String),
       );

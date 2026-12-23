@@ -125,12 +125,24 @@ Future<void> applyPrayerAction(
 /// يحفظ إجراءً ليتطبّق عند تشغيل التطبيق (مسار احتياطي).
 Future<void> queuePrayerAction(NotificationPrayerAction action) async {
   final prefs = await SharedPreferences.getInstance();
+  // القائمة قد كتبها isolate آخر بعد تحميل هذه النسخة؛ دون
+  // إعادة التحميل قد نمسح إجراءاته المنتظرة عند الحفظ.
+  await prefs.reload();
   final pending = prefs.getStringList(_pendingActionsKey) ?? [];
   pending.add(jsonEncode(action.toJson()));
-  await prefs.setStringList(_pendingActionsKey, pending);
+  if (!await prefs.setStringList(_pendingActionsKey, pending)) {
+    logAppError(
+      'حفظ إجراء إشعار منتظر',
+      StateError('رفضت المنصة الكتابة (false)'),
+    );
+  }
 }
 
-/// يطبّق الإجراءات المنتظرة ويمسحها؛ يعيد عدد ما طُبّق.
+/// يطبّق الإجراءات المنتظرة؛ يعيد عدد ما طُبّق.
+///
+/// ما طُبّق يُمسح، وما فشل تطبيقه (قاعدة مقفلة مثلًا) يبقى في
+/// القائمة للمحاولة التالية بدل ضياع تسجيل الصلاة. الإجراء
+/// التالف الذي لا يُفكّ أصلًا يُسقَط حتى لا يعلّق القائمة.
 Future<int> drainPendingPrayerActions(RecordsRepository repository) async {
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -141,21 +153,36 @@ Future<int> drainPendingPrayerActions(RecordsRepository repository) async {
     final pending = prefs.getStringList(_pendingActionsKey) ?? const [];
     if (pending.isEmpty) return 0;
     var applied = 0;
+    final remaining = <String>[];
     for (final raw in pending) {
+      final NotificationPrayerAction? action;
       try {
-        final action = NotificationPrayerAction.fromJson(
+        action = NotificationPrayerAction.fromJson(
           jsonDecode(raw) as Map<String, dynamic>,
         );
-        if (action != null) {
-          await applyPrayerAction(repository, action);
-          applied++;
-        }
+      } catch (e, stack) {
+        logAppError('فكّ إجراء إشعار منتظر تالف', e, stack);
+        continue;
+      }
+      if (action == null) continue;
+      try {
+        await applyPrayerAction(repository, action);
+        applied++;
       } catch (e, stack) {
         logAppError('تطبيق إجراء إشعار منتظر', e, stack);
-        // إجراء تالف واحد لا يمنع الباقي.
+        // فشل مؤقت لا يمسح الإجراء؛ يبقى للمحاولة التالية.
+        remaining.add(raw);
       }
     }
-    await prefs.remove(_pendingActionsKey);
+    final saved = remaining.isEmpty
+        ? await prefs.remove(_pendingActionsKey)
+        : await prefs.setStringList(_pendingActionsKey, remaining);
+    if (!saved) {
+      logAppError(
+        'تحديث قائمة إجراءات الإشعارات المنتظرة',
+        StateError('رفضت المنصة الكتابة (false)'),
+      );
+    }
     return applied;
   } catch (e, stack) {
     logAppError('قراءة إجراءات الإشعارات المنتظرة', e, stack);

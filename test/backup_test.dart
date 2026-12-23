@@ -249,6 +249,95 @@ void main() {
       );
     });
 
+    test('strips BOM before decoding plain and encrypted envelopes', () {
+      final plain = '\uFEFF${_sampleBackup().encode()}';
+      expect(IwanBackup.decode(plain).records, _sampleBackup().records);
+      expect(backupNeedsPassword(plain), isFalse);
+    });
+
+    test('rejects out-of-bound movement id, delta and note', () {
+      for (final edit in <void Function(Map<String, dynamic>)>[
+        (j) => (j['qadaMovements'] as List).first['id'] = 100000001,
+        (j) => (j['qadaMovements'] as List).first['delta'] = 100001,
+        (j) => (j['qadaMovements'] as List).first['note'] = 'x' * 1001,
+        (j) => (j['settings'] as Map)['city'] = 'x' * 201,
+        (j) => (j['settings'] as Map)['country'] = 'x' * 201,
+      ]) {
+        expect(
+          () => IwanBackup.decode(jsonEncode(_tampered(edit))),
+          throwsA(isA<BackupException>()),
+        );
+      }
+    });
+
+    test('clamps adjustments to ±120 minutes on decode', () {
+      final json = _tampered(
+        (j) => (j['settings'] as Map)['adjustments'] = {
+          'fajr': 9999,
+          'isha': -9999,
+          'dhuhr': 15,
+        },
+      );
+      final restored = IwanBackup.decode(jsonEncode(json));
+      expect(restored.settings.adjustments[PrayerId.fajr], 120);
+      expect(restored.settings.adjustments[PrayerId.isha], -120);
+      expect(restored.settings.adjustments[PrayerId.dhuhr], 15);
+    });
+
+    test('autoAdd requires delta 1, origin and source key', () {
+      Map<String, dynamic> withAutoAdd(void Function(Map) tweak) =>
+          _tampered((j) {
+            final movement = <String, dynamic>{
+              'id': 20,
+              'type': 'autoAdd',
+              'prayer': 'fajr',
+              'delta': 1,
+              'createdAtMs': DateTime(2026, 12, 4, 9).millisecondsSinceEpoch,
+              'note': null,
+              'originDateKey': '2026-12-03',
+              'sourceKey': 'auto:2026-12-03:fajr',
+            };
+            tweak(movement);
+            (j['qadaMovements'] as List).add(movement);
+          });
+
+      // الصورة السليمة تُقبل.
+      expect(
+        IwanBackup.decode(jsonEncode(withAutoAdd((_) {}))).qadaMovements,
+        hasLength(4),
+      );
+      for (final tweak in <void Function(Map)>[
+        (m) => m['delta'] = 2,
+        (m) => m['originDateKey'] = null,
+        (m) => m['sourceKey'] = null,
+        (m) => m['prayer'] = 'sunrise',
+      ]) {
+        expect(
+          () => IwanBackup.decode(jsonEncode(withAutoAdd(tweak))),
+          throwsA(isA<BackupException>()),
+        );
+      }
+    });
+
+    test('mixed null and numbered ids are renumbered, not rejected', () {
+      final json = _tampered((j) {
+        final movements = j['qadaMovements'] as List;
+        // خالية أولًا ثم مرقمة بـ١: ترقيم SQLite التلقائي كان
+        // سيصطدم بالمعرف الصريح ويفشل الاستيراد كله.
+        movements[0]['id'] = null;
+        movements[1]['id'] = 1;
+        movements[2]['id'] = null;
+      });
+      final restored = IwanBackup.decode(jsonEncode(json));
+      final ids = restored.qadaMovements.map((m) => m.id).toList();
+      expect(ids, everyElement(isNotNull));
+      expect(ids.toSet(), hasLength(3));
+      // المعرف الأصلي يبقى كما هو (روابط التراجع تعتمد عليه).
+      expect(ids[1], 1);
+      expect(ids[0], greaterThan(1));
+      expect(ids[2], greaterThan(1));
+    });
+
     test('rejects negative qada balance and bad period keys', () {
       expect(
         () => IwanBackup.decode(
@@ -325,6 +414,26 @@ void main() {
       final all = await records.recordsBetween('0000-01-01', '9999-12-31');
       expect(all, _sampleBackup().records);
       expect(state.settings.city, 'Cairo');
+    });
+
+    test('mixed-id backup imports into drift without collision', () async {
+      final json = _tampered((j) {
+        final movements = j['qadaMovements'] as List;
+        movements[0]['id'] = null;
+        movements[1]['id'] = 1;
+        movements[2]['id'] = null;
+      });
+      final backup = IwanBackup.decode(jsonEncode(json));
+      final db = RecordsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.replaceAllData(
+        records: backup.records,
+        qadaMovements: backup.qadaMovements,
+        worshipCheckIns: backup.worshipCheckIns,
+      );
+      final movements = await DriftQadaRepository(db).movements();
+      expect(movements, hasLength(3));
+      expect(movements.map((m) => m.id).toSet(), hasLength(3));
     });
 
     test('drift replaceAllData is one atomic replace', () async {

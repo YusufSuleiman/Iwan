@@ -4,7 +4,7 @@
 // المسجّلة. أفق ١٤ يومًا حتى تشمل دورة أيام بيض قادمة.
 import '../prayer_times/numerals.dart';
 import '../prayer_times/prayer_models.dart';
-import '../records/prayer_record.dart' show dateKeyOf;
+import '../records/prayer_record.dart' show dateKeyOf, addCalendarDays;
 import '../worship/wird_models.dart';
 import '../worship/worship_models.dart';
 import 'notification_ids.dart';
@@ -45,7 +45,7 @@ List<PlannedWorshipReminder> planWorshipReminders({
 
   // صيام: صباح كل يوم صيام مجدول غير مسجّل.
   for (var i = 0; settings.worshipRemindersEnabled && i < horizonDays; i++) {
-    final date = today.add(Duration(days: i));
+    final date = addCalendarDays(today, i);
     final reasons = fastingReasons(date, settings);
     if (reasons.isEmpty) continue;
     if (isDone(checkIns, WorshipType.fasting, fastingDayKey(date))) {
@@ -73,7 +73,7 @@ List<PlannedWorshipReminder> planWorshipReminders({
     final due = charityDueDate(periodCursor, settings);
     final fireAt = DateTime(due.year, due.month, due.day, 10);
     if (fireAt.isAfter(now) &&
-        !fireAt.isAfter(now.add(Duration(days: horizonDays))) &&
+        !fireAt.isAfter(addCalendarDays(now, horizonDays)) &&
         !isDone(checkIns, WorshipType.charity, periodKey)) {
       planned.add(
         PlannedWorshipReminder(
@@ -99,7 +99,7 @@ List<PlannedWorshipReminder> planWorshipReminders({
   // اليوم لم يكتمل؛ أيام قادمة تُذكَّر دائمًا لأن سجلها فارغ.
   if (settings.wirdReminderEnabled) {
     for (var i = 0; i < horizonDays; i++) {
-      final date = today.add(Duration(days: i));
+      final date = addCalendarDays(today, i);
       if (wirdPagesOn(wirdEntries, date) >= settings.wirdDailyGoalPages) {
         continue;
       }

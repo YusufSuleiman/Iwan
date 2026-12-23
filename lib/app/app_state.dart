@@ -221,7 +221,7 @@ class AppState extends ChangeNotifier {
   /// أو المنطقة الزمنية (سفر/توقيت صيفي) أثناء الخلفية يستلزم
   /// مواقيت وإعادة جدولة، لأن مؤقّت منتصف الليل لا يعمل معلَّقًا.
   Future<void> onResumed() async {
-    final applied = await drainPendingPrayerActions(_repositories.records);
+    await drainPendingPrayerActions(_repositories.records);
     await loadRecords();
     await loadQada();
     final now = DateTime.now();
@@ -234,10 +234,13 @@ class AppState extends ChangeNotifier {
       await refresh();
     } else {
       // صلاة خرج وقتها أثناء بقاء التطبيق في الخلفية تُضاف الآن.
-      final added = await syncAutoQada();
-      if (applied > 0 || added > 0) {
-        await rescheduleReminders();
-      }
+      await syncAutoQada();
+      // إعادة الجدولة دائمًا بعد المزامنة، لا عند تغيّر مرئي فقط:
+      // خصم قضاء من إشعار في الخلفية لا يمرّ بقائمة إجراءات
+      // الصلاة، ومنح إذن الجدولة الدقيقة من إعدادات النظام أثناء
+      // الخلفية لا يغيّر أي بيانات هنا، وكلاهما لا يظهر أثره إلا
+      // بإعادة جدولة تلتقط الرصيد الجديد ووضع الدقة الجديد.
+      await rescheduleReminders();
     }
   }
 

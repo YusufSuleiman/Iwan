@@ -9,7 +9,8 @@
 //   والهدف الشهري يُشتق بعدّ أيام الصيام المسجلة في الشهر.
 // لا مبالغ صدقة إطلاقًا: تم / لم يتم فقط.
 import '../prayer_times/prayer_models.dart';
-import '../records/prayer_record.dart' show dateKeyOf, dateFromKey;
+import '../records/prayer_record.dart'
+    show dateKeyOf, dateFromKey, addCalendarDays;
 import 'hijri.dart';
 
 enum WorshipType {
@@ -68,7 +69,7 @@ DateTime _dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 /// اثنين الأسبوع الذي يقع فيه [date] (الأسبوع يبدأ الاثنين).
 DateTime weekStartOf(DateTime date) {
   final day = _dayOnly(date);
-  return day.subtract(Duration(days: day.weekday - DateTime.monday));
+  return addCalendarDays(day, -(day.weekday - DateTime.monday));
 }
 
 String charityWeekKey(DateTime date) =>
@@ -88,8 +89,10 @@ String charityPeriodKey(DateTime date, AppSettings settings) =>
 /// يوم استحقاق الصدقة داخل فترة [periodDate] (أي يوم داخل الفترة).
 DateTime charityDueDate(DateTime periodDate, AppSettings settings) {
   if (settings.charityCadence == CharityCadence.weekly) {
-    return weekStartOf(periodDate)
-        .add(Duration(days: settings.charityWeekday - DateTime.monday));
+    return addCalendarDays(
+      weekStartOf(periodDate),
+      settings.charityWeekday - DateTime.monday,
+    );
   }
   final lastDay = DateTime(periodDate.year, periodDate.month + 1, 0).day;
   final day = settings.charityMonthDay.clamp(1, lastDay);
@@ -99,7 +102,7 @@ DateTime charityDueDate(DateTime periodDate, AppSettings settings) {
 /// بداية الفترة التالية لفترة [periodDate].
 DateTime charityNextPeriodStart(DateTime periodDate, AppSettings settings) {
   if (settings.charityCadence == CharityCadence.weekly) {
-    return weekStartOf(periodDate).add(const Duration(days: 7));
+    return addCalendarDays(weekStartOf(periodDate), 7);
   }
   return DateTime(periodDate.year, periodDate.month + 1, 1);
 }
@@ -150,7 +153,7 @@ List<UpcomingFast> upcomingFastingDays(
   final start = _dayOnly(from);
   final result = <UpcomingFast>[];
   for (var i = 0; i < days; i++) {
-    final date = start.add(Duration(days: i));
+    final date = addCalendarDays(start, i);
     final reasons = fastingReasons(date, settings);
     if (reasons.isEmpty) continue;
     result.add(
@@ -203,7 +206,7 @@ int charityDoneInLastPeriods(
       count++;
     }
     cursor = settings.charityCadence == CharityCadence.weekly
-        ? cursor.subtract(const Duration(days: 7))
+        ? addCalendarDays(cursor, -7)
         : DateTime(cursor.year, cursor.month - 1, 1);
   }
   return count;
@@ -216,7 +219,7 @@ int fastingDoneInLastWeeks(
   int weeks = 8,
 }) {
   final startKey = dateKeyOf(
-    _dayOnly(today).subtract(Duration(days: weeks * 7 - 1)),
+    addCalendarDays(_dayOnly(today), -(weeks * 7 - 1)),
   );
   final todayKey = dateKeyOf(today);
   return checkIns.where((c) {

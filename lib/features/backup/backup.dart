@@ -30,6 +30,18 @@ const backupFormatMarker = 'iwan-backup';
 /// حد أقصى لحجم ملف الاستيراد (بيانات سنوات طويلة أصغر بكثير).
 const maxBackupBytes = 20 * 1024 * 1024;
 
+// حدود معقولة لقيم ملف وارد: التطبيق نفسه لا ينتج ما يجاوزها،
+// فما جاوزها ملف معبث به يُرفض بدل استيراد أرقام مستحيلة.
+const _maxMovementId = 100000000;
+const _maxMovementDelta = 100000;
+const _maxNoteLength = 1000;
+const _maxPlaceNameLength = 200;
+
+/// يجرد علامة BOM إن صدّرتها أداة تحرير قبل JSON، فلا يُرفض
+/// ملف سليم لمجرد محرّر نصوص أعاد حفظه.
+String stripBackupBom(String raw) =>
+    raw.startsWith('\uFEFF') ? raw.substring(1) : raw;
+
 class BackupException implements Exception {
   const BackupException(this.message);
 
@@ -136,7 +148,8 @@ class IwanBackup {
 
   /// يفكّ ملف نسخة ويتحقق منه بالكامل؛ يرمي [BackupException]
   /// برسالة عربية عند أي خلل، دون أي أثر جانبي.
-  static IwanBackup decode(String raw) {
+  static IwanBackup decode(String rawInput) {
+    final raw = stripBackupBom(rawInput);
     if (raw.length > maxBackupBytes) {
       throw const BackupException('ملف النسخة كبير جدًا، فلم نستورده.');
     }
@@ -185,6 +198,15 @@ class IwanBackup {
 
     final rawSettings = json['settings'];
     if (rawSettings is! Map<String, dynamic>) throw const _Corrupt();
+    // أسماء أماكن بطول معقول؛ fromJson يقصّ تعديلات الدقائق
+    // إلى ±١٢٠ فلا تدخل النسخة بقيم مستحيلة.
+    for (final placeKey in const ['city', 'country']) {
+      final place = rawSettings[placeKey];
+      if (place != null &&
+          (place is! String || place.length > _maxPlaceNameLength)) {
+        throw const _Corrupt();
+      }
+    }
     final settings = AppSettings.fromJson(rawSettings);
     final lat = settings.latitude;
     final lng = settings.longitude;
@@ -221,7 +243,10 @@ class IwanBackup {
           .where((t) => t.name == entry['type'])
           .firstOrNull;
       final delta = entry['delta'];
-      if (type == null || delta is! int || delta == 0) {
+      if (type == null ||
+          delta is! int ||
+          delta == 0 ||
+          delta.abs() > _maxMovementDelta) {
         throw const _Corrupt();
       }
       // اتساق الإشارة مع النوع كما ينتجه التطبيق دائمًا.
@@ -231,11 +256,14 @@ class IwanBackup {
         throw const _Corrupt();
       }
       final id = entry['id'];
-      if (id != null && (id is! int || id < 1 || !seenIds.add(id))) {
+      if (id != null &&
+          (id is! int || id < 1 || id > _maxMovementId || !seenIds.add(id))) {
         throw const _Corrupt();
       }
       final note = entry['note'];
-      if (note != null && note is! String) throw const _Corrupt();
+      if (note != null && (note is! String || note.length > _maxNoteLength)) {
+        throw const _Corrupt();
+      }
       // تاريخ الصلاة الأصلي ومفتاح المصدر: غائبان في النسخ
       // الأقدم، وحاضران يُتحقق منهما ولا يتكرر مفتاح مصدر.
       final originDateKey = entry['originDateKey'] == null
@@ -247,6 +275,13 @@ class IwanBackup {
               sourceKey.isEmpty ||
               sourceKey.length > 120 ||
               !seenSourceKeys.add(sourceKey))) {
+        throw const _Corrupt();
+      }
+      // الإضافة التلقائية كما ينتجها التطبيق دائمًا: صلاة واحدة
+      // بتاريخها الأصلي ومفتاح مصدر يمنع ازدواجها؛ غير ذلك
+      // ملف معبث به قد يبعث إضافات لا يمكن التراجع عنها.
+      if (type == QadaMovementType.autoAdd &&
+          (delta != 1 || originDateKey == null || sourceKey == null)) {
         throw const _Corrupt();
       }
       movements.add(
@@ -261,6 +296,28 @@ class IwanBackup {
           sourceKey: sourceKey as String?,
         ),
       );
+    }
+    // معرفات مختلطة (بعضها null وبعضها رقم) قد تصطدم عند
+    // الإدخال: الترقيم التلقائي في SQLite قد يعطي حركة بلا
+    // معرف رقمًا تحمله حركة لاحقة فيفشل الاستيراد كله.
+    // نرقّم الخالية فوق أكبر معرف موجود، والمعرفات الأصلية
+    // تبقى كما هي حتى لا تنكسر روابط التراجع في مفاتيح المصدر.
+    if (movements.any((m) => m.id == null)) {
+      var nextId = seenIds.fold(0, (max, id) => id > max ? id : max) + 1;
+      for (var i = 0; i < movements.length; i++) {
+        final movement = movements[i];
+        if (movement.id != null) continue;
+        movements[i] = QadaMovement(
+          id: nextId++,
+          type: movement.type,
+          prayer: movement.prayer,
+          delta: movement.delta,
+          createdAt: movement.createdAt,
+          note: movement.note,
+          originDateKey: movement.originDateKey,
+          sourceKey: movement.sourceKey,
+        );
+      }
     }
     // رصيد سالب لا ينتجه التطبيق؛ وجوده يعني ملفًا معبثًا به.
     final balances = QadaBalances.fromMovements(movements);

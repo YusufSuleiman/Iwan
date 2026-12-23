@@ -22,8 +22,10 @@ typedef StoredPreferences = ({
 ///
 /// يملك هذا المكوّن مفاتيح [SharedPreferences] وصيغ JSON الخاصة
 /// بالإعدادات وحالة دوران الأحاديث، حتى لا تعرف حالة التطبيق
-/// تفاصيل التخزين. الفشل في القراءة يعيد قيمًا فارغة، والفشل في
-/// الكتابة صامت عمدًا: تستمر الجلسة الحالية بالقيم في الذاكرة.
+/// تفاصيل التخزين. كل مفتاح يُقرأ في محاولة مستقلة: تلف قيمة
+/// واحدة (إعدادات لا تُفكّ مثلًا) لا يمسح بقية القيم، فحدّ
+/// القضاء التلقائي ودوران الأحاديث يبقيان. الفشل في الكتابة
+/// يُسجَّل ويعيد false: تستمر الجلسة الحالية بالقيم في الذاكرة.
 class PreferencesStore {
   const PreferencesStore();
 
@@ -38,8 +40,21 @@ class PreferencesStore {
     bool? onboardingCompleted;
     HadithRotationState? hadithRotation;
     DateTime? autoQadaSince;
+    final SharedPreferences prefs;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      prefs = await SharedPreferences.getInstance();
+    } catch (e, stack) {
+      logAppError('فتح التفضيلات المحفوظة', e, stack);
+      return (
+        settings: null,
+        hadSavedSettings: false,
+        onboardingCompleted: null,
+        hadithRotation: null,
+        autoQadaSince: null,
+      );
+    }
+    // كل مفتاح بمحاولته: قيمة تالفة أو من نوع خاطئ تسقط وحدها.
+    try {
       final rawSettings = prefs.getString(_settingsKey);
       if (rawSettings != null) {
         hadSavedSettings = true;
@@ -47,11 +62,24 @@ class PreferencesStore {
           jsonDecode(rawSettings) as Map<String, dynamic>,
         );
       }
+    } catch (e, stack) {
+      logAppError('قراءة الإعدادات المحفوظة', e, stack);
+      // إعدادات تالفة: نكمل بالافتراضيات دون مساس بالبقية.
+    }
+    try {
       onboardingCompleted = prefs.getBool(_onboardingKey);
+    } catch (e, stack) {
+      logAppError('قراءة علم إتمام الإعداد', e, stack);
+    }
+    try {
       final rawAutoQadaSince = prefs.getInt(_autoQadaSinceKey);
       if (rawAutoQadaSince != null) {
         autoQadaSince = DateTime.fromMillisecondsSinceEpoch(rawAutoQadaSince);
       }
+    } catch (e, stack) {
+      logAppError('قراءة حدّ الإضافة التلقائية للقضاء', e, stack);
+    }
+    try {
       final rawRotation = prefs.getString(_hadithRotationKey);
       if (rawRotation != null) {
         hadithRotation = HadithRotationState.fromJson(
@@ -59,8 +87,7 @@ class PreferencesStore {
         );
       }
     } catch (e, stack) {
-      logAppError('قراءة الإعدادات المحفوظة', e, stack);
-      // إعدادات تالفة: نكمل بالافتراضيات.
+      logAppError('قراءة دوران الأحاديث المحفوظ', e, stack);
     }
     return (
       settings: settings,
@@ -71,45 +98,46 @@ class PreferencesStore {
     );
   }
 
-  Future<void> saveSettings(AppSettings settings) async {
+  /// كتابة واحدة مع فحص نتيجة المنصة: إعادة false منها فشل
+  /// صامت في [SharedPreferences] يجب ألا يمرّ دون تسجيل.
+  Future<bool> _save(
+    String what,
+    Future<bool> Function(SharedPreferences prefs) write,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+      if (await write(prefs)) return true;
+      logAppError(what, StateError('رفضت المنصة الكتابة (false)'));
+      return false;
     } catch (e, stack) {
-      logAppError('حفظ الإعدادات', e, stack);
-      // الحفظ فشل؛ الإعداد يعمل في هذه الجلسة على الأقل.
+      logAppError(what, e, stack);
+      // الحفظ فشل؛ القيمة تعمل في هذه الجلسة على الأقل.
+      return false;
     }
   }
 
-  Future<void> saveOnboardingCompleted() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_onboardingKey, true);
-    } catch (_) {
-      // الحفظ فشل؛ لن تظهر شاشة الإعداد في هذه الجلسة على الأقل.
-    }
-  }
+  Future<bool> saveSettings(AppSettings settings) => _save(
+    'حفظ الإعدادات',
+    (prefs) => prefs.setString(_settingsKey, jsonEncode(settings.toJson())),
+  );
+
+  Future<bool> saveOnboardingCompleted() => _save(
+    'حفظ علم إتمام الإعداد',
+    (prefs) => prefs.setBool(_onboardingKey, true),
+  );
 
   void persistOnboardingCompleted() {
     saveOnboardingCompleted();
   }
 
-  Future<void> saveAutoQadaSince(DateTime since) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(_autoQadaSinceKey, since.millisecondsSinceEpoch);
-    } catch (e, stack) {
-      logAppError('حفظ حدّ الإضافة التلقائية للقضاء', e, stack);
-    }
-  }
+  Future<bool> saveAutoQadaSince(DateTime since) => _save(
+    'حفظ حدّ الإضافة التلقائية للقضاء',
+    (prefs) => prefs.setInt(_autoQadaSinceKey, since.millisecondsSinceEpoch),
+  );
 
-  Future<void> saveHadithRotation(HadithRotationState rotation) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_hadithRotationKey, jsonEncode(rotation.toJson()));
-    } catch (e, stack) {
-      logAppError('حفظ دوران الأحاديث', e, stack);
-      // حفظ الدوران فشل؛ التعيينات تعمل في هذه الجلسة.
-    }
-  }
+  Future<bool> saveHadithRotation(HadithRotationState rotation) => _save(
+    'حفظ دوران الأحاديث',
+    (prefs) =>
+        prefs.setString(_hadithRotationKey, jsonEncode(rotation.toJson())),
+  );
 }

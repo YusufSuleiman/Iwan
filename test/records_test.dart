@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' show Size;
 
 import 'package:drift/native.dart';
@@ -73,6 +74,110 @@ void main() {
       final records = await repo.recordsBetween('2026-12-10', '2026-12-31');
       expect(records, hasLength(1));
       expect(records.single.dateKey, '2026-12-20');
+    });
+
+    test('busy timeout is set on open', () async {
+      final row = await db.customSelect('PRAGMA busy_timeout').getSingle();
+      expect(row.read<int>('timeout'), 5000);
+    });
+  });
+
+  group('RecordsDatabase setup', () {
+    test('file database opens in WAL mode', () async {
+      final dir = await Directory.systemTemp.createTemp('iwan_db_test');
+      addTearDown(() => dir.delete(recursive: true));
+      final db = RecordsDatabase(
+        NativeDatabase(File('${dir.path}/iwan.sqlite')),
+      );
+      addTearDown(db.close);
+
+      final row = await db.customSelect('PRAGMA journal_mode').getSingle();
+      expect(row.read<String>('journal_mode'), 'wal');
+    });
+
+    test('duplicate source keys are removed before unique index', () async {
+      final dir = await Directory.systemTemp.createTemp('iwan_db_test');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/iwan.sqlite');
+      // قاعدة من قبل الفهرس الفريد: مكررات مفتاح مصدر موجودة،
+      // وإنشاء الفهرس عليها كان سيفشل ويمنع فتح التطبيق.
+      final seed = NativeDatabase(
+        file,
+        setup: (raw) {
+          raw.execute('PRAGMA user_version = 6');
+          raw.execute(
+            'CREATE TABLE IF NOT EXISTS qada_movement_rows ('
+            'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+            'type TEXT NOT NULL, prayer TEXT NOT NULL, '
+            'delta INTEGER NOT NULL, created_at_ms INTEGER NOT NULL, '
+            'note TEXT, origin_date_key TEXT, source_key TEXT)',
+          );
+          raw.execute(
+            "INSERT INTO qada_movement_rows "
+            "(type, prayer, delta, created_at_ms, origin_date_key, source_key) "
+            "VALUES ('autoAdd', 'fajr', 1, 1000, '2026-12-03', 'auto:1'), "
+            "('autoAdd', 'fajr', 1, 2000, '2026-12-03', 'auto:1'), "
+            "('add', 'fajr', 5, 3000, NULL, NULL), "
+            "('add', 'fajr', 5, 4000, NULL, NULL)",
+          );
+        },
+      );
+      final seedDb = RecordsDatabase(seed);
+      // أول فتح يزيل المكرر (يبقي الأقدم) وينشئ الفهرس.
+      var rows = await seedDb.select(seedDb.qadaMovementRows).get();
+      expect(rows, hasLength(3));
+      expect(
+        rows.where((r) => r.sourceKey == 'auto:1').single.createdAtMs,
+        1000,
+      );
+      // والفهرس الفريد قائم فعلًا: مكرر جديد يُرفض.
+      await expectLater(
+        seedDb.customStatement(
+          "INSERT INTO qada_movement_rows "
+          "(type, prayer, delta, created_at_ms, source_key) "
+          "VALUES ('autoAdd', 'fajr', 1, 5000, 'auto:1')",
+        ),
+        throwsA(anything),
+      );
+      await seedDb.close();
+
+      // إعادة الفتح على القاعدة نفسها تعمل بلا حذف إضافي.
+      final reopened = RecordsDatabase(NativeDatabase(file));
+      addTearDown(reopened.close);
+      rows = await reopened.select(reopened.qadaMovementRows).get();
+      expect(rows, hasLength(3));
+    });
+  });
+
+  group('recordsWindowStart', () {
+    test('covers previous month start at month end, calendar based', () {
+      // ٣١ أغسطس: أول يوليو أبعد من ٦٠ يومًا، وهو بداية
+      // نافذة مزامنة القضاء (الشهر السابق) فلا يُقطع.
+      expect(recordsWindowStart(DateTime(2026, 8, 31)), DateTime(2026, 7, 1));
+      expect(
+        recordsWindowStart(DateTime(2026, 8, 31, 23, 59)),
+        DateTime(2026, 7, 1),
+      );
+      // أول الشهر: ٦٠ يومًا أبكر من أول الشهر السابق، فتُحفظ
+      // نافذة الإحصائيات كاملة.
+      expect(recordsWindowStart(DateTime(2027, 1, 2)), DateTime(2026, 11, 4));
+      expect(recordsWindowStart(DateTime(2026, 3, 31)), DateTime(2026, 1, 31));
+      // منتصف ليل تقويمي دائمًا، بلا انزلاق مدة عبر DST.
+      final start = recordsWindowStart(DateTime(2026, 4, 15, 12));
+      expect((start.hour, start.minute, start.second), (0, 0, 0));
+    });
+
+    test('loadRecords includes record at window start', () async {
+      final start = recordsWindowStart(DateTime.now());
+      final state = AppState(
+        repository: PrayerRepository(apiSource: FakePrayerSource()),
+        recordsRepository: InMemoryRecordsRepository([
+          _record(start, PrayerId.fajr),
+        ]),
+      );
+      await state.loadRecords();
+      expect(state.recordFor(start, PrayerId.fajr), isNotNull);
+      state.dispose();
     });
   });
 

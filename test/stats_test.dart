@@ -120,10 +120,80 @@ void main() {
         period: StatsPeriod.week,
         todaySchedule: _schedule(today),
       );
-      expect(stats.due, 5);
+      // عشاء أمس غير المسجلة لا تدخل المقام قبل فجر اليوم
+      // (٥:٠٠)، فالمستحق ٤ لا ٥.
+      expect(stats.due, 4);
       expect(stats.prayed, 1);
       expect(stats.explicitNotPrayed, 1);
-      expect(stats.unrecorded, 3);
+      expect(stats.unrecorded, 2);
+    });
+
+    test('yesterday isha due only from today fajr, unless recorded', () {
+      final today = DateTime(2026, 12, 19);
+      final yesterday = DateTime(2026, 12, 18);
+      final dayBefore = DateTime(2026, 12, 17);
+      final records = [
+        for (final prayer in PrayerId.obligatory) _record(dayBefore, prayer),
+        // أمس: الأربع الأولى مؤدّاة والعشاء غير مسجلة بعد.
+        for (final prayer in PrayerId.obligatory)
+          if (prayer != PrayerId.isha) _record(yesterday, prayer),
+      ];
+
+      // ٢ فجرًا قبل فجر اليوم: عشاء أمس وقتها مفتوح، لا مقام.
+      final beforeFajr = computePrayerStats(
+        records,
+        DateTime(2026, 12, 19, 2),
+        period: StatsPeriod.week,
+        todaySchedule: _schedule(today),
+      );
+      expect(beforeFajr.due, 9);
+      expect(beforeFajr.prayed, 9);
+      expect(beforeFajr.unrecorded, 0);
+      expect(beforeFajr.adherence, 100);
+
+      // بعد فجر اليوم: عشاء أمس مستحقة، وفجر اليوم دخل أيضًا.
+      final afterFajr = computePrayerStats(
+        records,
+        DateTime(2026, 12, 19, 6),
+        period: StatsPeriod.week,
+        todaySchedule: _schedule(today),
+      );
+      expect(afterFajr.due, 11);
+      expect(afterFajr.prayed, 9);
+      expect(afterFajr.unrecorded, 2);
+
+      // عشاء أمس مسجلة مؤدّاة قبل الفجر تدخل البسط والمقام.
+      final recorded = computePrayerStats(
+        [...records, _record(yesterday, PrayerId.isha, scheduledHour: 20)],
+        DateTime(2026, 12, 19, 2),
+        period: StatsPeriod.week,
+        todaySchedule: _schedule(today),
+      );
+      expect(recorded.due, 10);
+      expect(recorded.prayed, 10);
+    });
+
+    test('weekly summary previous week denominator is complete', () {
+      final today = DateTime(2026, 12, 19);
+      final records = <PrayerRecord>[];
+      // أسبوعان كاملان مؤدّيان إلا عشاء آخر يوم في الأسبوع
+      // السابق (قبل ٧ أيام) غير مسجلة.
+      for (var offset = 13; offset >= 0; offset--) {
+        final day = DateTime(today.year, today.month, today.day - offset);
+        for (final prayer in PrayerId.obligatory) {
+          if (offset == 7 && prayer == PrayerId.isha) continue;
+          records.add(_record(day, prayer));
+        }
+      }
+      // الآن ١٣:٠٠: يوم الأسبوع السابق الأخير ماضٍ مكتمل،
+      // فمقام عشائه ٧ لا ٦ (المسجل فقط) ولا جزئي بساعة اليوم.
+      final summary = computeWeeklySummary(
+        records,
+        DateTime(2026, 12, 19, 13),
+        todaySchedule: _schedule(today),
+      );
+      expect(summary.bestProgressPrayer, PrayerId.isha);
+      expect(summary.bestProgressDelta, closeTo(100 - 6 / 7 * 100, 0.01));
     });
 
     test('mosque, timing categories and weakest use period', () {

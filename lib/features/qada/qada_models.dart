@@ -60,17 +60,29 @@ class QadaBalances {
           movement.delta > 0) {
         added += movement.delta;
       }
+      // التراجع عن إضافة تلقائية (صلّاها ونسي التسجيل) يطرح
+      // من المضاف، فلا يبقى في مقام التقدم ما لم يعد قائمًا.
+      if (movement.type == QadaMovementType.adjust &&
+          movement.delta < 0 &&
+          (movement.sourceKey?.contains(':undo:') ?? false)) {
+        added += movement.delta;
+      }
       if (movement.type == QadaMovementType.deduct && movement.delta < 0) {
         paid += -movement.delta;
       }
     }
-    return QadaBalances(byPrayer, totalAdded: added, totalPaid: paid);
+    return QadaBalances(
+      byPrayer,
+      totalAdded: added < 0 ? 0 : added,
+      totalPaid: paid,
+    );
   }
 
   final Map<PrayerId, int> byPrayer;
 
-  /// مجموع ما أُضيف بعمليات الإضافة، ومجموع ما قُضي بعمليات الخصم.
-  /// التعديلات اليدوية لا تدخل فيهما حتى يبقى مؤشر التقدم صادقًا.
+  /// مجموع ما أُضيف بعمليات الإضافة بعد طرح تراجعات الإضافة
+  /// التلقائية، ومجموع ما قُضي بعمليات الخصم. التعديلات
+  /// اليدوية لا تدخل فيهما حتى يبقى مؤشر التقدم صادقًا.
   final int totalAdded;
   final int totalPaid;
 
@@ -111,10 +123,24 @@ enum QadaAddMode {
 /// الشهر الافتراضي في حساب القضاء (قابل للتعديل في المعاينة).
 const defaultQadaDaysPerMonth = 30;
 
+/// سقف ما تُضيفه عملية واحدة لكل صلاة في المعاينة. سقف
+/// واحد لكل الأوضاع يمنع فيض الضرب (شهور × أيام شهر بأعداد
+/// ضخمة تلتف سالبة) ومجاميع لا معنى لها من إدخال خاطئ.
+const maxQadaAddPerPrayer = 1 << 30;
+
+int _cappedProduct(int a, int b) {
+  final x = a.clamp(0, maxQadaAddPerPrayer);
+  final y = b.clamp(0, maxQadaAddPerPrayer);
+  if (x == 0 || y == 0) return 0;
+  // القسمة قبل الضرب: الناتج لا يتجاوز السقف ولا يفيض.
+  return y > maxQadaAddPerPrayer ~/ x ? maxQadaAddPerPrayer : x * y;
+}
+
 /// معاينة ما سيُضاف لكل صلاة قبل التأكيد، حسب وضع الإدخال.
 /// - صلوات محددة: كما أُدخلت لكل نوع.
 /// - أيام: كل يوم صلاة واحدة من كل نوع.
 /// - شهور: الشهور × أيام الشهر (الافتراضي ٣٠، قابل للتعديل).
+/// كل وضع مسقوف بـ[maxQadaAddPerPrayer] لكل صلاة.
 Map<PrayerId, int> qadaAddPreview({
   required QadaAddMode mode,
   Map<PrayerId, int> prayerCounts = const {},
@@ -124,12 +150,13 @@ Map<PrayerId, int> qadaAddPreview({
 }) {
   final perPrayer = switch (mode) {
     QadaAddMode.prayers => null,
-    QadaAddMode.days => days < 0 ? 0 : days,
-    QadaAddMode.months =>
-      (months < 0 ? 0 : months) * (daysPerMonth < 0 ? 0 : daysPerMonth),
+    QadaAddMode.days => days.clamp(0, maxQadaAddPerPrayer),
+    QadaAddMode.months => _cappedProduct(months, daysPerMonth),
   };
   return {
     for (final prayer in PrayerId.obligatory)
-      prayer: perPrayer ?? (prayerCounts[prayer] ?? 0).clamp(0, 1 << 30),
+      prayer:
+          perPrayer ??
+          (prayerCounts[prayer] ?? 0).clamp(0, maxQadaAddPerPrayer),
   };
 }

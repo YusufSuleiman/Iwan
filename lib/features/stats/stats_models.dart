@@ -9,8 +9,9 @@ import '../worship/worship_models.dart';
 
 part 'worship_stats_models.dart';
 
-/// فترات العرض. السجلات المحمّلة في التطبيق آخر ٦٠ يومًا،
-/// لذلك لا نسمّي الفترة الأطول «الكل» حتى لا نوحي بتاريخ أطول.
+/// فترات العرض. السجلات المحمّلة في التطبيق تغطي الشهر
+/// السابق والحالي و٦٠ يومًا على الأقل، لذلك لا نسمّي الفترة
+/// الأطول «الكل» حتى لا نوحي بتاريخ أطول.
 enum StatsPeriod {
   week(7, '7 أيام'),
   month(30, '30 يومًا'),
@@ -167,15 +168,22 @@ DateTime _addDays(DateTime date, int days) =>
 ///
 /// المقام: الصلوات التي دخل وقتها فقط. الأيام السابقة كاملة،
 /// واليوم الحالي بحسب [todaySchedule] إن توفر؛ وبلا جدول لا
-/// نخمّن صلوات مستقبلية، فنحتسب المسجل اليوم فقط. يبدأ المقام
-/// من أول سجل معروف، وفي يومه الأول من أول صلاة مسجلة، حتى لا
-/// يُعاقَب مستخدم جديد على ما قبل بدء التتبع. التسجيل المبكر
-/// اليدوي لصلاة اليوم يدخل البسط والمقام معًا فلا تتجاوز النسبة ١٠٠٪.
+/// نخمّن صلوات مستقبلية، فنحتسب المسجل اليوم فقط. عشاء أمس
+/// لا تدخل المقام قبل فجر اليوم ما لم تُسجَّل، فما زال وقتها
+/// مفتوحًا حتى الفجر. يبدأ المقام من أول سجل معروف، وفي يومه
+/// الأول من أول صلاة مسجلة، حتى لا يُعاقَب مستخدم جديد على ما
+/// قبل بدء التتبع. التسجيل المبكر اليدوي لصلاة اليوم يدخل
+/// البسط والمقام معًا فلا تتجاوز النسبة ١٠٠٪.
 PrayerStatsSummary computePrayerStats(
   List<PrayerRecord> records,
   DateTime now, {
   StatsPeriod period = StatsPeriod.month,
   Map<PrayerId, DateTime>? todaySchedule,
+
+  /// الفترة منتهية في الماضي ويومها الأخير مكتمل كله،
+  /// فيدخل مقامه كاملًا ولو بلا جدول مواقيت لذلك اليوم
+  /// (الأسبوع السابق في الملخص الأسبوعي مثلًا).
+  bool endDayIsComplete = false,
 
   /// مواقيت أيام بمفتاح التاريخ لاشتقاق حدود التصنيف
   /// (شروق الفجر وثلث/نصف ليل العشاء ونوافذ الباقي).
@@ -227,6 +235,19 @@ PrayerStatsSummary computePrayerStats(
   PrayerRecord? recordFor(DateTime date, PrayerId prayer) =>
       byKey['${dateKeyOf(date)}|${prayer.name}'];
 
+  final yesterday = _addDays(today, -1);
+
+  /// عشاء أمس ما زال وقتها مفتوحًا: قبل فجر اليوم ولم تُسجَّل.
+  bool yesterdayIshaPending() {
+    if (recordFor(yesterday, PrayerId.isha) != null) return false;
+    final fajr =
+        todaySchedule?[PrayerId.fajr] ??
+        schedules[dateKeyOf(today)]?[PrayerId.fajr];
+    if (fajr != null) return now.isBefore(fajr);
+    final isha = schedules[dateKeyOf(yesterday)]?[PrayerId.isha];
+    return isha != null && isha.isAfter(now);
+  }
+
   bool isDue(DateTime date, PrayerId prayer) {
     if (trackingStart == null || date.isBefore(trackingStart)) return false;
     if (date.isAfter(today)) return false;
@@ -235,12 +256,20 @@ PrayerStatsSummary computePrayerStats(
       return false;
     }
     if (date == today) {
+      if (endDayIsComplete) return true;
       final record = recordFor(date, prayer);
       if (record?.prayed ?? false) return true;
       final scheduled = todaySchedule?[prayer];
       if (scheduled != null) return !scheduled.isAfter(now);
       // بلا مواقيت اليوم لا نخمّن: المسجل صراحة فقط.
       return record != null;
+    }
+    // عشاء أمس لا تُحتسب مستحقة قبل فجر اليوم؛ وقتها مفتوح
+    // حتى الفجر، فلا تظهر غير مسجلة وهي لم تخرج بعد.
+    if (date == yesterday &&
+        prayer == PrayerId.isha &&
+        yesterdayIshaPending()) {
+      return false;
     }
     return true;
   }
@@ -411,10 +440,19 @@ PrayerStatsSummary computePrayerStats(
     );
   }
 
+  // يوم لم يكتمل بعد لا يكسر السلسلة: اليوم الحالي، وأمس
+  // إن كانت عشاؤه ما زالت مفتوحة وباقي صلواته مؤدّاة.
+  bool isPendingDay(DailyPrayerStat day) =>
+      !day.isComplete &&
+      (day.date == today ||
+          (day.date == yesterday &&
+              yesterdayIshaPending() &&
+              day.prayed == day.due));
+
   final completeDays = daily.where((day) => day.isComplete).length;
   var currentStreak = 0;
   for (final day in daily.reversed) {
-    if (day.date == today && !day.isComplete) continue;
+    if (isPendingDay(day)) continue;
     if (!day.isComplete) break;
     currentStreak++;
   }
@@ -425,7 +463,7 @@ PrayerStatsSummary computePrayerStats(
     if (day.isComplete) {
       runningStreak++;
       if (runningStreak > bestStreak) bestStreak = runningStreak;
-    } else if (day.date != today) {
+    } else if (!isPendingDay(day)) {
       runningStreak = 0;
     }
     if (day.due > 0 && (bestDay == null || day.prayed >= bestDay.prayed)) {

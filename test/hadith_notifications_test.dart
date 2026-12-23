@@ -7,6 +7,7 @@ import 'package:iwan/features/notifications/qada_reminder_planner.dart';
 import 'package:iwan/features/notifications/reminder_planner.dart';
 import 'package:iwan/features/prayer_times/prayer_models.dart';
 import 'package:iwan/features/qada/qada_models.dart';
+import 'package:iwan/features/records/prayer_record.dart';
 
 DayPrayerTimes _day(DateTime date) => DayPrayerTimes(
   date: DateTime(date.year, date.month, date.day),
@@ -293,6 +294,97 @@ void main() {
       );
       expect(again!.id, first!.id);
     });
+    test('تعيين خانة خرجت من الخطة لا يُحسب ظاهرًا ولا يحجز حديثه', () {
+      final state = HadithRotationState(
+        encouragementCounts: {
+          for (final h in encouragementHadiths) h.id: h.id == 'e26' ? 0 : 10,
+        },
+        assignments: {
+          // خانة ماضية لم تعد في الخطة: لم تظهر فلا تُحسب.
+          '2026-12-21/asr/9': HadithAssignment(
+            hadithId: 'e1',
+            fireAt: DateTime(2026, 12, 21, 14, 45),
+          ),
+          // خانة قادمة خرجت من الخطة: لا تحجز حديثها عن غيرها.
+          '2026-12-21/isha/9': HadithAssignment(
+            hadithId: 'e26',
+            fireAt: DateTime(2026, 12, 21, 18, 26),
+          ),
+        },
+      );
+      final selector = HadithSelector(state, random: Random(1));
+      selector.settle(
+        DateTime(2026, 12, 21, 15),
+        activeSlotKeys: const {},
+        shownSlotKeys: const {},
+      );
+      expect(state.assignments, isEmpty);
+      expect(state.encouragementCounts['e1'], 10);
+      // e26 الأقل ظهورًا ومفضّل للفجر؛ لو بقي محجوزًا لاختير غيره.
+      final picked = selector.pick(
+        slotKey: '2026-12-22/fajr/1',
+        prayer: PrayerId.fajr,
+        date: DateTime(2026, 12, 22),
+        fireAt: DateTime(2026, 12, 22, 5, 17),
+        hadithOrdinal: 0,
+      );
+      expect(picked!.id, 'e26');
+    });
+
+    test('سقف المسجد يشمل تعيينًا قائمًا لخانة لاحقة في اليوم', () {
+      final state = HadithRotationState(
+        encouragementCounts: {
+          for (final h in encouragementHadiths) h.id: h.id == 'e26' ? 0 : 10,
+        },
+        assignments: {
+          '2026-12-21/isha/1': HadithAssignment(
+            hadithId: 'e17',
+            fireAt: DateTime(2026, 12, 21, 18, 26),
+          ),
+        },
+      );
+      final selector = HadithSelector(state, random: Random(1));
+      // e26 مفضّل للفجر والأقل ظهورًا، لكن تعيين العشاء القائم
+      // استهلك حديث المسجد/الجماعة الوحيد لهذا اليوم.
+      final picked = selector.pick(
+        slotKey: '2026-12-21/fajr/1',
+        prayer: PrayerId.fajr,
+        date: DateTime(2026, 12, 21),
+        fireAt: DateTime(2026, 12, 21, 5, 17),
+        hadithOrdinal: 0,
+      );
+      expect(picked!.mosqueOrJamaah, false);
+    });
+
+    test('حديث مسجد ظهر اليوم وسُوّي يستهلك سقف اليوم', () {
+      final state = HadithRotationState(
+        encouragementCounts: {
+          for (final h in encouragementHadiths) h.id: h.id == 'e36' ? 0 : 10,
+        },
+        assignments: {
+          '2026-12-21/fajr/1': HadithAssignment(
+            hadithId: 'e26',
+            fireAt: DateTime(2026, 12, 21, 5, 17),
+          ),
+        },
+      );
+      final selector = HadithSelector(state, random: Random(1));
+      selector.settle(
+        DateTime(2026, 12, 21, 6),
+        activeSlotKeys: const {},
+        shownSlotKeys: const {'2026-12-21/fajr/1'},
+      );
+      expect(state.encouragementCounts['e26'], 11);
+      // e36 مفضّل للعشاء والأقل ظهورًا، لكن سقف اليوم استُهلك فجرًا.
+      final picked = selector.pick(
+        slotKey: '2026-12-21/isha/1',
+        prayer: PrayerId.isha,
+        date: DateTime(2026, 12, 21),
+        fireAt: DateTime(2026, 12, 21, 18, 26),
+        hadithOrdinal: 0,
+      );
+      expect(picked!.mosqueOrJamaah, false);
+    });
   });
 
   group('المخطط', () {
@@ -343,6 +435,153 @@ void main() {
       expect(
         planned.every((r) => r.title == 'تنبيه صلاة ${r.prayer.arabicName}'),
         true,
+      );
+    });
+    test('تعيين صلاة مسجّلة أو خانة خارج الخطة لا يُحسب، والظاهر يُحسب', () {
+      final state = HadithRotationState(
+        assignments: {
+          // العصر سُجّلت: تنبيهها لم يظهر فلا يُحسب.
+          '2026-12-21/asr/1': HadithAssignment(
+            hadithId: 'e1',
+            fireAt: DateTime(2026, 12, 21, 14, 45),
+          ),
+          // خانة ٩ ليست في خطة المتوازن أصلًا.
+          '2026-12-21/asr/9': HadithAssignment(
+            hadithId: 'e2',
+            fireAt: DateTime(2026, 12, 21, 16),
+          ),
+          // الظهر غير مسجّلة وخانتها في الخطة ومرّت: ظهرت.
+          '2026-12-21/dhuhr/1': HadithAssignment(
+            hadithId: 'e3',
+            fireAt: DateTime(2026, 12, 21, 11, 57),
+          ),
+          // المغرب قادمة في الخطة: تعيينها يبقى كما هو.
+          '2026-12-21/maghrib/1': HadithAssignment(
+            hadithId: 'e4',
+            fireAt: DateTime(2026, 12, 21, 17, 3),
+          ),
+        },
+      );
+      final planned = planReminders(
+        days: [_day(DateTime(2026, 12, 21)), _day(DateTime(2026, 12, 22))],
+        records: [
+          PrayerRecord(
+            dateKey: '2026-12-21',
+            prayer: PrayerId.asr,
+            prayed: true,
+            scheduledAt: DateTime(2026, 12, 21, 14, 40),
+            prayedAt: DateTime(2026, 12, 21, 14, 50),
+          ),
+        ],
+        pattern: ReminderPattern.balanced,
+        enabled: true,
+        now: DateTime(2026, 12, 21, 15),
+        hadithSelector: HadithSelector(state, random: Random(5)),
+      );
+      expect(state.encouragementCounts['e1'], isNull);
+      expect(state.encouragementCounts['e2'], isNull);
+      expect(state.encouragementCounts['e3'], 1);
+      expect(state.assignments.keys, isNot(contains('2026-12-21/asr/1')));
+      expect(state.assignments.keys, isNot(contains('2026-12-21/asr/9')));
+      expect(state.assignments.keys, isNot(contains('2026-12-21/dhuhr/1')));
+      final maghribFirstHadith = planned.singleWhere(
+        (r) =>
+            r.dateKey == '2026-12-21' &&
+            r.prayer == PrayerId.maghrib &&
+            r.slot == 1,
+      );
+      expect(maghribFirstHadith.hadith!.id, 'e4');
+    });
+
+    test('سقف المسجد في الخطة يشمل تعيين عشاء قائمًا', () {
+      final state = HadithRotationState(
+        encouragementCounts: {
+          for (final h in encouragementHadiths) h.id: h.id == 'e26' ? 0 : 10,
+        },
+        warningCounts: {for (final h in warningHadiths) h.id: 10},
+        assignments: {
+          '2026-12-21/isha/1': HadithAssignment(
+            hadithId: 'e17',
+            fireAt: DateTime(2026, 12, 21, 18, 26),
+          ),
+        },
+      );
+      final planned = planReminders(
+        days: [_day(DateTime(2026, 12, 21)), _day(DateTime(2026, 12, 22))],
+        records: const [],
+        pattern: ReminderPattern.balanced,
+        enabled: true,
+        now: DateTime(2026, 12, 21, 4),
+        hadithSelector: HadithSelector(state, random: Random(5)),
+      );
+      final mosqueThatDay = planned.where(
+        (r) => r.dateKey == '2026-12-21' && (r.hadith?.mosqueOrJamaah ?? false),
+      );
+      expect(mosqueThatDay.length, 1);
+      expect(mosqueThatDay.single.prayer, PrayerId.isha);
+      expect(mosqueThatDay.single.hadith!.id, 'e17');
+    });
+
+    test('إغلاق التذكيرات أو الحديث يمسح تعيينات الخانات القادمة', () {
+      for (final (enabled, hadithEnabled) in [(false, true), (true, false)]) {
+        final state = HadithRotationState(
+          assignments: {
+            '2026-12-21/asr/1': HadithAssignment(
+              hadithId: 'e1',
+              fireAt: DateTime(2026, 12, 21, 14, 45),
+            ),
+          },
+        );
+        planReminders(
+          days: [_day(DateTime(2026, 12, 21)), _day(DateTime(2026, 12, 22))],
+          records: const [],
+          pattern: ReminderPattern.balanced,
+          enabled: enabled,
+          hadithEnabled: hadithEnabled,
+          now: DateTime(2026, 12, 21, 4),
+          hadithSelector: HadithSelector(state, random: Random(5)),
+        );
+        expect(state.assignments, isEmpty);
+        expect(state.encouragementCounts['e1'], isNull);
+      }
+    });
+
+    test('تعيين قائم يتبع موعد خانته إذا تحرّكت المواقيت', () {
+      final base = _day(DateTime(2026, 12, 21));
+      final shifted = DayPrayerTimes(
+        date: base.date,
+        times: {
+          for (final entry in base.times.entries)
+            entry.key: entry.value.add(const Duration(minutes: 10)),
+        },
+      );
+      final state = HadithRotationState(
+        assignments: {
+          '2026-12-21/asr/1': HadithAssignment(
+            hadithId: 'e11',
+            fireAt: DateTime(2026, 12, 21, 14, 45),
+          ),
+        },
+      );
+      final planned = planReminders(
+        days: [shifted, _day(DateTime(2026, 12, 22))],
+        records: const [],
+        pattern: ReminderPattern.balanced,
+        enabled: true,
+        now: DateTime(2026, 12, 21, 4),
+        hadithSelector: HadithSelector(state, random: Random(5)),
+      );
+      final asrFirstHadith = planned.singleWhere(
+        (r) =>
+            r.dateKey == '2026-12-21' &&
+            r.prayer == PrayerId.asr &&
+            r.slot == 1,
+      );
+      expect(asrFirstHadith.fireAt, DateTime(2026, 12, 21, 14, 55));
+      expect(asrFirstHadith.hadith!.id, 'e11');
+      expect(
+        state.assignments['2026-12-21/asr/1']!.fireAt,
+        DateTime(2026, 12, 21, 14, 55),
       );
     });
   });

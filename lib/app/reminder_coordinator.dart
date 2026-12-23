@@ -32,15 +32,34 @@ typedef ReminderSnapshot = ({
 /// لقطة حالية إلى خطط، وحفظ دوران الأحاديث بعد التخطيط، ثم
 /// جدولة النتائج وتحديث ودجت الشاشة الرئيسية بنفس البيانات.
 class ReminderCoordinator {
-  const ReminderCoordinator({
-    required this.notifications,
-    required this.preferences,
-  });
+  ReminderCoordinator({required this.notifications, required this.preferences});
 
   final NotificationService notifications;
   final PreferencesStore preferences;
 
-  Future<void> reschedule(ReminderSnapshot snapshot) async {
+  /// سلسلة تسلسل إعادة الجدولة داخل هذه الـisolate.
+  ///
+  /// دونها قد تتداخل لقطتان متزامنتان (تسجيل صلاة + تغيير إعداد
+  /// مثلًا): تبدأ القديمة، ثم الجديدة، ثم تصل القديمة أخيرًا إلى
+  /// الجدولة أو الودجت أو حفظ دوران الأحاديث فتطغى على الأحدث.
+  /// بالسلسلة تُنفَّذ اللقطات بترتيب استدعائها كاملة، فالأخيرة
+  /// المستدعاة هي الأخيرة المطبَّقة دائمًا.
+  ///
+  /// حدّ معروف: هذا لا ينسّق مع isolate أخرى (معالج إجراءات
+  /// الإشعارات في الخلفية، أو إعادة جدولة تغيّر المنطقة الزمنية
+  /// التي يطلقها مستقبِل Kotlin)؛ تلك تحتاج قفلًا عبر العمليات
+  /// أو تسلسلًا أصليًا، ولم يُنفَّذ هنا حتى لا يُدَّعى أمان غير
+  /// مختبر على جهاز.
+  Future<void> _queue = Future.value();
+
+  Future<void> reschedule(ReminderSnapshot snapshot) {
+    final result = _queue.then((_) => _reschedule(snapshot));
+    // فشل لقطة لا يوقف ما بعدها، وخطؤها يصل مستدعيها وحده.
+    _queue = result.catchError((_) {});
+    return result;
+  }
+
+  Future<void> _reschedule(ReminderSnapshot snapshot) async {
     final settings = snapshot.settings;
     final now = DateTime.now();
     final planned = planReminders(

@@ -7,8 +7,9 @@
 // - الترهيب باحتمال ثابت صغير (واحد من عشرة) لا يتغير
 //   بنفاد الترغيب، ولا يظهر في أول تنبيه حديث للصلاة.
 // - التعيينات محفوظة بمفتاح الخانة حتى لا تتغير إعادة
-//   الجدولة حديثًا سبق تعيينه، ولا يُحسب الظهور إلا بعد
-//   مرور موعد الإشعار فعلًا.
+//   الجدولة حديثًا سبق تعيينه، ولا يُحسب الظهور إلا لخانة
+//   بقيت في الخطة ومرّ موعدها؛ خانة خرجت من الخطة أو سُجّلت
+//   صلاتها لا تُحسب ولا تحجز حديثها (انظر settle).
 import 'dart:math';
 
 import '../prayer_times/prayer_models.dart';
@@ -111,28 +112,82 @@ class HadithSelector {
   /// الحالي، حتى لا تتجاوز مرة يوميًا.
   final Set<String> _mosqueJamaahDays = {};
 
-  /// يحسب التعيينات التي مرّ موعدها ظهورًا فعليًا ويمسحها،
-  /// ويمسح التعيينات القديمة جدًا حتى لا تنمو الحالة بلا حد.
-  void settle(DateTime now) {
+  /// يحسب التعيينات التي ظهرت فعلًا ويمسحها، ويمسح التعيينات
+  /// القديمة جدًا حتى لا تنمو الحالة بلا حد.
+  ///
+  /// بلا [activeSlotKeys]/[shownSlotKeys] يُفترض أن كل تعيين مرّ
+  /// موعده قد ظهر. وبتمريرهما من المخطط تُصالَح التعيينات مع
+  /// الخطة الحالية: ما في [shownSlotKeys] وحده يُحسب ظاهرًا، وما
+  /// في [activeSlotKeys] وحده يبقى حاجزًا لحديثه، وما عداهما
+  /// (خانة لم تعد في الخطة أو صلاة سُجّلت) يُمسح دون حساب ولا
+  /// حجز، فلا يُعاقَب حديث لم يظهر ولا يُحبس عن خانات قائمة.
+  void settle(
+    DateTime now, {
+    Set<String>? activeSlotKeys,
+    Set<String>? shownSlotKeys,
+  }) {
+    final reconciling = activeSlotKeys != null || shownSlotKeys != null;
     final staleBefore = now.subtract(const Duration(days: 30));
     final done = <String>[];
     for (final entry in state.assignments.entries) {
-      if (entry.value.fireAt.isBefore(staleBefore)) {
+      final assignment = entry.value;
+      if (assignment.fireAt.isBefore(staleBefore)) {
         done.add(entry.key);
-      } else if (!entry.value.fireAt.isAfter(now)) {
-        final hadith = hadithById(entry.value.hadithId);
+        continue;
+      }
+      final shown = reconciling
+          ? (shownSlotKeys?.contains(entry.key) ?? false)
+          : !assignment.fireAt.isAfter(now);
+      if (shown) {
+        final hadith = hadithById(assignment.hadithId);
         if (hadith != null) {
           final counts = hadith.tone == HadithTone.warning
               ? state.warningCounts
               : state.encouragementCounts;
           counts[hadith.id] = (counts[hadith.id] ?? 0) + 1;
+          // حديث مسجد/جماعة ظهر اليوم يستهلك سقف اليوم، ولو
+          // مُسح تعيينه الآن بالتسوية.
+          if (hadith.mosqueOrJamaah) {
+            _mosqueJamaahDays.add(_assignmentDayKey(entry.key, assignment));
+          }
         }
+        done.add(entry.key);
+      } else if (reconciling &&
+          !(activeSlotKeys?.contains(entry.key) ?? false)) {
+        // خانة خرجت من الخطة قبل موعدها: لم تظهر، فلا حساب،
+        // ومسحها يحرّر حديثها من الحجز.
         done.add(entry.key);
       }
     }
     for (final key in done) {
       state.assignments.remove(key);
     }
+  }
+
+  /// يوم تعيين من مفتاح خانته «اليوم/الصلاة/الخانة»؛ مفاتيح
+  /// أخرى (اختبارات) ترجع ليوم موعدها.
+  String _assignmentDayKey(String slotKey, HadithAssignment assignment) {
+    final datePart = slotKey.split('/').first;
+    return RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(datePart)
+        ? datePart
+        : _dayKey(assignment.fireAt);
+  }
+
+  /// هل استُهلك سقف المسجد/الجماعة في [date]، بتعيين قائم
+  /// لخانة أخرى في اليوم نفسه أو بظهور سُوّي في هذا التخطيط؟
+  bool _mosqueJamaahUsedOn(DateTime date, {required String excludingSlotKey}) {
+    final dayKey = _dayKey(date);
+    if (_mosqueJamaahDays.contains(dayKey)) return true;
+    // تعيين قائم لخانة لاحقة اليوم (لم يصلها التخطيط بعد) يستهلك
+    // السقف أيضًا؛ دون هذا قد يُختار حديث مسجد ثانٍ لخانة أبكر.
+    for (final entry in state.assignments.entries) {
+      if (entry.key == excludingSlotKey) continue;
+      if (_assignmentDayKey(entry.key, entry.value) != dayKey) continue;
+      if (hadithById(entry.value.hadithId)?.mosqueOrJamaah ?? false) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// يختار حديث خانة تنبيه، أو يعيد تعيينها السابق كما هو.
@@ -164,6 +219,14 @@ class HadithSelector {
       // تعيين قديم لم يعد صالحًا للسياق (حُذف حديثه أو تغيّر
       // الإعداد أو فات الوقت) يُستبدل ولا يُعاد كما هو.
       if (hadith != null && eligible(hadith)) {
+        // المواقيت قد تكون تحرّكت (موقع/مصدر/تعديل) منذ التعيين؛
+        // التسوية وسقف المسجد يتبعان موعد الخانة الحالي لا القديم.
+        if (existing.fireAt != fireAt) {
+          state.assignments[slotKey] = HadithAssignment(
+            hadithId: hadith.id,
+            fireAt: fireAt,
+          );
+        }
         if (hadith.mosqueOrJamaah) {
           _mosqueJamaahDays.add(_dayKey(date));
         }
@@ -199,8 +262,9 @@ class HadithSelector {
       if (preferred.isNotEmpty) candidates = preferred;
     }
 
-    // المسجد والجماعة مرة واحدة يوميًا كحد أقصى إن وُجد بديل.
-    if (_mosqueJamaahDays.contains(_dayKey(date))) {
+    // المسجد والجماعة مرة واحدة يوميًا كحد أقصى إن وُجد بديل،
+    // شاملًا تعيينات قائمة لخانات أخرى في اليوم نفسه.
+    if (_mosqueJamaahUsedOn(date, excludingSlotKey: slotKey)) {
       final without = candidates.where((h) => !h.mosqueOrJamaah).toList();
       if (without.isNotEmpty) candidates = without;
     }

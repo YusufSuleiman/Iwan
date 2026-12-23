@@ -1,3 +1,4 @@
+import '../shared/app_log.dart';
 import '../features/qada/qada_repository.dart';
 import '../features/records/records_database.dart';
 import '../features/records/records_repository.dart';
@@ -52,20 +53,54 @@ class RepositoryBundle {
   /// هل توجد أي بيانات مستخدم محفوظة؟
   ///
   /// يستخدم لحسم إعداد أول تشغيل للمستخدمين القائمين قبل وجوده.
-  /// تعذّر الفحص يعني معاملة التشغيل كأول تشغيل.
+  /// كل مستودع يُفحص وحده: خطأ واحد لا يوقف الفحص كله فيُعامل
+  /// مستخدم قائم كأول تشغيل، ولا يُحسم «لا بيانات» إلا بعد
+  /// فحص الجميع.
   Future<bool> hasExistingData() async {
-    try {
-      final allRecords = await records.recordsBetween(
-        '0000-01-01',
-        '9999-12-31',
-      );
-      if (allRecords.isNotEmpty) return true;
-      if ((await qada.movements()).isNotEmpty) return true;
-      if ((await worship.checkIns()).isNotEmpty) return true;
+    Future<bool> check(String what, Future<bool> Function() probe) async {
+      try {
+        return await probe();
+      } catch (e, stack) {
+        logAppError('فحص البيانات الموجودة ($what)', e, stack);
+        return false;
+      }
+    }
+
+    if (await check(
+      'سجلات الصلاة',
+      () async =>
+          (await records.recordsBetween('0000-01-01', '9999-12-31')).isNotEmpty,
+    )) {
+      return true;
+    }
+    if (await check(
+      'القضاء',
+      () async => (await qada.movements()).isNotEmpty,
+    )) {
+      return true;
+    }
+    if (await check(
+      'العبادات',
+      () async => (await worship.checkIns()).isNotEmpty,
+    )) {
+      return true;
+    }
+    // الورد: سجل أيامه وحالته معًا؛ موضع متقدم أو ختمة متمة
+    // بيانات قائمة حتى لو لم يُسجَّل يوم بعد.
+    if (await check('الورد', () async {
       if ((await wird.entries()).isNotEmpty) return true;
-      if ((await sunnah.checkIns()).isNotEmpty) return true;
-    } catch (_) {
-      // تعذّر الفحص: الأقرب أنه تشغيل أول.
+      final state = await wird.state();
+      return state.nextPage > 1 ||
+          state.completedKhatmas > 0 ||
+          state.khatmaStartedAt != null;
+    })) {
+      return true;
+    }
+    if (await check(
+      'السنن',
+      () async => (await sunnah.checkIns()).isNotEmpty,
+    )) {
+      return true;
     }
     return false;
   }

@@ -57,7 +57,7 @@ List<AutoQadaCandidate> planAutoQada({
     final day = sorted[i];
     final nextDay =
         i + 1 < sorted.length &&
-            sorted[i + 1].date.difference(day.date).inDays == 1
+            calendarDaysBetween(day.date, sorted[i + 1].date) == 1
         ? sorted[i + 1]
         : null;
     final originDateKey = dateKeyOf(day.date);
@@ -94,7 +94,7 @@ DateTime? nextPrayerWindowEnd(List<DayPrayerTimes> days, DateTime now) {
     final day = sorted[i];
     final nextDay =
         i + 1 < sorted.length &&
-            sorted[i + 1].date.difference(day.date).inDays == 1
+            calendarDaysBetween(day.date, sorted[i + 1].date) == 1
         ? sorted[i + 1]
         : null;
     for (final prayer in PrayerId.obligatory) {

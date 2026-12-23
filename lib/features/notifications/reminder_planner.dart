@@ -8,7 +8,8 @@
 // - المكثّف: الأذان، +٥، ثم كل ٣٠ دقيقة حتى نهاية الوقت.
 // - كل تنبيه بعد الأذان يحمل حديثًا إن كان مفتاحه مفتوحًا،
 //   وتُدمج المواعيد المتقاربة في النوافذ القصيرة.
-// - تتوقف تذكيرات الصلاة فور تسجيلها، وتُتخطّى خارج وقتها.
+// - تتوقف تذكيرات الصلاة فور تسجيلها مؤدّاة أو غير مؤدّاة
+//   صراحة، وتُتخطّى خارج وقتها.
 // - نهاية وقت الفجر الشروق، ونهاية وقت العشاء للتذكيرات «منتصف الليل
 //   الشرعي» (منتصف المسافة بين المغرب وفجر اليوم التالي) حتى لا تأتي
 //   تذكيرات العشاء قبل الفجر فتوقظ المستخدم.
@@ -123,13 +124,21 @@ List<DateTime> _offsetsFor(
       merged.add(t);
     }
   }
+  // سقف الخانات: نافذة شديدة الطول في المكثّف (خطوط عرض عالية)
+  // تولّد خانات بلا حد، وإلغاء تذكيرات صلاة من الخلفية يدور على
+  // maxReminderSlots فقط، فما زاد عنها لا يمكن إلغاؤه عند التسجيل
+  // ويصطدم بترميز المعرّفات. تُقطع الزيادة من آخر النافذة.
+  if (merged.length > maxReminderSlots) {
+    return merged.sublist(0, maxReminderSlots);
+  }
   return merged;
 }
 
 /// يخطط تذكيرات الأيام المعطاة (مرتبة زمنيًا، ويُفضَّل أن تشمل يومًا
 /// إضافيًا بعد الأفق لحساب نهاية عشاء آخر يوم).
 ///
-/// [records] سجلات الأداء المعروفة؛ الصلاة المسجّلة لا تذكيرات لها.
+/// [records] سجلات الأداء المعروفة؛ الصلاة المسجّلة مؤدّاة أو غير
+/// مؤدّاة صراحة لا تذكيرات لها في يومها.
 /// تُستبعد التذكيرات الماضية وبعيدة الأفق ([horizonDays] من [now]).
 List<PlannedReminder> planReminders({
   required List<DayPrayerTimes> days,
@@ -141,59 +150,119 @@ List<PlannedReminder> planReminders({
   bool hadithEnabled = true,
   HadithSelector? hadithSelector,
 }) {
-  if (!enabled || days.isEmpty) return const [];
-  hadithSelector?.settle(now);
+  // بلا أيام لا نعرف الخطة، فلا نمسّ تعيينات الأحاديث: مسحها هنا
+  // يفقد حجزها وحساب ظهورها لمجرد تعذّر تحميل المواقيت مؤقتًا.
+  if (days.isEmpty) return const [];
+  // أي سجل صريح يوقف تذكيرات صلاته، مؤدّاة كانت أو غير مؤدّاة:
+  // من سجّلها غير مؤدّاة حسم أمرها، فلا معنى لملاحقته بتنبيهاتها.
+  final recordedKeys = {
+    for (final r in records) '${r.dateKey}/${r.prayer.name}',
+  };
+  // المؤدّاة وحدها تنفي فوات صلاة سابقة عند اختيار الحديث؛ غير
+  // المؤدّاة صراحة فائتة فعلًا.
   final prayedKeys = {
     for (final r in records)
       if (r.prayed) '${r.dateKey}/${r.prayer.name}',
   };
   final horizon = now.add(Duration(days: horizonDays));
   final sorted = [...days]..sort((a, b) => a.date.compareTo(b.date));
-  final planned = <PlannedReminder>[];
 
+  // هيكل الخطة الحالية قبل اختيار أي حديث، لمصالحة التعيينات
+  // المحفوظة معها: خانة لم تعد في الخطة (تغيّر النمط، إغلاق
+  // التذكيرات أو الحديث، أو تسجيل الصلاة) لا تُحسب ظاهرة ولا
+  // تحجز حديثها عن خانات قائمة، وخانة ماضية بقيت في هيكل خطة
+  // صلاة غير مسجّلة يُفترض أنها ظهرت فتُحسب.
+  final entries =
+      <
+        ({
+          DayPrayerTimes day,
+          DayPrayerTimes? nextDay,
+          String dateKey,
+          PrayerId prayer,
+          DateTime adhan,
+          DateTime windowEnd,
+          List<DateTime> offsets,
+        })
+      >[];
+  final activeHadithSlots = <String>{};
+  final shownHadithSlots = <String>{};
   for (var i = 0; i < sorted.length; i++) {
     final day = sorted[i];
     final nextDay = i + 1 < sorted.length ? sorted[i + 1] : null;
     final dateKey = dateKeyOf(day.date);
     for (final prayer in PrayerId.obligatory) {
-      if (prayedKeys.contains('$dateKey/${prayer.name}')) continue;
       final adhan = day[prayer];
       final windowEnd = reminderWindowEnd(day, nextDay, prayer);
       if (!windowEnd.isAfter(adhan)) continue;
       final offsets = _offsetsFor(pattern, adhan, windowEnd);
-      for (var slot = 0; slot < offsets.length; slot++) {
+      entries.add((
+        day: day,
+        nextDay: nextDay,
+        dateKey: dateKey,
+        prayer: prayer,
+        adhan: adhan,
+        windowEnd: windowEnd,
+        offsets: offsets,
+      ));
+      if (recordedKeys.contains('$dateKey/${prayer.name}')) continue;
+      for (var slot = 1; slot < offsets.length; slot++) {
         final fireAt = offsets[slot];
-        if (!fireAt.isAfter(now) || fireAt.isAfter(horizon)) continue;
-        final hadith = (slot > 0 && hadithEnabled && hadithSelector != null)
-            ? hadithSelector.pick(
-                slotKey: '$dateKey/${prayer.name}/$slot',
-                prayer: prayer,
-                date: day.date,
-                fireAt: fireAt,
-                hadithOrdinal: slot - 1,
-                windowExpired: !fireAt.isBefore(windowEnd),
-                previousPrayerMissed: PrayerId.obligatory.any(
-                  (earlier) =>
-                      earlier.index < prayer.index &&
-                      !prayedKeys.contains('$dateKey/${earlier.name}') &&
-                      !reminderWindowEnd(day, nextDay, earlier).isAfter(fireAt),
-                ),
-              )
-            : null;
-        planned.add(
-          PlannedReminder(
-            id: reminderId(dateKey, prayer, slot),
-            dateKey: dateKey,
-            prayer: prayer,
-            slot: slot,
-            fireAt: fireAt,
-            scheduledAt: adhan,
-            title: 'تنبيه صلاة ${prayer.arabicName}',
-            body: hadith?.line ?? '',
-            hadith: hadith,
-          ),
-        );
+        final slotKey = '$dateKey/${prayer.name}/$slot';
+        if (!fireAt.isAfter(now)) {
+          shownHadithSlots.add(slotKey);
+        } else if (enabled && hadithEnabled && !fireAt.isAfter(horizon)) {
+          activeHadithSlots.add(slotKey);
+        }
       }
+    }
+  }
+  // المصالحة تتم حتى والتذكيرات أو الحديث مغلقان، حتى تُمسح
+  // تعيينات الخانات القادمة بدل بقائها حاجزة أو محسوبة لاحقًا
+  // كأنها ظهرت وهي لم تُجدول أصلًا.
+  hadithSelector?.settle(
+    now,
+    activeSlotKeys: activeHadithSlots,
+    shownSlotKeys: shownHadithSlots,
+  );
+  if (!enabled) return const [];
+
+  final planned = <PlannedReminder>[];
+  for (final entry in entries) {
+    final (:day, :nextDay, :dateKey, :prayer, :adhan, :windowEnd, :offsets) =
+        entry;
+    if (recordedKeys.contains('$dateKey/${prayer.name}')) continue;
+    for (var slot = 0; slot < offsets.length; slot++) {
+      final fireAt = offsets[slot];
+      if (!fireAt.isAfter(now) || fireAt.isAfter(horizon)) continue;
+      final hadith = (slot > 0 && hadithEnabled && hadithSelector != null)
+          ? hadithSelector.pick(
+              slotKey: '$dateKey/${prayer.name}/$slot',
+              prayer: prayer,
+              date: day.date,
+              fireAt: fireAt,
+              hadithOrdinal: slot - 1,
+              windowExpired: !fireAt.isBefore(windowEnd),
+              previousPrayerMissed: PrayerId.obligatory.any(
+                (earlier) =>
+                    earlier.index < prayer.index &&
+                    !prayedKeys.contains('$dateKey/${earlier.name}') &&
+                    !reminderWindowEnd(day, nextDay, earlier).isAfter(fireAt),
+              ),
+            )
+          : null;
+      planned.add(
+        PlannedReminder(
+          id: reminderId(dateKey, prayer, slot),
+          dateKey: dateKey,
+          prayer: prayer,
+          slot: slot,
+          fireAt: fireAt,
+          scheduledAt: adhan,
+          title: 'تنبيه صلاة ${prayer.arabicName}',
+          body: hadith?.line ?? '',
+          hadith: hadith,
+        ),
+      );
     }
   }
   planned.sort((a, b) => a.fireAt.compareTo(b.fireAt));

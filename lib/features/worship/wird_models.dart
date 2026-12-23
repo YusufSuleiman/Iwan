@@ -3,7 +3,8 @@
 // ١..٦٠٤؛ قراءة صفحة ٦٠٤ تُتمّ ختمة وتعود بالموضع إلى ١.
 // سجل الأيام صفحات مقروءة في كل يوم، ومنه الإيقاع والسلسلة
 // وتقدير الإتمام. لا نص قرآني في التطبيق: تتبّع فقط.
-import '../records/prayer_record.dart' show dateKeyOf, dateFromKey;
+import '../records/prayer_record.dart'
+    show dateKeyOf, dateFromKey, addCalendarDays, calendarDaysBetween;
 
 /// صفحات المصحف المدني.
 const mushafPages = 604;
@@ -289,9 +290,7 @@ int wirdPagesInLastDays(
   DateTime today, {
   int days = 30,
 }) {
-  final startKey = dateKeyOf(
-    _dayOnly(today).subtract(Duration(days: days - 1)),
-  );
+  final startKey = dateKeyOf(addCalendarDays(_dayOnly(today), -(days - 1)));
   final todayKey = dateKeyOf(today);
   return entries
       .where(
@@ -310,12 +309,12 @@ List<({DateTime date, int pages})> wirdHistory(
   int days = 30,
 }) {
   final byKey = {for (final e in entries) e.dateKey: e.pages};
-  final start = _dayOnly(today).subtract(Duration(days: days - 1));
+  final start = addCalendarDays(_dayOnly(today), -(days - 1));
   return [
     for (var i = 0; i < days; i++)
       (
-        date: start.add(Duration(days: i)),
-        pages: byKey[dateKeyOf(start.add(Duration(days: i)))] ?? 0,
+        date: addCalendarDays(start, i),
+        pages: byKey[dateKeyOf(addCalendarDays(start, i))] ?? 0,
       ),
   ];
 }
@@ -326,12 +325,12 @@ int wirdStreak(List<WirdDayEntry> entries, DateTime today) {
   final byKey = {for (final e in entries) e.dateKey: e.pages};
   var cursor = _dayOnly(today);
   if ((byKey[dateKeyOf(cursor)] ?? 0) <= 0) {
-    cursor = cursor.subtract(const Duration(days: 1));
+    cursor = addCalendarDays(cursor, -1);
   }
   var streak = 0;
   while ((byKey[dateKeyOf(cursor)] ?? 0) > 0) {
     streak++;
-    cursor = cursor.subtract(const Duration(days: 1));
+    cursor = addCalendarDays(cursor, -1);
   }
   return streak;
 }
@@ -344,7 +343,7 @@ double? wirdPacePerDay(
   DateTime today, {
   int days = 14,
 }) {
-  final start = _dayOnly(today).subtract(Duration(days: days - 1));
+  final start = addCalendarDays(_dayOnly(today), -(days - 1));
   DateTime? first;
   var total = 0;
   for (final entry in entries) {
@@ -355,7 +354,7 @@ double? wirdPacePerDay(
     if (first == null || date.isBefore(first)) first = date;
   }
   if (first == null || total == 0) return null;
-  final spanDays = _dayOnly(today).difference(first).inDays + 1;
+  final spanDays = calendarDaysBetween(first, _dayOnly(today)) + 1;
   return total / spanDays;
 }
 
@@ -375,5 +374,5 @@ DateTime? wirdExpectedFinish(
   // قراءة اليوم إن تمّت تُحسب ضمن الإيقاع؛ الأيام الباقية
   // بعد اليوم الحالي.
   final daysNeeded = (state.pagesRemaining / rate).ceil();
-  return _dayOnly(today).add(Duration(days: daysNeeded));
+  return addCalendarDays(_dayOnly(today), daysNeeded);
 }

@@ -5,6 +5,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../../shared/app_log.dart';
 import '../qada/qada_models.dart';
 import '../sunnah/sunnah_models.dart';
 import '../worship/wird_models.dart';
@@ -194,6 +195,25 @@ class RecordsDatabase extends _$RecordsDatabase {
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     beforeOpen: (details) async {
+      // الواجهة وisolate الخلفية يكتبان في القاعدة نفسها:
+      // انتظار بدل فشل فوري عند القفل، وWAL حتى لا تحجب
+      // الكتابة القراءة. WAL غير متاح لقواعد الذاكرة وبعض
+      // الأنظمة، ففشله لا يمنع الفتح.
+      await customStatement('PRAGMA busy_timeout = 5000');
+      try {
+        await customStatement('PRAGMA journal_mode = WAL');
+      } catch (e, stack) {
+        logAppError('تفعيل WAL لقاعدة السجلات', e, stack);
+      }
+      // مكررات مفتاح المصدر من قبل وجود الفهرس الفريد تمنع
+      // إنشاءه أصلًا؛ نبقي أقدم حركة لكل مفتاح ونحذف الازدواج
+      // حتى ينجح إنشاء الفهرس ولا يبقى رصيد مضاعف.
+      await customStatement(
+        'DELETE FROM qada_movement_rows '
+        'WHERE source_key IS NOT NULL AND id NOT IN ('
+        'SELECT MIN(id) FROM qada_movement_rows '
+        'WHERE source_key IS NOT NULL GROUP BY source_key)',
+      );
       // مفتاح مصدر واحد لكل إضافة تلقائية، حتى بين isolate
       // الخلفية والواجهة. القيم الفارغة لا تتعارض في SQLite.
       await customStatement(

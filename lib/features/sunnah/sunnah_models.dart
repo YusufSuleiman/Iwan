@@ -8,7 +8,8 @@
 // المستخدم، الافتراضي أربع ليكتمل مجموع الرواتب اثنتي عشرة
 // ركعة) وركعتان بعدها، وركعتان بعد المغرب، وركعتان بعد العشاء.
 // لا راتبة للعصر. والضحى والوتر بلا عدد ركعات مفروض في العرض.
-import '../records/prayer_record.dart' show dateFromKey, dateKeyOf;
+import '../records/prayer_record.dart'
+    show dateFromKey, dateKeyOf, addCalendarDays, calendarDaysBetween;
 
 enum SunnahItem {
   fajrBefore('قبل الفجر', 'راتبة الفجر'),
@@ -135,7 +136,7 @@ SunnahStatsSummary computeSunnahStats(
   int days = 30,
 }) {
   final today = DateTime(now.year, now.month, now.day);
-  final periodStart = today.subtract(Duration(days: days - 1));
+  final periodStart = addCalendarDays(today, -(days - 1));
 
   DateTime? firstTracked;
   for (final checkIn in checkIns) {
@@ -150,7 +151,7 @@ SunnahStatsSummary computeSunnahStats(
       : (firstTracked.isBefore(periodStart) ? periodStart : firstTracked);
   final trackedDays = trackedStart == null
       ? 0
-      : today.difference(trackedStart).inDays + 1;
+      : calendarDaysBetween(trackedStart, today) + 1;
 
   final perItem = {for (final item in SunnahItem.values) item: 0};
   final donePerDay = <String, int>{};

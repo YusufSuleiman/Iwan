@@ -10,7 +10,7 @@ import 'prayer_models.dart';
 abstract interface class PrayerTimesSource {
   PrayerTimesSourceKind get kind;
 
-  /// مواقيت شهر ميلادي كامل (أو ما تبقّى منه على الأقل من اليوم).
+  /// مواقيت شهر ميلادي كامل من يومه الأول لآخره.
   /// تُرجع مواقيت خام دون التعديلات اليدوية بالدقائق.
   Future<List<DayPrayerTimes>> fetchMonth(
     int year,
@@ -19,14 +19,52 @@ abstract interface class PrayerTimesSource {
   );
 }
 
+/// تطبيع ترتيب مواقيت يوم: وقت يسبق سابقه في ترتيب اليوم
+/// (عشاء ٠٠:٣٠ بعد مغرب ٢٣:٠٠ مثلًا في خطوط العرض العالية)
+/// يُنقل تقويميًا إلى اليوم التالي، فيبقى بعد سابقه وقبل
+/// فجر الغد. يلزم لتحليل AlAdhan (أوقات بلا تاريخ) ولقراءة
+/// الكاش (يُحفظ الوقت بساعته ودقيقته فقط).
+DayPrayerTimes normalizePrayerDayOrder(DayPrayerTimes day) {
+  final times = <PrayerId, DateTime>{};
+  DateTime? previous;
+  for (final prayer in PrayerId.values) {
+    final raw = day.times[prayer];
+    if (raw == null) continue;
+    var time = raw;
+    while (previous != null && time.isBefore(previous)) {
+      time = DateTime(
+        time.year,
+        time.month,
+        time.day + 1,
+        time.hour,
+        time.minute,
+      );
+    }
+    times[prayer] = time;
+    previous = time;
+  }
+  return DayPrayerTimes(
+    date: day.date,
+    hijriLabel: day.hijriLabel,
+    times: times,
+  );
+}
+
 /// حساب فلكي على الجهاز بمكتبة adhan_dart. لا يحتاج إنترنت
 /// ولا يرسل الموقع لأي جهة.
 class LocalCalculationSource implements PrayerTimesSource {
-  const LocalCalculationSource({this.utcOffset});
+  const LocalCalculationSource({this.utcOffset, this.utcOffsetFor});
 
-  /// إزاحة المنطقة الزمنية؛ الافتراضي إزاحة الجهاز الحالية.
-  /// تُمرَّر صراحة في الاختبارات والمقارنات.
+  /// إزاحة ثابتة للمنطقة الزمنية، تُمرَّر صراحة في الاختبارات
+  /// والمقارنات. بلا إزاحة ولا [utcOffsetFor] تُستخدم منطقة
+  /// الجهاز الزمنية بإزاحتها السارية لحظة كل وقت (توقيت صيفي
+  /// وشتوي)، لا إزاحة اليوم الحالي.
   final Duration? utcOffset;
+
+  /// إزاحة بحسب لحظة الوقت نفسه (UTC)، للاختبارات والمقارنات
+  /// التي تحتاج إزاحة تتغير بتاريخ الوقت كالتوقيت الصيفي.
+  /// تتقدم على [utcOffset] إن مُرّرت.
+  final Duration Function(DateTime utc)? utcOffsetFor;
 
   @override
   PrayerTimesSourceKind get kind => PrayerTimesSourceKind.local;
@@ -58,13 +96,22 @@ class LocalCalculationSource implements PrayerTimesSource {
       date: date,
       calculationParameters: params,
     );
-    final offset = utcOffset ?? DateTime.now().timeZoneOffset;
-    DateTime wall(DateTime utc) {
-      final shifted = utc.toUtc().add(offset);
+    DateTime wall(DateTime instant) {
+      final utc = instant.toUtc();
+      // تاريخ الوقت المزاح نفسه يُحفظ: عشاء بعد منتصف الليل
+      // تبقى في الغد قبل فجره، لا تُعاد إلى فجر يومها.
+      // والإزاحة الافتراضية من تحويل اللحظة لمنطقة الجهاز،
+      // فتسري إزاحة تاريخ الوقت لا إزاحة اليوم الحالي.
+      final resolver = utcOffsetFor;
+      final shifted = resolver != null
+          ? utc.add(resolver(utc))
+          : utcOffset != null
+          ? utc.add(utcOffset!)
+          : utc.toLocal();
       return DateTime(
-        date.year,
-        date.month,
-        date.day,
+        shifted.year,
+        shifted.month,
+        shifted.day,
         shifted.hour,
         shifted.minute,
       );
@@ -98,14 +145,12 @@ class LocalCalculationSource implements PrayerTimesSource {
 /// خدمة AlAdhan المجانية (دون حساب أو مفتاح).
 /// يجلب شهرًا كاملًا دفعة واحدة؛ وإن تعذّر endpoint الشهر
 /// (لوحظ ردّ 500 منه في 18 ديسمبر 2026 بينما endpoint اليوم يعمل)
-/// يجلب الأيام المتبقية يومًا بيوم ثم تُخزَّن النتيجة كلها محليًا.
+/// يجلب الشهر كاملًا من يومه الأول يومًا بيوم ثم تُخزَّن
+/// النتيجة كلها محليًا، فلا ينقص الكاش أول الشهر أبدًا.
 class AlAdhanSource implements PrayerTimesSource {
-  AlAdhanSource({http.Client? client, DateTime Function()? now})
-    : _client = client ?? http.Client(),
-      _now = now ?? DateTime.now;
+  AlAdhanSource({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
-  final DateTime Function() _now;
 
   static const _base = 'https://api.aladhan.com/v1';
 
@@ -121,7 +166,7 @@ class AlAdhanSource implements PrayerTimesSource {
     try {
       return await _fetchCalendarMonth(year, month, settings);
     } on AlAdhanException {
-      // بديل: جلب يومي للأيام اللازمة (من أمس لنهاية الشهر).
+      // بديل: جلب يومي للشهر كاملًا من يومه الأول.
       return _fetchDaysIndividually(year, month, settings);
     }
   }
@@ -180,12 +225,7 @@ class AlAdhanSource implements PrayerTimesSource {
     int month,
     AppSettings settings,
   ) async {
-    final today = _now();
     final daysInMonth = DateTime(year, month + 1, 0).day;
-    var firstDay = 1;
-    if (year == today.year && month == today.month) {
-      firstDay = today.day > 1 ? today.day - 1 : 1;
-    }
     final base = _useGps(settings) ? _timingsPath : _timingsByCityPath;
 
     Future<DayPrayerTimes> fetchDay(int day) async {
@@ -201,7 +241,7 @@ class AlAdhanSource implements PrayerTimesSource {
     // دفعات متوازية محدودة (٥ طلبات) بدل التسلسل الكامل؛
     // Future.wait يحفظ ترتيب الأيام، وأي فشل يرمي كما كان.
     final days = <DayPrayerTimes>[];
-    for (var start = firstDay; start <= daysInMonth; start += 5) {
+    for (var start = 1; start <= daysInMonth; start += 5) {
       final end = start + 4 > daysInMonth ? daysInMonth : start + 4;
       days.addAll(
         await Future.wait([
@@ -279,17 +319,21 @@ class AlAdhanSource implements PrayerTimesSource {
       }
     }
 
-    return DayPrayerTimes(
-      date: date,
-      hijriLabel: hijriLabel,
-      times: {
-        PrayerId.fajr: parse('Fajr'),
-        PrayerId.sunrise: parse('Sunrise'),
-        PrayerId.dhuhr: parse('Dhuhr'),
-        PrayerId.asr: parse('Asr'),
-        PrayerId.maghrib: parse('Maghrib'),
-        PrayerId.isha: parse('Isha'),
-      },
+    // الأوقات بلا تاريخ: عشاء بعد منتصف الليل تصل «00:30»
+    // فتُطبع بإضافة يوم حتى تبقى بعد المغرب وقبل فجر الغد.
+    return normalizePrayerDayOrder(
+      DayPrayerTimes(
+        date: date,
+        hijriLabel: hijriLabel,
+        times: {
+          PrayerId.fajr: parse('Fajr'),
+          PrayerId.sunrise: parse('Sunrise'),
+          PrayerId.dhuhr: parse('Dhuhr'),
+          PrayerId.asr: parse('Asr'),
+          PrayerId.maghrib: parse('Maghrib'),
+          PrayerId.isha: parse('Isha'),
+        },
+      ),
     );
   }
 }

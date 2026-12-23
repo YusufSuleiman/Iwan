@@ -143,8 +143,14 @@ class QadaScreen extends StatelessWidget {
       if (movement.type == QadaMovementType.deduct && movement.delta < 0) {
         paid += -movement.delta;
       }
+      // تراجع عن إضافة تلقائية يلغيها من المقام، لا يُحسب قضاءً.
+      if (movement.type == QadaMovementType.adjust &&
+          movement.delta < 0 &&
+          (movement.sourceKey?.contains(':undo:') ?? false)) {
+        added += movement.delta;
+      }
     }
-    if (added == 0) return null;
+    if (added <= 0) return null;
     return (paid / added).clamp(0.0, 1.0);
   }
 

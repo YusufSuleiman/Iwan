@@ -48,6 +48,36 @@ void main() {
       expect(edited[PrayerId.fajr], 87);
       expect(edited.values.fold(0, (a, b) => a + b), 87 * 5);
     });
+
+    test('huge inputs cap per prayer instead of overflowing', () {
+      // ضرب شهور ضخمة في أيام شهر ضخمة كان يفيض ويلتف سالبًا.
+      final months = qadaAddPreview(
+        mode: QadaAddMode.months,
+        months: 1 << 62,
+        daysPerMonth: 1 << 62,
+      );
+      for (final prayer in PrayerId.obligatory) {
+        expect(months[prayer], maxQadaAddPerPrayer);
+      }
+      final days = qadaAddPreview(mode: QadaAddMode.days, days: 1 << 62);
+      expect(days[PrayerId.fajr], maxQadaAddPerPrayer);
+      final prayers = qadaAddPreview(
+        mode: QadaAddMode.prayers,
+        prayerCounts: {PrayerId.fajr: 1 << 62},
+      );
+      expect(prayers[PrayerId.fajr], maxQadaAddPerPrayer);
+      // المجموع الكلي لا يفيض أيضًا.
+      expect(months.values.fold(0, (a, b) => a + b), maxQadaAddPerPrayer * 5);
+      // السالب ما زال صفرًا في كل وضع.
+      expect(
+        qadaAddPreview(
+          mode: QadaAddMode.months,
+          months: -5,
+          daysPerMonth: 30,
+        )[PrayerId.fajr],
+        0,
+      );
+    });
   });
 
   group('parseLocalizedInt', () {
@@ -100,6 +130,63 @@ void main() {
       expect(balances.suggestedNext, PrayerId.asr);
       expect(QadaBalances.fromMovements(const []).suggestedNext, isNull);
       expect(QadaBalances.fromMovements(const []).progress, isNull);
+    });
+
+    test('auto-add undo subtracts from progress denominator', () {
+      final now = DateTime(2026, 12, 18);
+      QadaMovement m(
+        QadaMovementType type,
+        int delta, {
+        String? sourceKey,
+        String? originDateKey,
+      }) => QadaMovement(
+        type: type,
+        prayer: PrayerId.fajr,
+        delta: delta,
+        createdAt: now,
+        sourceKey: sourceKey,
+        originDateKey: originDateKey,
+      );
+      final balances = QadaBalances.fromMovements([
+        m(QadaMovementType.add, 10),
+        m(
+          QadaMovementType.autoAdd,
+          1,
+          sourceKey: 'auto:2026-12-17:fajr',
+          originDateKey: '2026-12-17',
+        ),
+        // صلّاها ونسي التسجيل: التراجع يلغي الإضافة التلقائية.
+        m(
+          QadaMovementType.adjust,
+          -1,
+          sourceKey: 'auto:2026-12-17:fajr:undo:2',
+          originDateKey: '2026-12-17',
+        ),
+        m(QadaMovementType.deduct, -1),
+      ]);
+      expect(balances[PrayerId.fajr], 9);
+      expect(balances.totalAdded, 10);
+      expect(balances.totalPaid, 1);
+      expect(balances.progress, closeTo(0.1, 0.0001));
+
+      // إضافة تلقائية وتراجعها وحدهما: لا مقام تقدم أصلًا.
+      final undoneOnly = QadaBalances.fromMovements([
+        m(
+          QadaMovementType.autoAdd,
+          1,
+          sourceKey: 'auto:2026-12-17:fajr',
+          originDateKey: '2026-12-17',
+        ),
+        m(
+          QadaMovementType.adjust,
+          -1,
+          sourceKey: 'auto:2026-12-17:fajr:undo:1',
+          originDateKey: '2026-12-17',
+        ),
+      ]);
+      expect(undoneOnly.totalAdded, 0);
+      expect(undoneOnly.progress, isNull);
+      expect(undoneOnly.totalRemaining, 0);
     });
   });
 
@@ -181,6 +268,55 @@ void main() {
       );
       final balances = QadaBalances.fromMovements(await repo.movements());
       expect(balances[PrayerId.maghrib], 0);
+    });
+
+    test('concurrent deduct/adjust/delete never go negative', () async {
+      await repo.addBalances({PrayerId.fajr: 2});
+      // خمسة خصوم متزامنة على رصيد ٢: اثنان فقط ينجحان.
+      final deductResults = await Future.wait([
+        for (var i = 0; i < 5; i++)
+          repo
+              .deduct(PrayerId.fajr)
+              .then<Object?>((_) => null)
+              .onError<QadaBalanceException>((e, _) => e),
+      ]);
+      expect(deductResults.whereType<QadaBalanceException>(), hasLength(3));
+      var balances = QadaBalances.fromMovements(await repo.movements());
+      expect(balances[PrayerId.fajr], 0);
+
+      // تعديلات متزامنة سالبة على رصيد ١: واحد فقط ينجح.
+      await repo.addBalances({PrayerId.dhuhr: 1});
+      final adjustResults = await Future.wait([
+        for (var i = 0; i < 3; i++)
+          repo
+              .adjust(PrayerId.dhuhr, -1)
+              .then<Object?>((_) => null)
+              .onError<QadaBalanceException>((e, _) => e),
+      ]);
+      expect(adjustResults.whereType<QadaBalanceException>(), hasLength(2));
+      balances = QadaBalances.fromMovements(await repo.movements());
+      expect(balances[PrayerId.dhuhr], 0);
+
+      // حذف حركة الإضافة متزامنًا مع خصم على رصيدها الوحيد:
+      // أيًّا سبق، الرصيد لا يسلب أبدًا.
+      await repo.addBalances({PrayerId.asr: 1});
+      final addMovement = (await repo.movements()).firstWhere(
+        (m) => m.type == QadaMovementType.add && m.prayer == PrayerId.asr,
+      );
+      final raceResults = await Future.wait([
+        repo
+            .deleteMovement(addMovement.id!)
+            .then<Object?>((_) => null)
+            .onError<QadaBalanceException>((e, _) => e),
+        repo
+            .deduct(PrayerId.asr)
+            .then<Object?>((_) => null)
+            .onError<QadaBalanceException>((e, _) => e),
+      ]);
+      // واحد ينجح والآخر يُرفض بحارس الرصيد.
+      expect(raceResults.whereType<QadaBalanceException>(), hasLength(1));
+      balances = QadaBalances.fromMovements(await repo.movements());
+      expect(balances[PrayerId.asr], 0);
     });
   });
 

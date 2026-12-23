@@ -11,6 +11,28 @@ DateTime dateFromKey(String key) {
   return DateTime(parts[0], parts[1], parts[2]);
 }
 
+/// إضافة أيام تقويمية مع الحفاظ على وقت اليوم المحلي.
+/// `add(Duration(days: n))` يضيف ٢٤×n ساعة، فيقفز تاريخًا أو
+/// يكرره حول انتقال التوقيت الصيفي (يوم ٢٣/٢٥ ساعة).
+DateTime addCalendarDays(DateTime date, int days) => DateTime(
+  date.year,
+  date.month,
+  date.day + days,
+  date.hour,
+  date.minute,
+  date.second,
+  date.millisecond,
+  date.microsecond,
+);
+
+/// فرق الأيام التقويمية بين تاريخين محليين، بلا أثر للتوقيت
+/// الصيفي أو وقت اليوم.
+int calendarDaysBetween(DateTime from, DateTime to) => DateTime.utc(
+  to.year,
+  to.month,
+  to.day,
+).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
+
 class PrayerRecord {
   const PrayerRecord({
     required this.dateKey,

@@ -5,7 +5,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:iwan/features/prayer_times/numerals.dart';
 import 'package:iwan/features/prayer_times/prayer_models.dart';
+import 'package:iwan/features/prayer_times/prayer_repository.dart';
 import 'package:iwan/features/prayer_times/prayer_times_source.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('الأرقام', () {
@@ -147,6 +149,29 @@ void main() {
       expect(days[1][PrayerId.fajr], DateTime(2026, 12, 19, 5, 13));
     });
 
+    test('عشاء بعد منتصف الليل تُنقل للغد قبل فجره', () {
+      // خط عرض عالٍ صيفًا: مغرب ٢١:٢٢ وعشاء ٠٠:٤٩ وفجر الغد ٠١:١٦.
+      const fixture = '''
+{"code":200,"status":"OK","data":[
+ {"timings":{"Fajr":"01:16","Sunrise":"04:43","Dhuhr":"13:02","Asr":"17:25","Maghrib":"21:22","Isha":"00:49"},
+  "date":{"gregorian":{"date":"21-06-2026"}}},
+ {"timings":{"Fajr":"01:16","Sunrise":"04:43","Dhuhr":"13:02","Asr":"17:25","Maghrib":"21:22","Isha":"00:50"},
+  "date":{"gregorian":{"date":"22-06-2026"}}}
+]}''';
+      final days = AlAdhanSource.parseCalendarResponse(fixture, 200);
+      expect(days.first[PrayerId.isha], DateTime(2026, 6, 22, 0, 49));
+      expect(
+        days.first[PrayerId.isha].isAfter(days.first[PrayerId.maghrib]),
+        isTrue,
+      );
+      expect(
+        days.first[PrayerId.isha].isBefore(days[1][PrayerId.fajr]),
+        isTrue,
+      );
+      // تاريخ اليوم نفسه لا يتغير، العشاء وحدها في الغد.
+      expect(days.first.date, DateTime(2026, 6, 21));
+    });
+
     test('خطأ الخادم يرمي استثناء واضحًا', () {
       expect(
         () => AlAdhanSource.parseCalendarResponse(
@@ -200,6 +225,54 @@ void main() {
         const AppSettings(madhab: AsrMadhab.hanafi),
       );
       expect(hanafi[PrayerId.asr].isAfter(majority[PrayerId.asr]), isTrue);
+    });
+
+    test('عشاء بعد منتصف الليل تبقى في الغد قبل فجره', () {
+      // لندن ٢١ يونيو بطريقة ISNA وإزاحة صيفية +١:
+      // العشاء ٠٠:٤٩ من الغد وفجر الغد ٠١:١٦.
+      const source = LocalCalculationSource(utcOffset: Duration(hours: 1));
+      const settings = AppSettings(
+        method: CalculationMethodOption.isna,
+        latitude: 51.5074,
+        longitude: -0.1278,
+      );
+      final day = source.calculateDay(DateTime(2026, 6, 21), settings);
+      final next = source.calculateDay(DateTime(2026, 6, 22), settings);
+      expect(day[PrayerId.isha], DateTime(2026, 6, 22, 0, 49));
+      expect(day[PrayerId.isha].isAfter(day[PrayerId.maghrib]), isTrue);
+      expect(day[PrayerId.isha].isBefore(next[PrayerId.fajr]), isTrue);
+    });
+
+    test('الإزاحة بحسب تاريخ الوقت لا اليوم الحالي (DST)', () {
+      // إزاحة تتغير بالموسم: +٣ صيفًا و+٢ شتاءً، بحسب لحظة
+      // الوقت نفسه. مواقيت يوليو يجب أن تتقدم ساعة عن حسابها
+      // بإزاحة الشتاء الثابتة، ويناير يطابقها.
+      final source = LocalCalculationSource(
+        utcOffsetFor: (utc) =>
+            Duration(hours: utc.month >= 4 && utc.month <= 10 ? 3 : 2),
+      );
+      const winter = LocalCalculationSource(utcOffset: Duration(hours: 2));
+      final july = source.calculateDay(
+        DateTime(2026, 7, 15),
+        const AppSettings(),
+      );
+      final julyWinterOffset = winter.calculateDay(
+        DateTime(2026, 7, 15),
+        const AppSettings(),
+      );
+      expect(
+        july[PrayerId.dhuhr].difference(julyWinterOffset[PrayerId.dhuhr]),
+        const Duration(hours: 1),
+      );
+      final january = source.calculateDay(
+        DateTime(2026, 1, 15),
+        const AppSettings(),
+      );
+      final januaryWinterOffset = winter.calculateDay(
+        DateTime(2026, 1, 15),
+        const AppSettings(),
+      );
+      expect(january[PrayerId.dhuhr], januaryWinterOffset[PrayerId.dhuhr]);
     });
   });
 
@@ -260,10 +333,7 @@ void main() {
           200,
         );
       });
-      final source = AlAdhanSource(
-        client: client,
-        now: () => DateTime(2026, 12, 1),
-      );
+      final source = AlAdhanSource(client: client);
 
       final days = await source.fetchMonth(2026, 12, precise);
 
@@ -272,6 +342,16 @@ void main() {
         [for (final day in days) day.date.day],
         [for (var day = 1; day <= 31; day++) day],
       );
+      // البديل اليومي يجلب الشهر كاملًا من يومه الأول مهما
+      // كان يوم الجلب، فلا ينقص أول الشهر من الكاش.
+      final dailyRequests = requested
+          .where((uri) => uri.path.contains('/timings'))
+          .map((uri) => uri.pathSegments.last)
+          .toSet();
+      expect(dailyRequests, {
+        for (var day = 1; day <= 31; day++)
+          '${day.toString().padLeft(2, '0')}-12-2026',
+      });
       expect(maxInFlight, 5);
       // التقريب يسري على طلبات البديل اليومي أيضًا.
       for (final uri in requested) {
@@ -292,10 +372,7 @@ void main() {
           200,
         );
       });
-      final source = AlAdhanSource(
-        client: client,
-        now: () => DateTime(2026, 12, 1),
-      );
+      final source = AlAdhanSource(client: client);
 
       await expectLater(
         source.fetchMonth(2026, 12, precise),
@@ -303,4 +380,82 @@ void main() {
       );
     });
   });
+
+  group('PrayerRepository: دمج جزئي مع الكاش', () {
+    DayPrayerTimes dayAt(int day, int fajrHour, {int ishaHour = 18}) =>
+        DayPrayerTimes(
+          date: DateTime(2026, 12, day),
+          times: {
+            PrayerId.fajr: DateTime(2026, 12, day, fajrHour),
+            PrayerId.sunrise: DateTime(2026, 12, day, 6, 45),
+            PrayerId.dhuhr: DateTime(2026, 12, day, 11, 52),
+            PrayerId.asr: DateTime(2026, 12, day, 14, 40),
+            PrayerId.maghrib: DateTime(2026, 12, day, 16, 58),
+            // عشاء بعد منتصف الليل في الكاش: تُحفظ ٠٠:٣٠ فقط.
+            PrayerId.isha: ishaHour == 0
+                ? DateTime(2026, 12, day + 1, 0, 30)
+                : DateTime(2026, 12, day, ishaHour, 21),
+          },
+        );
+
+    test('كاش حديث ناقص يُستكمل بجلب جزئي ويُخزَّن مدمجًا', () async {
+      const cacheKey =
+          'prayer_cache_2026_12|city:cairo,egypt|method:5|school:0';
+      // كاش حديث لكنه ناقص: أول ١٠ أيام فقط، فجرها ٤.
+      SharedPreferences.setMockInitialValues({
+        cacheKey: jsonEncode({
+          'fetchedAt': DateTime(2026, 12, 20).toIso8601String(),
+          'days': [
+            for (var day = 1; day <= 10; day++)
+              dayAt(day, 4, ishaHour: day == 1 ? 0 : 18).toJson(),
+          ],
+        }),
+      });
+      var fetches = 0;
+      final repository = PrayerRepository(
+        apiSource: _PartialSource(() {
+          fetches++;
+          // جلب جزئي: من ١١ لآخر الشهر، فجره ٥.
+          return [for (var day = 11; day <= 31; day++) dayAt(day, 5)];
+        }),
+        now: () => DateTime(2026, 12, 20, 12),
+      );
+
+      final result = await repository.month(2026, 12, const AppSettings());
+
+      // الكاش الناقص لم يُعرض كما هو رغم حداثته.
+      expect(fetches, 1);
+      expect(result.fromCache, isFalse);
+      expect(result.days, hasLength(31));
+      expect(result.dayFor(DateTime(2026, 12, 1))![PrayerId.fajr].hour, 4);
+      expect(result.dayFor(DateTime(2026, 12, 31))![PrayerId.fajr].hour, 5);
+      // عشاء الكاش بعد منتصف الليل عادت للغد عند القراءة.
+      expect(
+        result.dayFor(DateTime(2026, 12, 1))![PrayerId.isha],
+        DateTime(2026, 12, 2, 0, 30),
+      );
+      // المخزَّن بعد الدمج شهر كامل.
+      final prefs = await SharedPreferences.getInstance();
+      final stored =
+          jsonDecode(prefs.getString(cacheKey)!) as Map<String, dynamic>;
+      expect(stored['days'] as List, hasLength(31));
+    });
+  });
+}
+
+/// مصدر API جزئي للاختبار: يعيد ما يبنيه المُنشئ فقط.
+class _PartialSource implements PrayerTimesSource {
+  _PartialSource(this._build);
+
+  final List<DayPrayerTimes> Function() _build;
+
+  @override
+  PrayerTimesSourceKind get kind => PrayerTimesSourceKind.api;
+
+  @override
+  Future<List<DayPrayerTimes>> fetchMonth(
+    int year,
+    int month,
+    AppSettings settings,
+  ) async => _build();
 }

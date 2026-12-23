@@ -2,11 +2,26 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iwan/app/app_state.dart';
 import 'package:iwan/features/notifications/notification_actions.dart';
+import 'package:iwan/features/notifications/notification_service.dart';
+import 'package:iwan/features/notifications/qada_reminder_planner.dart';
+import 'package:iwan/features/notifications/worship_reminder_planner.dart';
+import 'package:iwan/features/qada/qada_repository.dart';
 import 'package:iwan/features/notifications/reminder_planner.dart';
 import 'package:iwan/features/prayer_times/prayer_models.dart';
 import 'package:iwan/features/records/prayer_record.dart';
 import 'package:iwan/features/records/records_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// مستودع يفشل في الكتابة حتى يُسمح له، لمحاكاة قاعدة مقفلة.
+class _FlakyRecordsRepository extends InMemoryRecordsRepository {
+  bool failWrites = true;
+
+  @override
+  Future<void> upsert(PrayerRecord record) {
+    if (failWrites) return Future.error(StateError('قاعدة مقفلة'));
+    return super.upsert(record);
+  }
+}
 
 // مواقيت قاهرة تقريبية لشتاء ٢٠٢٦ (نفس قيم المقارنة الحية سابقًا).
 DayPrayerTimes cairoDay(DateTime date, {int shiftMinutes = 0}) {
@@ -28,6 +43,29 @@ DayPrayerTimes cairoDay(DateTime date, {int shiftMinutes = 0}) {
       PrayerId.isha: at(18, 21),
     },
   );
+}
+
+/// خدمة إشعارات عدّادة: تثبت أن إعادة الجدولة وصلت فعلًا
+/// وما حملته آخر مرة، دون قنوات منصة.
+class _CountingNotificationService extends NotificationService {
+  int scheduleAllCalls = 0;
+  List<PlannedQadaReminder> lastQadaReminders = const [];
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<String?> launchNotificationPayload() async => null;
+
+  @override
+  Future<void> scheduleAll(
+    List<PlannedReminder> planned, {
+    List<PlannedWorshipReminder> worshipReminders = const [],
+    List<PlannedQadaReminder> qadaReminders = const [],
+  }) async {
+    scheduleAllCalls++;
+    lastQadaReminders = qadaReminders;
+  }
 }
 
 void main() {
@@ -173,6 +211,34 @@ void main() {
       expect(dhuhr.every((r) => r.fireAt.isBefore(day1[PrayerId.asr])), true);
     });
 
+    test('المكثّف في نافذة شديدة الطول يُقطع عند سقف الخانات', () {
+      // ظهر ٣:٠٠ وعصر ٢٣:٠٠: كل ٣٠ دقيقة تولّد أكثر من السقف،
+      // وما زاده لا يستطيع إلغاء الخلفية الوصول إليه.
+      final longDay = DayPrayerTimes(
+        date: DateTime(2026, 12, 18),
+        times: {
+          PrayerId.fajr: DateTime(2026, 12, 18, 1),
+          PrayerId.sunrise: DateTime(2026, 12, 18, 2),
+          PrayerId.dhuhr: DateTime(2026, 12, 18, 3),
+          PrayerId.asr: DateTime(2026, 12, 18, 23),
+          PrayerId.maghrib: DateTime(2026, 12, 18, 23, 30),
+          PrayerId.isha: DateTime(2026, 12, 18, 23, 45),
+        },
+      );
+      final planned = planReminders(
+        days: [longDay, day2],
+        records: const [],
+        pattern: ReminderPattern.intensive,
+        enabled: true,
+        now: DateTime(2026, 12, 18),
+      );
+      final dhuhr = forPrayer(planned, PrayerId.dhuhr);
+      expect(dhuhr.length, maxReminderSlots);
+      expect(dhuhr.map((r) => r.slot), [
+        for (var slot = 0; slot < maxReminderSlots; slot++) slot,
+      ]);
+    });
+
     test('المفتاح العام مغلق: لا تذكيرات', () {
       expect(plan(enabled: false), isEmpty);
     });
@@ -194,6 +260,24 @@ void main() {
       );
       expect(forPrayer(planned, PrayerId.asr), isEmpty);
       expect(forPrayer(planned, PrayerId.maghrib), isNotEmpty);
+    });
+
+    test('سجل صريح غير مؤدّاة يوقف تذكيرات صلاته في يومها', () {
+      final planned = plan(
+        records: [
+          PrayerRecord(
+            dateKey: '2026-12-18',
+            prayer: PrayerId.asr,
+            prayed: false,
+            scheduledAt: day1[PrayerId.asr],
+          ),
+        ],
+        now: DateTime(2026, 12, 18, 13),
+      );
+      expect(forPrayer(planned, PrayerId.asr), isEmpty);
+      // بقية صلوات اليوم لا تتأثر بحسم العصر وحده.
+      expect(forPrayer(planned, PrayerId.maghrib), isNotEmpty);
+      expect(forPrayer(planned, PrayerId.isha), isNotEmpty);
     });
 
     test('لا تذكيرات في الماضي ولا بعد الأفق', () {
@@ -271,6 +355,48 @@ void main() {
       expect(records.single.prayer, PrayerId.fajr);
     });
 
+    test('إجراء فشل تطبيقه يبقى في الانتظار ولا يضيع', () async {
+      SharedPreferences.setMockInitialValues({});
+      await queuePrayerAction(
+        NotificationPrayerAction(
+          dateKey: '2026-12-18',
+          prayer: PrayerId.fajr,
+          scheduledAt: day1[PrayerId.fajr],
+          mosque: false,
+          at: DateTime(2026, 12, 18, 5, 30),
+        ),
+      );
+      final repository = _FlakyRecordsRepository();
+      expect(await drainPendingPrayerActions(repository), 0);
+      // ما زال منتظرًا: المحاولة التالية بعد زوال الفشل تطبّقه.
+      repository.failWrites = false;
+      expect(await drainPendingPrayerActions(repository), 1);
+      expect(await drainPendingPrayerActions(repository), 0);
+      final records = await repository.recordsBetween(
+        '2026-12-18',
+        '2026-12-18',
+      );
+      expect(records.single.prayed, true);
+    });
+
+    test('إجراء تالف في الانتظار لا يعلّق بقية القائمة', () async {
+      SharedPreferences.setMockInitialValues({
+        'pending_notification_actions_v1': ['ليس-json', '{"prayer":"x"}'],
+      });
+      await queuePrayerAction(
+        NotificationPrayerAction(
+          dateKey: '2026-12-18',
+          prayer: PrayerId.dhuhr,
+          scheduledAt: day1[PrayerId.dhuhr],
+          mosque: true,
+          at: DateTime(2026, 12, 18, 12, 30),
+        ),
+      );
+      final repository = InMemoryRecordsRepository();
+      expect(await drainPendingPrayerActions(repository), 1);
+      expect(await drainPendingPrayerActions(repository), 0);
+    });
+
     test('تكرار إجراء «صلّيت» لا يحرّك وقت الأداء الأصلي', () async {
       final repository = InMemoryRecordsRepository();
       NotificationPrayerAction action(DateTime at, {bool mosque = false}) =>
@@ -311,6 +437,35 @@ void main() {
       final state = AppState(recordsRepository: InMemoryRecordsRepository());
       await state.onResumed();
       expect(state.recordFor(today, PrayerId.dhuhr)?.prayed, true);
+    });
+
+    test('العودة من الخلفية تعيد الجدولة دائمًا ولو بلا إجراء منتظر', () async {
+      // خصم القضاء من إشعار في الخلفية يكتب في المستودع مباشرة،
+      // ومنح إذن الجدولة الدقيقة من النظام لا يغيّر بيانات؛
+      // كلاهما كان يفوته شرط «تغيّر مرئي» القديم.
+      SharedPreferences.setMockInitialValues({});
+      final qada = InMemoryQadaRepository();
+      await qada.addBalances({PrayerId.fajr: 1});
+      final notifications = _CountingNotificationService();
+      final state = AppState(
+        recordsRepository: InMemoryRecordsRepository(),
+        qadaRepository: qada,
+        notificationService: notifications,
+        initialSettings: const AppSettings(
+          source: PrayerTimesSourceKind.local,
+          qadaReminderEnabled: true,
+        ),
+      );
+      addTearDown(state.dispose);
+      // أول عودة تحمّل المواقيت وتجدول تذكير القضاء القائم.
+      await state.onResumed();
+      expect(notifications.scheduleAllCalls, 1);
+      expect(notifications.lastQadaReminders, isNotEmpty);
+      // خصم خلفي بلا إجراء صلاة منتظر وبلا إضافة تلقائية.
+      await qada.deduct(PrayerId.fajr);
+      await state.onResumed();
+      expect(notifications.scheduleAllCalls, 2);
+      expect(notifications.lastQadaReminders, isEmpty);
     });
 
     test('افتراضيات الإعدادات: تذكيرات مفعّلة ومتوازنة', () {
