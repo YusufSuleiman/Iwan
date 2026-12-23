@@ -36,13 +36,54 @@ bool backupNeedsPassword(String raw) {
   return envelope['encrypted'] == true;
 }
 
+/// حجم غلاف النسخة المشفرة المتوقع بالبايتات لنص عادي
+/// حجمه [plainBytes]: النص المشفر بطول النص نفسه، وbase64
+/// يضخّمه إلى أربعة أثلاث، فوق هيكل الغلاف ومعلماته.
+/// الغلاف كله ASCII فبايتاته طوله.
+int encryptedBackupBytesEstimate(
+  int plainBytes, {
+  int iterations = backupKdfIterations,
+}) {
+  final skeleton = const JsonEncoder.withIndent('  ').convert({
+    'format': backupFormatMarker,
+    'version': backupFormatVersion,
+    'encrypted': true,
+    'encryption': {
+      'algorithm': _algorithm,
+      'kdf': _kdf,
+      'iterations': iterations,
+      // أطوال base64 الثابتة للملح والـnonce وبصمة التوثيق.
+      'salt': 'x' * 24,
+      'nonce': 'x' * 16,
+      'mac': 'x' * 24,
+    },
+    'ciphertext': '',
+  });
+  final ciphertextBase64 = 4 * ((plainBytes + 2) ~/ 3);
+  return skeleton.length + ciphertextBase64;
+}
+
 /// يشفّر نص نسخة عادية [plainJson] بكلمة [password] ويعيد
 /// غلاف JSON جاهزًا للحفظ.
+///
+/// يرفض قبل اشتقاق المفتاح إن كان الغلاف سيتجاوز حد
+/// الاستيراد: نص عادي ضمن الحد قد يتجاوزه مشفرًا بتضخيم
+/// base64، وحفظ نسخة لا تُستورد خيانة لثقة المستخدم بها.
 Future<String> encryptBackup(
   String plainJson,
   String password, {
   int iterations = backupKdfIterations,
 }) async {
+  const tooLargeMessage =
+      'بياناتك أكبر مما يتسع له حد الاستيراد في نسخة محمية '
+      'بكلمة مرور، فلم نحفظ نسخة لا يمكن استيرادها لاحقًا.';
+  if (encryptedBackupBytesEstimate(
+        backupContentBytes(plainJson),
+        iterations: iterations,
+      ) >
+      maxBackupBytes) {
+    throw const BackupException(tooLargeMessage);
+  }
   final random = Random.secure();
   final salt = [for (var i = 0; i < 16; i++) random.nextInt(256)];
   final key = await _deriveKey(password, salt, iterations);
@@ -65,7 +106,10 @@ Future<String> encryptBackup(
     },
     'ciphertext': base64Encode(box.cipherText),
   };
-  return const JsonEncoder.withIndent('  ').convert(envelope);
+  final content = const JsonEncoder.withIndent('  ').convert(envelope);
+  // حارس أخير على الناتج الفعلي إن اختلف التقدير عنه.
+  ensureBackupWithinImportLimit(content, message: tooLargeMessage);
+  return content;
 }
 
 /// يفك تشفير غلاف نسخة مشفرة ويعيد نص النسخة العادية، الذي
@@ -135,7 +179,7 @@ List<int> _aad(int iterations, List<int> salt) => utf8.encode(
 
 Map<String, dynamic> _parseEnvelope(String rawInput) {
   final raw = stripBackupBom(rawInput);
-  if (raw.length > maxBackupBytes) {
+  if (raw.length > maxBackupBytes || backupContentBytes(raw) > maxBackupBytes) {
     throw const BackupException('ملف النسخة كبير جدًا، فلم نستورده.');
   }
   final Object? decoded;

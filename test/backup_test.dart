@@ -7,8 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iwan/features/backup/backup_dialogs.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:iwan/app/app_state.dart';
+import 'package:iwan/app/preferences_store.dart';
 import 'package:iwan/features/backup/backup.dart';
 import 'package:iwan/features/backup/backup_crypto.dart';
+import 'package:iwan/features/notifications/notification_service.dart';
 import 'package:iwan/features/prayer_times/prayer_models.dart';
 import 'package:iwan/features/prayer_times/prayer_repository.dart';
 import 'package:iwan/features/qada/qada_models.dart';
@@ -112,6 +114,23 @@ Map<String, dynamic> _tampered(void Function(Map<String, dynamic>) edit) {
   final json = jsonDecode(_sampleBackup().encode()) as Map<String, dynamic>;
   edit(json);
   return json;
+}
+
+/// مخزن تفضيلات يكتب فعلًا ثم يبلّغ عن فشل، فيحاكي كتابة
+/// جزئية عبر المخزنين يجب أن يعوّضها الاستيراد.
+class _PartiallyFailingPreferencesStore extends PreferencesStore {
+  @override
+  Future<bool> writeRestorePreferences(AppSettings settings) async {
+    await super.writeRestorePreferences(settings);
+    return false;
+  }
+}
+
+class _ThrowingCancelNotifications extends NotificationService {
+  @override
+  Future<void> cancelPrayer(String dateKey, PrayerId prayer) async {
+    throw StateError('فشل محاكى في إلغاء إشعار');
+  }
 }
 
 void main() {
@@ -605,6 +624,118 @@ void main() {
           throwsA(isA<BackupException>()),
         );
       }
+    });
+  });
+
+  group('export size guard and restore compensation', () {
+    test('plain export guard counts utf8 bytes against the limit', () {
+      // أحد عشر حرفًا عربيًا: ٢٢ بايتًا، فوق حد عشرين بايتًا.
+      expect(
+        () => ensureBackupWithinImportLimit('ع' * 11, limit: 20),
+        throwsA(isA<BackupException>()),
+      );
+      ensureBackupWithinImportLimit('ع' * 10, limit: 20);
+      expect(backupContentBytes('ع' * 10), 20);
+    });
+
+    test('encrypted envelope estimate grows past the plain size', () {
+      expect(
+        encryptedBackupBytesEstimate(maxBackupBytes),
+        greaterThan(maxBackupBytes),
+      );
+      expect(encryptedBackupBytesEstimate(1024), lessThan(maxBackupBytes));
+      // نص عند ثلاثة أرباع الحد تقريبًا يفيض غلافه عن الحد.
+      expect(
+        encryptedBackupBytesEstimate(maxBackupBytes * 3 ~/ 4 + 4096),
+        greaterThan(maxBackupBytes),
+      );
+    });
+
+    test(
+      'preferences write failure compensates and leaves data untouched',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'app_settings_v1': jsonEncode(
+            const AppSettings(city: 'Cairo').toJson(),
+          ),
+          'pending_notification_actions_v1': ['{"prayer":"x"}'],
+        });
+        final oldRecord = PrayerRecord(
+          dateKey: '2020-01-01',
+          prayer: PrayerId.isha,
+          prayed: true,
+          scheduledAt: DateTime(2020, 1, 1, 19),
+          prayedAt: DateTime(2020, 1, 1, 19, 5),
+        );
+        final records = InMemoryRecordsRepository([oldRecord]);
+        final state = AppState(
+          repository: PrayerRepository(apiSource: FakePrayerSource()),
+          recordsRepository: records,
+          qadaRepository: InMemoryQadaRepository(),
+          worshipRepository: InMemoryWorshipRepository(),
+          preferencesStore: _PartiallyFailingPreferencesStore(),
+          onboardingCompleted: false,
+        );
+
+        await expectLater(
+          state.restoreBackup(_sampleBackup()),
+          throwsA(
+            isA<BackupException>().having(
+              (e) => e.message,
+              'message',
+              contains('لم تتغير بياناتك'),
+            ),
+          ),
+        );
+
+        // القاعدة لم تُلمس، والتفضيلات المكتوبة جزئيًا عُوّضت.
+        expect(await records.recordsBetween('0000-01-01', '9999-12-31'), [
+          oldRecord,
+        ]);
+        expect(state.settings.city, 'Cairo');
+        expect(state.onboardingCompleted, isFalse);
+        final prefs = await SharedPreferences.getInstance();
+        final storedSettings = jsonDecode(
+          prefs.getString('app_settings_v1')!,
+        ) as Map<String, dynamic>;
+        expect(storedSettings['city'], 'Cairo');
+        expect(prefs.getBool('onboarding_completed_v1'), isNull);
+        expect(
+          prefs.getStringList('pending_notification_actions_v1'),
+          hasLength(1),
+        );
+      },
+    );
+
+    test('post-commit failure is a warning in the outcome', () async {
+      SharedPreferences.setMockInitialValues({});
+      final now = DateTime.now();
+      final state = AppState(
+        repository: PrayerRepository(apiSource: FakePrayerSource()),
+        recordsRepository: InMemoryRecordsRepository(),
+        qadaRepository: InMemoryQadaRepository(),
+        worshipRepository: InMemoryWorshipRepository(),
+        notificationService: _ThrowingCancelNotifications(),
+      );
+      final outcome = await state.restoreBackup(
+        IwanBackup(
+          exportedAt: now,
+          settings: const AppSettings(city: 'Alexandria'),
+          records: [
+            PrayerRecord(
+              dateKey: dateKeyOf(now),
+              prayer: PrayerId.fajr,
+              prayed: true,
+              scheduledAt: DateTime(now.year, now.month, now.day, 5),
+              prayedAt: DateTime(now.year, now.month, now.day, 5, 10),
+            ),
+          ],
+          qadaMovements: const [],
+          worshipCheckIns: const [],
+        ),
+      );
+      expect(outcome.postCommitWarning, isTrue);
+      expect(state.settings.city, 'Alexandria');
     });
   });
 

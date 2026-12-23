@@ -144,6 +144,10 @@ class _SettingsScreenState extends State<SettingsScreen>
       final content = protection.encrypted
           ? await encryptBackup(backup.encode(), protection.password!)
           : backup.encode();
+      // لا تُحفظ نسخة أكبر من حد الاستيراد: اكتشاف ذلك عند
+      // الاستيراد بعد فقدان الهاتف لا ينفع. المشفرة فُحصت
+      // في encryptBackup قبل اشتقاق المفتاح، وهذا حارس أخير.
+      ensureBackupWithinImportLimit(content);
       final saved = await saveBackupFile(
         backupFileName(DateTime.now()),
         content,
@@ -166,6 +170,10 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _importBackup() async {
     setState(() => _backupBusy = true);
+    // قبل بدء الاستبدال فشل أي خطوة يعني بيانات لم تتغير؛
+    // بعده رسالة restoreBackup نفسها تصف ما حدث، وأي خطأ
+    // غير متوقع لا يجوز أن يدّعي سلامة البيانات.
+    var restoreStarted = false;
     try {
       final raw = await openBackupFile();
       if (raw == null || !mounted) return; // ألغى المستخدم الاختيار.
@@ -181,12 +189,23 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (!mounted) return;
       final confirmed = await _confirmRestore(backup);
       if (confirmed != true) return;
-      await widget.state.restoreBackup(backup);
-      _showMessage('تم استيراد النسخة الاحتياطية.');
+      restoreStarted = true;
+      final outcome = await widget.state.restoreBackup(backup);
+      _showMessage(
+        outcome.postCommitWarning
+            ? 'تم استيراد النسخة الاحتياطية، لكن تعذّر تحديث '
+                  'التذكيرات الآن. أعد فتح التطبيق.'
+            : 'تم استيراد النسخة الاحتياطية.',
+      );
     } on BackupException catch (e) {
       _showMessage(e.message);
     } catch (_) {
-      _showMessage('تعذّر استيراد النسخة. لم تتغير بياناتك.');
+      _showMessage(
+        restoreStarted
+            ? 'تعذّر استيراد النسخة. تحقق من بياناتك وإعداداتك '
+                  'قبل إعادة المحاولة.'
+            : 'تعذّر استيراد النسخة. لم تتغير بياناتك.',
+      );
     } finally {
       if (mounted) setState(() => _backupBusy = false);
     }

@@ -41,6 +41,18 @@ bool shouldShowOnboarding({
   required bool hasExistingData,
 }) => completedFlag == null && !hadSavedSettings && !hasExistingData;
 
+/// نتيجة استيراد نسخة ناجح. الاستيراد نفسه التزام واحد:
+/// إما تمّ كله أو لم يتم ورُمي [BackupException] برسالة تصف
+/// ما حدث فعلًا. [postCommitWarning] يعني أن البيانات
+/// والإعدادات استُبدلت وحُفظت، لكن أثرًا لاحقًا (إعادة
+/// جدولة التذكيرات أو إلغاء إشعارات معروضة) تعذّر، فلا
+/// يجوز عرض الاستيراد كأنه فشل.
+class BackupRestoreOutcome {
+  const BackupRestoreOutcome({this.postCommitWarning = false});
+
+  final bool postCommitWarning;
+}
+
 /// حالة التطبيق: الإعدادات المحفوظة ومواقيت الشهر الحالي.
 /// إطار خفيف مقصودًا (ChangeNotifier) بدل مكتبة إدارة حالة ثقيلة.
 class AppState extends ChangeNotifier {
@@ -53,8 +65,10 @@ class AppState extends ChangeNotifier {
     SunnahRepository? sunnahRepository,
     AppSettings? initialSettings,
     NotificationService? notificationService,
+    PreferencesStore? preferencesStore,
     this._onboardingCompleted = true,
   }) : _repository = repository ?? PrayerRepository(),
+       _preferences = preferencesStore ?? const PreferencesStore(),
        _settings = initialSettings ?? const AppSettings(),
        notifications = notificationService ?? NotificationService(),
        _repositories = RepositoryBundle(
@@ -95,7 +109,7 @@ class AppState extends ChangeNotifier {
 
   final PrayerRepository _repository;
   final RepositoryBundle _repositories;
-  final PreferencesStore _preferences = const PreferencesStore();
+  final PreferencesStore _preferences;
   late final PrayerScheduleCache _scheduleCache;
   late final BackupCoordinator _backupCoordinator;
   late final ReminderCoordinator _reminderCoordinator;
@@ -427,43 +441,165 @@ class AppState extends ChangeNotifier {
   /// إجراءات الإشعارات المنتظرة تُطبَّق أولًا حتى لا تضيع من النسخة.
   Future<IwanBackup> buildBackup() => _backupCoordinator.build(_settings);
 
-  /// استيراد نسخة مُتحقق منها: استبدال كامل لبيانات المستخدم
-  /// الحالية (لا دمج). التحقق الكامل يحدث في [IwanBackup.decode]
-  /// قبل الوصول هنا، والاستبدال في معاملة واحدة، فلا حالة
-  /// نصف مستوردة. الإعدادات تُطبَّق بعد البيانات وتعيد الجدولة
-  /// والودجت من الحالة الجديدة.
-  Future<void> restoreBackup(IwanBackup backup) async {
-    await _backupCoordinator.replaceAll(backup);
-    // رسالة فوائت معلّقة تخص البيانات المستبدَلة، فلا تظهر
-    // بعد الاستيراد بعدد لا يطابق السجل الجديد.
-    if (_autoQadaCatchUpNoticeCount != 0) {
-      _autoQadaCatchUpNoticeCount = 0;
-      await _preferences.saveAutoQadaCatchUpNoticeCount(0);
+  /// استيراد نسخة: استبدال كامل لبيانات المستخدم الحالية
+  /// وإعداداتها (لا دمج)، بذرية قدر الإمكان عبر مخزنين لا
+  /// معاملة مشتركة بينهما (قاعدة Drift وتفضيلات المنصة):
+  ///
+  /// ١. تحقق كامل من النسخة قبل أي كتابة، بفكّ صورتها
+  ///    المُصدَّرة نفسها حتى لو بُنيت برمجيًا لا من ملف.
+  /// ٢. لقطات للتعويض: البيانات الحالية، وقيم التفضيلات
+  ///    الخام، وقائمة إجراءات الإشعارات المنتظرة. لا تُطبَّق
+  ///    الإجراءات المنتظرة على البيانات القديمة قبل استبدالها.
+  /// ٣. كتابة التفضيلات أولًا (إعدادات النسخة وعلم الإعداد
+  ///    ومسح قائمة الانتظار) مفحوصة بقراءة تحقق؛ فشلها قبل
+  ///    لمس القاعدة أصلًا، ويُعوَّض باسترجاع اللقطات.
+  /// ٤. استبدال البيانات في معاملة قاعدة واحدة؛ فشله تراجع
+  ///    كامل، ثم تُعوَّض التفضيلات من لقطتها. مع مستودعات
+  ///    محقونة لا معاملة، فيُسترجع لقطة البيانات أيضًا.
+  /// ٥. بعد الالتزام فقط تتحدث الحالة في الذاكرة، وآثار ما
+  ///    بعد الالتزام (إعادة الجدولة وإلغاء الإشعارات) فشلها
+  ///    تحذير في النتيجة لا فشل استيراد.
+  ///
+  /// حدّ صريح: موت العملية بين كتابة التفضيلات والتزام
+  /// معاملة القاعدة يترك إعدادات النسخة على بيانات قديمة
+  /// (البيانات نفسها سليمة، وإعادة الاستيراد تصلح الحال)،
+  /// وكتابة التفضيلات إلى القرص غير متزامنة في المنصة فلا
+  /// ضمان بقائها إن ماتت العملية فور الالتزام. لا توجد
+  /// معاملة واحدة عبر المخزنين في هذه المنصة.
+  ///
+  /// يرمي [BackupException] برسالة تصف ما حدث فعلًا: «لم
+  /// تتغير بياناتك» لا تُقال إلا بعد تعويض مُتحقق منه.
+  Future<BackupRestoreOutcome> restoreBackup(IwanBackup backup) async {
+    const unchangedMessage = 'تعذّر استيراد النسخة، ولم تتغير بياناتك.';
+    // ١. تحقق كامل قبل أي كتابة.
+    final IwanBackup validated;
+    try {
+      validated = IwanBackup.decode(backup.encode());
+    } on BackupException {
+      rethrow;
+    } catch (e, stack) {
+      logAppError('التحقق من النسخة قبل الاستيراد', e, stack);
+      throw const BackupException('ملف النسخة تالف، فلم نستورده.');
     }
-    if (_autoQadaCatchUpDeferredCount != 0) {
-      _autoQadaCatchUpDeferredCount = 0;
-      _autoQadaCatchUpDeferredSince = null;
-      await _preferences.saveAutoQadaCatchUpDeferred(count: 0, since: null);
+    // ٢. لقطات التعويض (قراءات فقط).
+    final IwanBackup snapshot;
+    final PreferencesSnapshot preferencesSnapshot;
+    final List<String>? pendingSnapshot;
+    try {
+      snapshot = await _backupCoordinator.build(_settings, drainPending: false);
+      preferencesSnapshot = await _preferences.snapshotForRestore();
+      pendingSnapshot = await snapshotPendingPrayerActions();
+    } catch (e, stack) {
+      logAppError('لقطة ما قبل استيراد النسخة', e, stack);
+      throw const BackupException(unchangedMessage);
     }
-    await loadRecords();
-    await loadQada();
-    await loadWorship();
-    await loadWird();
-    await loadSunnah();
-    if (!_onboardingCompleted) {
-      _onboardingCompleted = true;
-      _preferences.persistOnboardingCompleted();
+    Future<bool> compensatePreferences() async {
+      var restored = true;
+      try {
+        restored = await _preferences.restoreSnapshot(preferencesSnapshot);
+      } catch (e, stack) {
+        logAppError('تعويض التفضيلات بعد فشل الاستيراد', e, stack);
+        restored = false;
+      }
+      try {
+        restored =
+            await restorePendingPrayerActions(pendingSnapshot) && restored;
+      } catch (e, stack) {
+        logAppError('تعويض إجراءات الإشعارات بعد فشل الاستيراد', e, stack);
+        restored = false;
+      }
+      return restored;
     }
-    await updateSettings(backup.settings);
-    // إشعارات معروضة لصلوات صارت مسجلة في النسخة المستوردة.
-    final now = DateTime.now();
-    for (final day in [now, now.subtract(const Duration(days: 1))]) {
-      for (final prayer in PrayerId.obligatory) {
-        if (recordFor(day, prayer)?.prayed ?? false) {
-          await notifications.cancelPrayer(dateKeyOf(day), prayer);
+
+    // ٣. التفضيلات أولًا، مفحوصة؛ القاعدة لم تُلمس بعد.
+    var preferencesWritten = false;
+    try {
+      preferencesWritten = await _preferences.writeRestorePreferences(
+        validated.settings,
+      );
+      if (preferencesWritten) {
+        preferencesWritten = await clearPendingPrayerActions();
+      }
+    } catch (e, stack) {
+      logAppError('كتابة تفضيلات النسخة المستوردة', e, stack);
+      preferencesWritten = false;
+    }
+    if (!preferencesWritten) {
+      final restored = await compensatePreferences();
+      throw BackupException(
+        restored
+            ? unchangedMessage
+            : 'تعذّر استيراد النسخة. بياناتك كما هي، لكن قد '
+                  'تكون بعض الإعدادات تغيّرت؛ راجع إعداداتك.',
+      );
+    }
+    // ٤. البيانات في معاملة واحدة.
+    try {
+      await _backupCoordinator.replaceData(validated);
+    } catch (e, stack) {
+      logAppError('استبدال البيانات عند استيراد النسخة', e, stack);
+      // المعاملة تراجعت كاملة؛ بلا معاملة نسترجع اللقطة.
+      var dataRestored = _backupCoordinator.replacesAtomically;
+      if (!dataRestored) {
+        try {
+          await _backupCoordinator.replaceData(snapshot);
+          dataRestored = true;
+        } catch (e2, stack2) {
+          logAppError('استرجاع لقطة البيانات بعد فشل الاستيراد', e2, stack2);
         }
       }
+      final preferencesRestored = await compensatePreferences();
+      throw BackupException(
+        dataRestored && preferencesRestored
+            ? unchangedMessage
+            : 'تعذّر إكمال الاستيراد، وقد تكون بعض البيانات أو '
+                  'الإعدادات تغيّرت. تحقق منها، وإن كان لديك '
+                  'نسخة سابقة فاستوردها.',
+      );
     }
+    // ٥. نقطة الالتزام: الحالة في الذاكرة تتبع المخزنين.
+    final needsRefetch =
+        validated.settings.source != _settings.source ||
+        validated.settings.apiCacheSignature != _settings.apiCacheSignature ||
+        validated.settings.adjustments.toString() !=
+            _settings.adjustments.toString();
+    _settings = validated.settings;
+    _onboardingCompleted = true;
+    // رسالة فوائت معلّقة تخص البيانات المستبدَلة، فلا تظهر
+    // بعد الاستيراد بعدد لا يطابق السجل الجديد.
+    _autoQadaCatchUpNoticeCount = 0;
+    _autoQadaCatchUpDeferredCount = 0;
+    _autoQadaCatchUpDeferredSince = null;
+    notifyListeners();
+    var postCommitWarning = false;
+    try {
+      await _preferences.saveAutoQadaCatchUpNoticeCount(0);
+      await _preferences.saveAutoQadaCatchUpDeferred(count: 0, since: null);
+      await loadRecords();
+      await loadQada();
+      await loadWorship();
+      await loadWird();
+      await loadSunnah();
+      if (needsRefetch) {
+        await refresh();
+      } else {
+        await rescheduleReminders();
+      }
+      // إشعارات معروضة لصلوات صارت مسجلة في النسخة المستوردة.
+      final now = DateTime.now();
+      for (final day in [now, now.subtract(const Duration(days: 1))]) {
+        for (final prayer in PrayerId.obligatory) {
+          if (recordFor(day, prayer)?.prayed ?? false) {
+            await notifications.cancelPrayer(dateKeyOf(day), prayer);
+          }
+        }
+      }
+    } catch (e, stack) {
+      // الاستيراد تمّ وحُفظ؛ فشل أثر لاحق لا ينقضه.
+      logAppError('آثار ما بعد استيراد النسخة', e, stack);
+      postCommitWarning = true;
+    }
+    return BackupRestoreOutcome(postCommitWarning: postCommitWarning);
   }
 
   /// هل المواقيت المعروضة حاليًا بديل محلي لتعذّر API؟

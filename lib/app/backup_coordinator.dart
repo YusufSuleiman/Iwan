@@ -13,10 +13,27 @@ class BackupCoordinator {
 
   final RepositoryBundle repositories;
 
-  /// بناء نسخة كاملة؛ إجراءات الإشعارات المنتظرة تُطبَّق أولًا
-  /// حتى لا تضيع من النسخة.
-  Future<IwanBackup> build(AppSettings settings) async {
-    await drainPendingPrayerActions(repositories.records);
+  /// هل يستبدل [replaceData] البيانات في معاملة واحدة؟
+  /// في التشغيل الحقيقي نعم (قاعدة Drift مشتركة)، ففشله
+  /// يعني تراجعًا كاملًا لا يحتاج تعويضًا. مع مستودعات محقونة
+  /// الاستبدال متسلسل، وفشله في المنتصف يحتاج استرجاع لقطة.
+  bool get replacesAtomically => repositories.database != null;
+
+  /// بناء نسخة كاملة من البيانات الحالية.
+  ///
+  /// عند التصدير ([drainPending] مفعّلة) تُطبَّق إجراءات
+  /// الإشعارات المنتظرة أولًا حتى لا تضيع من النسخة. أما لقطة
+  /// ما قبل الاستيراد فتُبنى دون تطبيقها: القائمة تُحفظ
+  /// وتُسترجع كما هي عند فشل الاستيراد، وتُمسح عند نجاحه،
+  /// فلا تُطبَّق على بيانات قديمة ستُستبدل ولا تُبعث فوق
+  /// البيانات المستوردة.
+  Future<IwanBackup> build(
+    AppSettings settings, {
+    bool drainPending = true,
+  }) async {
+    if (drainPending) {
+      await drainPendingPrayerActions(repositories.records);
+    }
     final records = await repositories.records.recordsBetween(
       '0000-01-01',
       '9999-12-31',
@@ -33,13 +50,11 @@ class BackupCoordinator {
     );
   }
 
-  /// استبدال كامل لبيانات المستخدم، لا دمج.
-  ///
-  /// إجراءات إشعارات قديمة تُطبَّق على البيانات الحالية أولًا ثم
-  /// تُمسح حتى لا تُبعث فوق البيانات المستوردة. التحقق الكامل
-  /// من النسخة يحدث قبل الوصول هنا.
-  Future<void> replaceAll(IwanBackup backup) async {
-    await drainPendingPrayerActions(repositories.records);
+  /// استبدال كامل لبيانات المستخدم، لا دمج، ودون أي أثر
+  /// جانبي آخر: لا تطبيق لإجراءات منتظرة ولا مسّ للإعدادات.
+  /// التحقق الكامل من النسخة ولقطة التعويض وترتيب الكتابة
+  /// عبر المخزنين مسؤولية المستدعي.
+  Future<void> replaceData(IwanBackup backup) async {
     final database = repositories.database;
     if (database != null) {
       await database.replaceAllData(

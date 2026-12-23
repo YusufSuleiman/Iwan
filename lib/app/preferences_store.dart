@@ -33,6 +33,15 @@ typedef StoredPreferences = ({
   DateTime? autoQadaCatchUpDeferredSince,
 });
 
+/// لقطة خام لقيم التفضيلات التي يمسّها استيراد نسخة
+/// احتياطية، لاسترجاعها حرفيًا عند تعويض استيراد فاشل.
+/// null يعني غياب المفتاح أصلًا، فيُحذف عند الاسترجاع
+/// بدل كتابة قيمة مخترعة.
+typedef PreferencesSnapshot = ({
+  String? settingsJson,
+  bool? onboardingCompleted,
+});
+
 /// حدود التخزين الخفيف للتطبيق.
 ///
 /// يملك هذا المكوّن مفاتيح [SharedPreferences] وصيغ JSON الخاصة
@@ -231,4 +240,80 @@ class PreferencesStore {
     (prefs) =>
         prefs.setString(_hadithRotationKey, jsonEncode(rotation.toJson())),
   );
+
+  /// لقطة خام قبل استيراد نسخة. لا إعادة تحميل من القرص:
+  /// هذه الـisolate وحدها تكتب الإعدادات وعلم الإعداد،
+  /// وذاكرتها أحدث مما قد يكون لم يُفلش إلى القرص بعد.
+  Future<PreferencesSnapshot> snapshotForRestore() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      settingsJson: prefs.getString(_settingsKey),
+      onboardingCompleted: prefs.getBool(_onboardingKey),
+    );
+  }
+
+  /// كتابة إعدادات النسخة المستوردة وعلم إتمام الإعداد مع
+  /// فحص نتيجة المنصة وقراءة تحقق لكل قيمة. يعيد false عند
+  /// أي فشل، وقد يكون بعضها كُتب فعلًا؛ التعويض عندها
+  /// بـ[restoreSnapshot] مسؤولية المستدعي.
+  Future<bool> writeRestorePreferences(AppSettings settings) async {
+    final settingsJson = jsonEncode(settings.toJson());
+    final settingsOk = await _saveChecked(
+      'حفظ إعدادات النسخة المستوردة',
+      (prefs) => prefs.setString(_settingsKey, settingsJson),
+      (prefs) => prefs.getString(_settingsKey) == settingsJson,
+    );
+    final onboardingOk = await _saveChecked(
+      'حفظ علم إتمام الإعداد',
+      (prefs) => prefs.setBool(_onboardingKey, true),
+      (prefs) => prefs.getBool(_onboardingKey) == true,
+    );
+    return settingsOk && onboardingOk;
+  }
+
+  /// استرجاع لقطة [snapshotForRestore] حرفيًا (حذف ما كان
+  /// غائبًا)، مع فحص كل قيمة. يعيد true إن عاد كل شيء.
+  Future<bool> restoreSnapshot(PreferencesSnapshot snapshot) async {
+    final settingsJson = snapshot.settingsJson;
+    final settingsOk = await _saveChecked(
+      'استرجاع الإعدادات السابقة',
+      (prefs) => settingsJson == null
+          ? prefs.remove(_settingsKey)
+          : prefs.setString(_settingsKey, settingsJson),
+      (prefs) => prefs.getString(_settingsKey) == settingsJson,
+    );
+    final onboarding = snapshot.onboardingCompleted;
+    final onboardingOk = await _saveChecked(
+      'استرجاع علم إتمام الإعداد السابق',
+      (prefs) => onboarding == null
+          ? prefs.remove(_onboardingKey)
+          : prefs.setBool(_onboardingKey, onboarding),
+      (prefs) => prefs.getBool(_onboardingKey) == onboarding,
+    );
+    return settingsOk && onboardingOk;
+  }
+
+  /// كتابة لا تُعدّ ناجحة إلا بنجاح المنصة وبقراءة تحقق
+  /// تطابق المطلوب؛ فشل أيهما يُسجَّل ويعيد false.
+  Future<bool> _saveChecked(
+    String what,
+    Future<bool> Function(SharedPreferences prefs) write,
+    bool Function(SharedPreferences prefs) verify,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!await write(prefs)) {
+        logAppError(what, StateError('رفضت المنصة الكتابة (false)'));
+        return false;
+      }
+      if (!verify(prefs)) {
+        logAppError(what, StateError('قراءة التحقق لا تطابق المكتوب'));
+        return false;
+      }
+      return true;
+    } catch (e, stack) {
+      logAppError(what, e, stack);
+      return false;
+    }
+  }
 }

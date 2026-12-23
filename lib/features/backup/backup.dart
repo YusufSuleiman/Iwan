@@ -4,7 +4,11 @@
 //
 // الصيغة مُصدَّرة برقم إصدار، والتحقق عند الاستيراد صارم وكامل
 // قبل لمس أي بيانات حالية: ملف تالف أو من إصدار أحدث يُرفض
-// برسالة عربية واضحة ولا يضيع شيء. الأوقات لحظات epoch
+// برسالة عربية واضحة ولا يضيع شيء. التحقق دلالي أيضًا لا
+// حدودي فقط: قيم متناقضة داخل الحدود (محتوى بعد لحظة
+// التصدير، مفتاح مصدر لا يطابق أصله، فترة لا تطابق يومها)
+// تُرفض، بهامش يومين لاختلاف المنطقة الزمنية والساعة حتى
+// لا تُرفض نسخة شرعية قديمة. الأوقات لحظات epoch
 // بالمللي ثانية (لا تتأثر بالمنطقة الزمنية)، ومفاتيح الأيام
 // تبقى كما سُجّلت محليًا.
 //
@@ -27,8 +31,35 @@ const backupFormatVersion = 1;
 /// علامة صيغة ملف النسخة (العادية والمشفرة على حد سواء).
 const backupFormatMarker = 'iwan-backup';
 
-/// حد أقصى لحجم ملف الاستيراد (بيانات سنوات طويلة أصغر بكثير).
+/// حد أقصى لحجم ملف الاستيراد بالبايتات (بيانات سنوات طويلة
+/// أصغر بكثير). يوافقه حدّ منتقي الملفات الأصلي في أندرويد،
+/// ويُفرض عند التصدير أيضًا حتى لا تُحفظ نسخة لا تُستورد.
 const maxBackupBytes = 20 * 1024 * 1024;
+
+/// حجم محتوى نسخة بالبايتات كما سيُحفظ في الملف (UTF-8)،
+/// لا بعدد الحروف: الحرف العربي بايتان.
+int backupContentBytes(String content) => utf8.encode(content).length;
+
+/// يرفض محتوى نسخة يتجاوز حد الاستيراد قبل حفظه، حتى لا
+/// يكتشف المستخدم عند الاستيراد أن نسخته لا تُفتح.
+void ensureBackupWithinImportLimit(
+  String content, {
+  int limit = maxBackupBytes,
+  String? message,
+}) {
+  if (backupContentBytes(content) > limit) {
+    throw BackupException(
+      message ??
+          'حجم بياناتك يتجاوز أكبر حجم يقبله الاستيراد، '
+              'فلم نحفظ نسخة لا يمكن استيرادها لاحقًا.',
+    );
+  }
+}
+
+/// هل يتجاوز محتوى وارد حد الاستيراد بالبايتات؟ عدّ الحروف
+/// أولًا رفض سريع: بايتات UTF-8 لا تقل عن عدد وحدات UTF-16.
+bool _exceedsImportLimit(String raw) =>
+    raw.length > maxBackupBytes || backupContentBytes(raw) > maxBackupBytes;
 
 // حدود معقولة لقيم ملف وارد: التطبيق نفسه لا ينتج ما يجاوزها،
 // فما جاوزها ملف معبث به يُرفض بدل استيراد أرقام مستحيلة.
@@ -150,7 +181,7 @@ class IwanBackup {
   /// برسالة عربية عند أي خلل، دون أي أثر جانبي.
   static IwanBackup decode(String rawInput) {
     final raw = stripBackupBom(rawInput);
-    if (raw.length > maxBackupBytes) {
+    if (_exceedsImportLimit(raw)) {
       throw const BackupException('ملف النسخة كبير جدًا، فلم نستورده.');
     }
     final Object? decoded;
@@ -195,6 +226,20 @@ class IwanBackup {
   static IwanBackup _decodeV1(Map<String, dynamic> json) {
     final exportedAt = DateTime.tryParse(json['exportedAt'] as String? ?? '');
     if (exportedAt == null) throw const _Corrupt();
+    // تاريخ التصدير مرساة الاتساق الدلالي كله: محتوى النسخة
+    // لا يمكن أن يسبق وجود التطبيق ولا أن يأتي بعد لحظة
+    // تصديره. هامش يومين يغطي اختلاف المنطقة الزمنية بين
+    // هاتف التصدير وهاتف الاستيراد وانحراف ساعة بسيطًا،
+    // وما جاوزه ملف معبث به أو ساعة هاتف خاطئة خطأً فادحًا.
+    if (exportedAt.year < 2000 || exportedAt.year > 2100) {
+      throw const _Corrupt();
+    }
+    if (exportedAt.isAfter(DateTime.now().add(_clockSlack))) {
+      throw const BackupException(
+        'تاريخ إنشاء النسخة في المستقبل؛ تحقق من تاريخ هذا '
+        'الهاتف ثم حاول مرة أخرى.',
+      );
+    }
 
     final rawSettings = json['settings'];
     if (rawSettings is! Map<String, dynamic>) throw const _Corrupt();
@@ -210,8 +255,11 @@ class IwanBackup {
     final settings = AppSettings.fromJson(rawSettings);
     final lat = settings.latitude;
     final lng = settings.longitude;
-    if ((lat != null && (lat < -90 || lat > 90)) ||
-        (lng != null && (lng < -180 || lng > 180))) {
+    // الإحداثيات زوج واحد في التطبيق دائمًا (GPS أو مدينة)،
+    // فنصف زوج أو قيمة غير منتهية ملف معبث به.
+    if ((lat == null) != (lng == null) ||
+        (lat != null && (!lat.isFinite || lat < -90 || lat > 90)) ||
+        (lng != null && (!lng.isFinite || lng < -180 || lng > 180))) {
       throw const _Corrupt();
     }
 
@@ -221,16 +269,35 @@ class IwanBackup {
       final dateKey = _dateKey(entry['dateKey']);
       final prayer = _obligatoryPrayer(entry['prayer']);
       if (!seenRecords.add('$dateKey/${prayer.name}')) throw const _Corrupt();
+      final prayed = _bool(entry['prayed']);
+      final scheduledAt = _moment(entry['scheduledAtMs']);
+      final prayedAt = entry['prayedAtMs'] == null
+          ? null
+          : _moment(entry['prayedAtMs']);
+      final mosque = _bool(entry['mosque']);
+      // اتساق السجل مع يومه ومع لحظة التصدير كما ينتجه
+      // التطبيق: لا تسجيل ليوم قادم، ووقتا الأذان والأداء
+      // حول يوم السجل (عشاء بعد منتصف الليل في خطوط عرض
+      // عالية، وتسجيل من إشعار في صباح اليوم التالي، واختلاف
+      // منطقة زمنية)، وغير المؤدّاة لا وقت أداء لها ولا مسجد.
+      // عشاء الليلة المجدولة بعد لحظة تصدير صباحية مشروعة
+      // ضمن الهامش.
+      _requireDateKeyNotAfterExport(dateKey, exportedAt);
+      _requireMomentNearDateKey(scheduledAt, dateKey);
+      _requireNotAfterExport(scheduledAt, exportedAt);
+      if (!prayed && (prayedAt != null || mosque)) throw const _Corrupt();
+      if (prayedAt != null) {
+        _requireMomentNearDateKey(prayedAt, dateKey);
+        _requireNotAfterExport(prayedAt, exportedAt);
+      }
       records.add(
         PrayerRecord(
           dateKey: dateKey,
           prayer: prayer,
-          prayed: _bool(entry['prayed']),
-          scheduledAt: _moment(entry['scheduledAtMs']),
-          prayedAt: entry['prayedAtMs'] == null
-              ? null
-              : _moment(entry['prayedAtMs']),
-          mosque: _bool(entry['mosque']),
+          prayed: prayed,
+          scheduledAt: scheduledAt,
+          prayedAt: prayedAt,
+          mosque: mosque,
         ),
       );
     }
@@ -249,12 +316,16 @@ class IwanBackup {
           delta.abs() > _maxMovementDelta) {
         throw const _Corrupt();
       }
-      // اتساق الإشارة مع النوع كما ينتجه التطبيق دائمًا.
+      // اتساق الإشارة مع النوع كما ينتجه التطبيق دائمًا،
+      // والقضاء خصم صلاة واحدة في كل مرة لا مقدارًا حرًا.
       if (((type == QadaMovementType.add || type == QadaMovementType.autoAdd) &&
               delta < 0) ||
-          (type == QadaMovementType.deduct && delta > 0)) {
+          (type == QadaMovementType.deduct && delta != -1)) {
         throw const _Corrupt();
       }
+      final prayer = _obligatoryPrayer(entry['prayer']);
+      final createdAt = _moment(entry['createdAtMs']);
+      _requireNotAfterExport(createdAt, exportedAt);
       final id = entry['id'];
       if (id != null &&
           (id is! int || id < 1 || id > _maxMovementId || !seenIds.add(id))) {
@@ -277,26 +348,60 @@ class IwanBackup {
               !seenSourceKeys.add(sourceKey))) {
         throw const _Corrupt();
       }
-      // الإضافة التلقائية كما ينتجها التطبيق دائمًا: صلاة واحدة
-      // بتاريخها الأصلي ومفتاح مصدر يمنع ازدواجها؛ غير ذلك
-      // ملف معبث به قد يبعث إضافات لا يمكن التراجع عنها.
-      if (type == QadaMovementType.autoAdd &&
-          (delta != 1 || originDateKey == null || sourceKey == null)) {
-        throw const _Corrupt();
+      // الأصل ومفتاح المصدر لا يظهران إلا في الإضافة التلقائية
+      // وتراجعها، وبصيغة واحدة ينتجها التطبيق: المفتاح مشتق
+      // من الأصل والصلاة نفسيهما، فمفتاح لا يطابق حقليه ملف
+      // معبث به قد يبعث إضافات لا يمكن التراجع عنها أو يمنع
+      // إضافات مشروعة لاحقًا. الإدخال اليدوي المجمل بلا أصل.
+      switch (type) {
+        case QadaMovementType.add || QadaMovementType.deduct:
+          if (originDateKey != null || sourceKey != null) {
+            throw const _Corrupt();
+          }
+        case QadaMovementType.autoAdd:
+          if (delta != 1 ||
+              originDateKey == null ||
+              sourceKey is! String ||
+              _autoAddReaddIndex(sourceKey, originDateKey, prayer) == null) {
+            throw const _Corrupt();
+          }
+        case QadaMovementType.adjust:
+          // تعديل يدوي بلا أصل ومفتاح، أو تراجع عن إضافة
+          // تلقائية بهما معًا وبمقدار سالب واحد؛ نصف الصورة
+          // لا ينتجه التطبيق. مرجع التراجع يُفحص بعد جمع
+          // الحركات كلها في _validateUndoReferences.
+          if ((originDateKey == null) != (sourceKey == null) ||
+              (originDateKey != null &&
+                  (delta != -1 ||
+                      sourceKey is! String ||
+                      _undoTargetId(sourceKey, originDateKey, prayer) ==
+                          null))) {
+            throw const _Corrupt();
+          }
+      }
+      if (originDateKey != null) {
+        // الأصل صلاة فاتت قبل إنشاء الحركة أو في يومها؛
+        // أصل قديم جدًا مشروع (تسجيل صريح ليوم سابق بعيد)،
+        // أما أصل بعد الإنشاء أو بعد التصدير فمتناقض.
+        _requireDateKeyNotAfterExport(originDateKey, exportedAt);
+        if (_dayGap(createdAt, _dateOfKey(originDateKey)) > _slackDays) {
+          throw const _Corrupt();
+        }
       }
       movements.add(
         QadaMovement(
           id: id as int?,
           type: type,
-          prayer: _obligatoryPrayer(entry['prayer']),
+          prayer: prayer,
           delta: delta,
-          createdAt: _moment(entry['createdAtMs']),
+          createdAt: createdAt,
           note: note as String?,
           originDateKey: originDateKey,
           sourceKey: sourceKey as String?,
         ),
       );
     }
+    _validateMovementReferences(movements);
     // معرفات مختلطة (بعضها null وبعضها رقم) قد تصطدم عند
     // الإدخال: الترقيم التلقائي في SQLite قد يعطي حركة بلا
     // معرف رقمًا تحمله حركة لاحقة فيفشل الاستيراد كله.
@@ -333,17 +438,33 @@ class IwanBackup {
           .firstOrNull;
       final periodKey = entry['periodKey'];
       if (type == null || periodKey is! String) throw const _Corrupt();
-      _validatePeriodKey(type, periodKey);
+      final period = _validatePeriodKey(type, periodKey);
       if (!seenCheckIns.add('${type.name}/$periodKey')) {
+        throw const _Corrupt();
+      }
+      final dateKey = _dateKey(entry['dateKey']);
+      final recordedAt = _moment(entry['recordedAtMs']);
+      // التسجيل يقع داخل فترته (بهامش منتصف الليل والمنطقة
+      // الزمنية) ولحظته حول يومه، فلا فترة قادمة ولا يوم
+      // بعيد عن فترته. مفتاح صيام يومه هو يوم التسجيل نفسه.
+      _requireDateKeyNotAfterExport(dateKey, exportedAt);
+      _requireNotAfterExport(recordedAt, exportedAt);
+      _requireMomentNearDateKey(recordedAt, dateKey);
+      final day = _dateOfKey(dateKey);
+      if (_dayGap(period.start, day) < -_slackDays ||
+          _dayGap(day, period.end) < -_slackDays) {
+        throw const _Corrupt();
+      }
+      if (type == WorshipType.fasting && periodKey != 'fasting:day:$dateKey') {
         throw const _Corrupt();
       }
       checkIns.add(
         WorshipCheckIn(
           type: type,
           periodKey: periodKey,
-          dateKey: _dateKey(entry['dateKey']),
+          dateKey: dateKey,
           done: _bool(entry['done']),
-          recordedAt: _moment(entry['recordedAtMs']),
+          recordedAt: recordedAt,
         ),
       );
     }
@@ -365,12 +486,16 @@ class IwanBackup {
           completed > 100000) {
         throw const _Corrupt();
       }
+      final khatmaStartedAt = rawWird['khatmaStartedAtMs'] == null
+          ? null
+          : _moment(rawWird['khatmaStartedAtMs']);
+      if (khatmaStartedAt != null) {
+        _requireNotAfterExport(khatmaStartedAt, exportedAt);
+      }
       wirdState = WirdState(
         nextPage: nextPage,
         completedKhatmas: completed,
-        khatmaStartedAt: rawWird['khatmaStartedAtMs'] == null
-            ? null
-            : _moment(rawWird['khatmaStartedAtMs']),
+        khatmaStartedAt: khatmaStartedAt,
       );
       final seenDays = <String>{};
       for (final entry in _list(rawWird, 'entries')) {
@@ -382,12 +507,12 @@ class IwanBackup {
             !seenDays.add(dateKey)) {
           throw const _Corrupt();
         }
+        final recordedAt = _moment(entry['recordedAtMs']);
+        _requireDateKeyNotAfterExport(dateKey, exportedAt);
+        _requireNotAfterExport(recordedAt, exportedAt);
+        _requireMomentNearDateKey(recordedAt, dateKey);
         wirdEntries.add(
-          WirdDayEntry(
-            dateKey: dateKey,
-            pages: pages,
-            recordedAt: _moment(entry['recordedAtMs']),
-          ),
+          WirdDayEntry(dateKey: dateKey, pages: pages, recordedAt: recordedAt),
         );
       }
     }
@@ -406,12 +531,16 @@ class IwanBackup {
         if (item == null || !seenSunnah.add('$dateKey/${item.name}')) {
           throw const _Corrupt();
         }
+        final recordedAt = _moment(entry['recordedAtMs']);
+        _requireDateKeyNotAfterExport(dateKey, exportedAt);
+        _requireNotAfterExport(recordedAt, exportedAt);
+        _requireMomentNearDateKey(recordedAt, dateKey);
         sunnahCheckIns.add(
           SunnahCheckIn(
             dateKey: dateKey,
             item: item,
             done: _bool(entry['done']),
-            recordedAt: _moment(entry['recordedAtMs']),
+            recordedAt: recordedAt,
           ),
         );
       }
@@ -473,22 +602,184 @@ class IwanBackup {
     return moment;
   }
 
-  static void _validatePeriodKey(WorshipType type, String periodKey) {
+  /// هامش الاتساق الزمني بالأيام: اختلاف المنطقة الزمنية بين
+  /// هاتفي التصدير والاستيراد (حتى يوم كامل تقريبًا) وتسجيل
+  /// حول منتصف الليل وانحراف ساعة بسيط، دون قبول تناقضات
+  /// بأسابيع أو سنوات.
+  static const _slackDays = 2;
+  static const _clockSlack = Duration(days: _slackDays);
+
+  static DateTime _dateOfKey(String dateKey) {
+    final parts = dateKey.split('-');
+    return DateTime(
+      int.parse(parts[0]),
+      int.parse(parts[1]),
+      int.parse(parts[2]),
+    );
+  }
+
+  /// فرق الأيام التقويمية من يوم [from] إلى يوم [to] بعلامته،
+  /// بلا أثر لوقت اليوم أو التوقيت الصيفي.
+  static int _dayGap(DateTime from, DateTime to) {
+    final a = from.toLocal();
+    final b = to.toLocal();
+    return DateTime.utc(
+      b.year,
+      b.month,
+      b.day,
+    ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+  }
+
+  /// لحظة لا تأتي بعد لحظة التصدير إلا ضمن الهامش.
+  static void _requireNotAfterExport(DateTime moment, DateTime exportedAt) {
+    if (moment.isAfter(exportedAt.add(_clockSlack))) {
+      throw const _Corrupt();
+    }
+  }
+
+  /// يوم مسجل لا يأتي بعد يوم التصدير إلا ضمن الهامش.
+  static void _requireDateKeyNotAfterExport(
+    String dateKey,
+    DateTime exportedAt,
+  ) {
+    if (_dayGap(exportedAt, _dateOfKey(dateKey)) > _slackDays) {
+      throw const _Corrupt();
+    }
+  }
+
+  /// لحظة حول يومها المسجل ضمن الهامش في الاتجاهين.
+  static void _requireMomentNearDateKey(DateTime moment, String dateKey) {
+    if (_dayGap(_dateOfKey(dateKey), moment).abs() > _slackDays) {
+      throw const _Corrupt();
+    }
+  }
+
+  /// رقم إعادة الإضافة في مفتاح مصدر إضافة تلقائية مطابق
+  /// لأصلها وصلاتها: صفر للمفتاح الأساسي، ورقم موجب لصيغة
+  /// إعادة الإضافة بعد تراجع، وnull لما لا ينتجه التطبيق.
+  static int? _autoAddReaddIndex(
+    String sourceKey,
+    String originDateKey,
+    PrayerId prayer,
+  ) {
+    final base = 'auto:$originDateKey:${prayer.name}';
+    if (sourceKey == base) return 0;
+    final prefix = '$base:readd:';
+    if (!sourceKey.startsWith(prefix)) return null;
+    final rest = sourceKey.substring(prefix.length);
+    final index = int.tryParse(rest);
+    // الصيغة القانونية فقط: لا أصفار بادئة ولا إشارة ولا فراغات.
+    if (index == null || index < 1 || rest != '$index') return null;
+    return index;
+  }
+
+  /// معرف الإضافة التلقائية التي يتراجع عنها مفتاح مصدر،
+  /// إن كان بصيغة التراجع المطابقة لأصله وصلاته، وإلا null.
+  static int? _undoTargetId(
+    String sourceKey,
+    String originDateKey,
+    PrayerId prayer,
+  ) {
+    final marker = sourceKey.lastIndexOf(':undo:');
+    if (marker < 0) return null;
+    final targetKey = sourceKey.substring(0, marker);
+    if (_autoAddReaddIndex(targetKey, originDateKey, prayer) == null) {
+      return null;
+    }
+    final rest = sourceKey.substring(marker + ':undo:'.length);
+    final id = int.tryParse(rest);
+    if (id == null || id < 1 || id > _maxMovementId || rest != '$id') {
+      return null;
+    }
+    return id;
+  }
+
+  /// مراجع الحركات بعضها إلى بعض بعد جمعها: كل تراجع يشير
+  /// إلى إضافة تلقائية موجودة في النسخة نفسها بأصلها وصلاتها
+  /// ومفتاحها، ولا تراجعان عن إضافة واحدة، وإعادة الإضافة
+  /// رقمها لا يتجاوز ما تحمله إضافات أصلها الموجودة فعلًا
+  /// (الإضافات التلقائية لا تُحذف في التطبيق، فعددها لا
+  /// ينقص بعد إعادة إضافة مشروعة).
+  static void _validateMovementReferences(List<QadaMovement> movements) {
+    final byId = <int, QadaMovement>{
+      for (final movement in movements)
+        if (movement.id != null) movement.id!: movement,
+    };
+    final autoAddCounts = <String, int>{};
+    for (final movement in movements) {
+      if (!movement.isAutoAdd) continue;
+      final key = '${movement.originDateKey}/${movement.prayer.name}';
+      autoAddCounts[key] = (autoAddCounts[key] ?? 0) + 1;
+    }
+    final undoneIds = <int>{};
+    for (final movement in movements) {
+      final origin = movement.originDateKey;
+      final sourceKey = movement.sourceKey;
+      if (origin == null || sourceKey == null) continue;
+      if (movement.isAutoAdd) {
+        final readdIndex = _autoAddReaddIndex(
+          sourceKey,
+          origin,
+          movement.prayer,
+        )!;
+        final count = autoAddCounts['$origin/${movement.prayer.name}'] ?? 0;
+        if (readdIndex >= count) throw const _Corrupt();
+      } else {
+        // تراجع: فُحصت صيغته عند قراءته، وهنا مرجعه.
+        final targetId = _undoTargetId(sourceKey, origin, movement.prayer)!;
+        final target = byId[targetId];
+        if (target == null ||
+            !target.isAutoAdd ||
+            target.prayer != movement.prayer ||
+            target.originDateKey != origin ||
+            sourceKey != '${target.sourceKey}:undo:$targetId' ||
+            !undoneIds.add(targetId) ||
+            (movement.id != null && movement.id! <= targetId)) {
+          throw const _Corrupt();
+        }
+      }
+    }
+  }
+
+  /// حدود فترة عبادة من مفتاحها، مع فحص صيغته كما ينتجها
+  /// التطبيق: أسبوع صدقة يبدأ الاثنين دائمًا، وشهرها شهر
+  /// تقويمي، ويوم صيام يوم بعينه.
+  static ({DateTime start, DateTime end}) _validatePeriodKey(
+    WorshipType type,
+    String periodKey,
+  ) {
     switch (type) {
       case WorshipType.charity:
         if (periodKey.startsWith('charity:week:')) {
-          _dateKey(periodKey.substring('charity:week:'.length));
+          final start = _dateOfKey(
+            _dateKey(periodKey.substring('charity:week:'.length)),
+          );
+          if (start.weekday != DateTime.monday) throw const _Corrupt();
+          return (
+            start: start,
+            end: DateTime(start.year, start.month, start.day + 6),
+          );
         } else if (periodKey.startsWith('charity:month:')) {
           final rest = periodKey.substring('charity:month:'.length);
           if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(rest)) {
             throw const _Corrupt();
           }
+          final parts = rest.split('-');
+          final year = int.parse(parts[0]);
+          final month = int.parse(parts[1]);
+          return (
+            start: DateTime(year, month),
+            end: DateTime(year, month + 1, 0),
+          );
         } else {
           throw const _Corrupt();
         }
       case WorshipType.fasting:
         if (!periodKey.startsWith('fasting:day:')) throw const _Corrupt();
-        _dateKey(periodKey.substring('fasting:day:'.length));
+        final day = _dateOfKey(
+          _dateKey(periodKey.substring('fasting:day:'.length)),
+        );
+        return (start: day, end: day);
     }
   }
 }

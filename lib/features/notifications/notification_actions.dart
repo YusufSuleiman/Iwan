@@ -190,6 +190,64 @@ Future<int> drainPendingPrayerActions(RecordsRepository repository) async {
   }
 }
 
+/// لقطة قائمة الإجراءات المنتظرة قبل استيراد نسخة احتياطية،
+/// أو null إن غابت. إعادة التحميل أولًا لأن isolate الخلفية
+/// قد تكون كتبتها بعد تحميل هذه النسخة.
+Future<List<String>?> snapshotPendingPrayerActions() async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.reload();
+  final pending = prefs.getStringList(_pendingActionsKey);
+  return pending == null ? null : List.of(pending);
+}
+
+/// مسح قائمة الإجراءات المنتظرة مع فحص النتيجة: إجراءات
+/// البيانات القديمة لا يجوز أن تُبعث فوق بيانات مستوردة.
+/// يعيد false إن لم يثبت المسح بقراءة تحقق.
+Future<bool> clearPendingPrayerActions() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.remove(_pendingActionsKey)) {
+      logAppError(
+        'مسح إجراءات الإشعارات المنتظرة',
+        StateError('رفضت المنصة الكتابة (false)'),
+      );
+      return false;
+    }
+    return prefs.getStringList(_pendingActionsKey) == null;
+  } catch (e, stack) {
+    logAppError('مسح إجراءات الإشعارات المنتظرة', e, stack);
+    return false;
+  }
+}
+
+/// استرجاع لقطة [snapshotPendingPrayerActions] حرفيًا عند
+/// تعويض استيراد فاشل، مع فحص النتيجة بقراءة تحقق.
+Future<bool> restorePendingPrayerActions(List<String>? snapshot) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final written = snapshot == null
+        ? await prefs.remove(_pendingActionsKey)
+        : await prefs.setStringList(_pendingActionsKey, snapshot);
+    if (!written) {
+      logAppError(
+        'استرجاع إجراءات الإشعارات المنتظرة',
+        StateError('رفضت المنصة الكتابة (false)'),
+      );
+      return false;
+    }
+    final current = prefs.getStringList(_pendingActionsKey);
+    if (snapshot == null) return current == null;
+    if (current == null || current.length != snapshot.length) return false;
+    for (var i = 0; i < snapshot.length; i++) {
+      if (current[i] != snapshot[i]) return false;
+    }
+    return true;
+  } catch (e, stack) {
+    logAppError('استرجاع إجراءات الإشعارات المنتظرة', e, stack);
+    return false;
+  }
+}
+
 /// معالج إجراءات الإشعارات في الخلفية (نقطة دخول isolate منفصلة).
 ///
 /// ملحوظة أمانة: هذا المسار لا يمكن التحقق منه هنا دون جهاز أندرويد؛
