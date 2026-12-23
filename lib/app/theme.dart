@@ -4,7 +4,7 @@ import '../features/prayer_times/prayer_models.dart';
 
 /// ألوان دلالية ثابتة لا تتبع الثيم: كهرماني الفوات وبياض القوس.
 abstract final class IwanColors {
-  static const amber = Color(0xFFC07A1E);
+  static const amber = Color(0xFF9A5F12);
   static const amberDark = Color(0xFFE0A458);
   static const heroForeground = Colors.white;
 }
@@ -141,20 +141,20 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
             )
           : const IwanPalette(
               id: IwanThemeId.emerald,
-              background: Color(0xFFF4F1E8),
-              card: Color(0xFFFFFFFF),
+              background: Color(0xFFEFF3EA),
+              card: Color(0xFFFCFDF9),
               ink: Color(0xFF14231D),
-              muted: Color(0xFF5F6F65),
+              muted: Color(0xFF52665A),
               primary: Color(0xFF0C6B4F),
               onPrimary: Color(0xFFFFFFFF),
-              accent: Color(0xFF8F6518),
+              accent: Color(0xFF7D5712),
               onAccent: Color(0xFFFFFFFF),
-              accentSoft: Color(0xFFE8C877),
+              accentSoft: Color(0xFFD9B45F),
               archA: Color(0xFF0A5C43),
               archB: Color(0xFF12805F),
-              soft: Color(0xFFE3EFE8),
-              line: Color(0xFFE4DFD0),
-              nav: Color(0xFFFFFFFF),
+              soft: Color(0xFFDCE9DE),
+              line: Color(0xFFCBD8CC),
+              nav: Color(0xFFFCFDF9),
             ),
     IwanThemeId.andalusi =>
       dark
@@ -177,20 +177,20 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
             )
           : const IwanPalette(
               id: IwanThemeId.andalusi,
-              background: Color(0xFFF7F2E7),
-              card: Color(0xFFFFFDF7),
+              background: Color(0xFFF3EFE4),
+              card: Color(0xFFFFFCF4),
               ink: Color(0xFF1D2A2E),
-              muted: Color(0xFF5E6F73),
+              muted: Color(0xFF52666A),
               primary: Color(0xFF0F6E6B),
               onPrimary: Color(0xFFFFFFFF),
-              accent: Color(0xFFA84A27),
+              accent: Color(0xFF9C3F20),
               onAccent: Color(0xFFFFFFFF),
-              accentSoft: Color(0xFFF0A37E),
+              accentSoft: Color(0xFFE9A37E),
               archA: Color(0xFF0D5F63),
-              archB: Color(0xFF2456A6),
-              soft: Color(0xFFE0EFEA),
-              line: Color(0xFFE6DDCB),
-              nav: Color(0xFFFFFDF7),
+              archB: Color(0xFF1D5F7A),
+              soft: Color(0xFFDCEBE6),
+              line: Color(0xFFD8D2BE),
+              nav: Color(0xFFFFFCF4),
             ),
     IwanThemeId.layli =>
       dark
@@ -213,20 +213,20 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
             )
           : const IwanPalette(
               id: IwanThemeId.layli,
-              background: Color(0xFFE9EDF5),
-              card: Color(0xFFFFFFFF),
+              background: Color(0xFFE7ECF6),
+              card: Color(0xFFFBFCFF),
               ink: Color(0xFF17203A),
-              muted: Color(0xFF5D6782),
+              muted: Color(0xFF4F5B78),
               primary: Color(0xFF2B3A67),
               onPrimary: Color(0xFFFFFFFF),
-              accent: Color(0xFF8F6518),
+              accent: Color(0xFF7D5712),
               onAccent: Color(0xFFFFFFFF),
-              accentSoft: Color(0xFFF2D492),
+              accentSoft: Color(0xFFE3C078),
               archA: Color(0xFF1B2748),
               archB: Color(0xFF3A4E86),
-              soft: Color(0xFFE2E8F5),
-              line: Color(0xFFD8DEEC),
-              nav: Color(0xFFFFFFFF),
+              soft: Color(0xFFD9E2F2),
+              line: Color(0xFFC3CEE4),
+              nav: Color(0xFFFBFCFF),
             ),
     IwanThemeId.manuscript =>
       dark
@@ -249,20 +249,20 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
             )
           : const IwanPalette(
               id: IwanThemeId.manuscript,
-              background: Color(0xFFF1E6CC),
-              card: Color(0xFFF8F0DA),
+              background: Color(0xFFEFE0BC),
+              card: Color(0xFFFBF3DC),
               ink: Color(0xFF3A2A18),
-              muted: Color(0xFF6E5C40),
+              muted: Color(0xFF635033),
               primary: Color(0xFF7A2E2E),
               onPrimary: Color(0xFFFDF6E3),
-              accent: Color(0xFF7F5E1D),
+              accent: Color(0xFF715114),
               onAccent: Color(0xFFFFFFFF),
-              accentSoft: Color(0xFFE3C07A),
-              archA: Color(0xFF5C3A21),
-              archB: Color(0xFF7A4A28),
-              soft: Color(0xFFEEE0BD),
-              line: Color(0xFFDDCDA3),
-              nav: Color(0xFFF8F0DA),
+              accentSoft: Color(0xFFD9B96E),
+              archA: Color(0xFF5E2B25),
+              archB: Color(0xFF7A3B2E),
+              soft: Color(0xFFE7D3A8),
+              line: Color(0xFFCBB27E),
+              nav: Color(0xFFFBF3DC),
             ),
     IwanThemeId.violet =>
       dark
@@ -285,20 +285,20 @@ IwanPalette iwanPalette(IwanThemeId id, Brightness brightness) {
             )
           : const IwanPalette(
               id: IwanThemeId.violet,
-              background: Color(0xFFF3EFFA),
-              card: Color(0xFFFFFFFF),
+              background: Color(0xFFF0EAF9),
+              card: Color(0xFFFCFAFF),
               ink: Color(0xFF2A1E3F),
-              muted: Color(0xFF6B5E82),
+              muted: Color(0xFF5F5178),
               primary: Color(0xFF6D3FC0),
               onPrimary: Color(0xFFFFFFFF),
-              accent: Color(0xFFC2457E),
+              accent: Color(0xFFA9346B),
               onAccent: Color(0xFFFFFFFF),
-              accentSoft: Color(0xFFF3B8D4),
+              accentSoft: Color(0xFFE8A2C8),
               archA: Color(0xFF5B2EA6),
               archB: Color(0xFF8B5CF6),
-              soft: Color(0xFFECE2FA),
-              line: Color(0xFFE0D4F2),
-              nav: Color(0xFFFFFFFF),
+              soft: Color(0xFFE3D7F5),
+              line: Color(0xFFCDBCE8),
+              nav: Color(0xFFFCFAFF),
             ),
   };
 }
@@ -337,7 +337,28 @@ ThemeData _themeFor(
           palette.card,
         ),
         onSecondaryContainer: palette.ink,
-        tertiary: palette.accentSoft,
+        // accentSoft لون إبراز على القوس الداكن، لا لون نص أو
+        // مؤشر على سطح فاتح؛ tertiary الفاتح من primary نفسه.
+        tertiary: brightness == Brightness.light
+            ? palette.primary
+            : palette.accentSoft,
+        onTertiary: brightness == Brightness.light
+            ? palette.onPrimary
+            : palette.onAccent,
+        tertiaryContainer: palette.soft,
+        onTertiaryContainer: palette.ink,
+        error: brightness == Brightness.light
+            ? const Color(0xFFB3261E)
+            : const Color(0xFFF2B8B5),
+        onError: brightness == Brightness.light
+            ? Colors.white
+            : const Color(0xFF601410),
+        errorContainer: brightness == Brightness.light
+            ? const Color(0xFFF9DEDC)
+            : const Color(0xFF8C1D18),
+        onErrorContainer: brightness == Brightness.light
+            ? const Color(0xFF410E0B)
+            : const Color(0xFFF9DEDC),
         surface: palette.background,
         onSurface: palette.ink,
         onSurfaceVariant: palette.muted,
@@ -351,6 +372,7 @@ ThemeData _themeFor(
         ),
         outline: palette.muted,
         outlineVariant: palette.line,
+        surfaceTint: Colors.transparent,
       );
   // تأثير ضغط صريح في كل الثيمات: طبقة لونية قوية بما يكفي
   // ليراها المستخدم فورًا، لا موجة خافتة تذوب في لون البطاقة.

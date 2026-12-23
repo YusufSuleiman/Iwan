@@ -180,6 +180,30 @@ void main() {
             greaterThanOrEqualTo(4.5),
             reason: '$id $brightness accent/card',
           );
+          // الأسطح الفاتحة المشتقة (soft والخلفية) تحمل نصًا
+          // وأيقونات أيضًا، لا البطاقة وحدها.
+          for (final (fg, bg, label) in [
+            if (brightness == Brightness.light) ...[
+              (palette.muted, palette.soft, 'muted/soft'),
+              (palette.accent, palette.background, 'accent/background'),
+              (palette.accent, palette.soft, 'accent/soft'),
+              (palette.primary, palette.background, 'primary/background'),
+              (palette.primary, palette.soft, 'primary/soft'),
+              (palette.ink, palette.soft, 'ink/soft'),
+            ],
+            (theme.colorScheme.error, palette.card, 'error/card'),
+          ]) {
+            expect(
+              _contrast(fg, bg),
+              greaterThanOrEqualTo(4.5),
+              reason: '$id $brightness $label',
+            );
+          }
+          expect(
+            _contrast(theme.colorScheme.tertiary, palette.card),
+            greaterThanOrEqualTo(3),
+            reason: '$id $brightness tertiary/card',
+          );
           expect(
             _contrast(palette.onPrimary, palette.primary),
             greaterThanOrEqualTo(4.5),

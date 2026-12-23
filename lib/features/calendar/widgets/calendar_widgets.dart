@@ -103,9 +103,10 @@ class _DayCell extends StatelessWidget {
                           shape: BoxShape.circle,
                           color: switch (dot) {
                             DayPrayerDot.prayed => scheme.primary,
-                            DayPrayerDot.mosque => const Color(0xFFC2A15C),
+                            DayPrayerDot.mosque => scheme.secondary,
                             DayPrayerDot.notPrayed => scheme.error,
-                            DayPrayerDot.unrecorded => scheme.outlineVariant,
+                            DayPrayerDot.unrecorded =>
+                              scheme.outline.withValues(alpha: 0.55),
                           },
                         ),
                       ),
@@ -153,9 +154,9 @@ class _Legend extends StatelessWidget {
       runSpacing: 6,
       children: [
         item(scheme.primary, 'مؤدّاة'),
-        item(const Color(0xFFC2A15C), 'في المسجد'),
+        item(scheme.secondary, 'في المسجد'),
         item(scheme.error, 'غير مؤدّاة'),
-        item(scheme.outlineVariant, 'غير مسجلة'),
+        item(scheme.outline.withValues(alpha: 0.55), 'غير مسجلة'),
         moon(Icons.nightlight_outlined, 'صيام مجدول'),
         moon(Icons.nightlight, 'صيام مسجل'),
       ],
