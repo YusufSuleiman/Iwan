@@ -23,67 +23,87 @@ class _BalanceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        prayer.arabicName,
-                        style: theme.textTheme.titleMedium,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        balance == 0
-                            ? 'لا متبقٍّ'
-                            : 'متبقٍّ ${formatNumber(balance, numerals)}',
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                prayer.arabicName,
+                style: theme.textTheme.titleMedium,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                balance == 0
+                    ? 'لا متبقٍّ'
+                    : 'متبقٍّ ${formatNumber(balance, numerals)}',
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
-                if (progress != null) ...[
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      semanticsLabel:
-                          'تقدّم قضاء ${prayer.arabicName} '
-                          '${formatNumber((progress! * 100).round(), numerals)} بالمئة',
-                      value: progress,
-                      minHeight: 5,
-                      color: scheme.secondary,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                    ),
-                  ),
-                ],
-              ],
+              ),
+            ),
+          ],
+        ),
+        if (progress != null) ...[
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              semanticsLabel:
+                  'تقدّم قضاء ${prayer.arabicName} '
+                  '${formatNumber((progress! * 100).round(), numerals)} بالمئة',
+              value: progress,
+              minHeight: 5,
+              color: scheme.secondary,
+              backgroundColor: scheme.surfaceContainerHighest,
             ),
           ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: 'تعديل يدوي',
-            onPressed: onAdjust,
-            icon: const Icon(Icons.tune_outlined),
-          ),
-          FilledButton.tonal(
-            onPressed: onDeduct,
-            child: const Text('سجّلت قضاء'),
-          ),
         ],
-      ),
+      ],
+    );
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        IconButton(
+          tooltip: 'تعديل يدوي',
+          onPressed: onAdjust,
+          icon: const Icon(Icons.tune_outlined),
+        ),
+        FilledButton.tonal(
+          onPressed: onDeduct,
+          child: const Text('سجّلت قضاء'),
+        ),
+      ],
+    );
+    // خط نظام كبير: الأزرار تحت المعلومات بدل مزاحمتها.
+    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                info,
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: actions,
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: info),
+                const SizedBox(width: 8),
+                actions,
+              ],
+            ),
     );
   }
 }

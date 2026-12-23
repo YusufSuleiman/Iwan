@@ -55,13 +55,21 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final scaler = MediaQuery.textScalerOf(context).scale(1);
+    final narrowNav = MediaQuery.sizeOf(context).width < 380 || scaler > 1.15;
     return Scaffold(
       body: IndexedStack(index: _index, children: _screens),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
-          margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+          margin: EdgeInsets.fromLTRB(
+            narrowNav ? 8 : 16,
+            6,
+            narrowNav ? 8 : 16,
+            10,
+          ),
           decoration: BoxDecoration(
             color: IwanPalette.of(context).nav,
             borderRadius: BorderRadius.circular(28),
@@ -76,41 +84,62 @@ class _HomeShellState extends State<HomeShell> {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(28),
-            child: NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.wb_sunny_outlined),
-                  selectedIcon: Icon(Icons.wb_sunny),
-                  label: 'اليوم',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.calendar_month_outlined),
-                  selectedIcon: Icon(Icons.calendar_month),
-                  label: 'التقويم',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.history_outlined),
-                  selectedIcon: Icon(Icons.history),
-                  label: 'القضاء',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.favorite_outline),
-                  selectedIcon: Icon(Icons.favorite),
-                  label: 'عبادات',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.bar_chart_outlined),
-                  selectedIcon: Icon(Icons.bar_chart),
-                  label: 'إحصائيات',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: 'الإعدادات',
-                ),
-              ],
+            child: NavigationBarTheme(
+              // ست وجهات على شاشة ضيقة أو خط كبير: تسمية
+              // المختارة فقط وبحجم فعلي ثابت حتى لا تلتف
+              // التسمية سطرين أو تفيض.
+              data: narrowNav
+                  ? theme.navigationBarTheme.copyWith(
+                      labelTextStyle: WidgetStateProperty.resolveWith(
+                        (states) => TextStyle(
+                          fontSize: 11.5 / scaler,
+                          color: states.contains(WidgetState.selected)
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    )
+                  : theme.navigationBarTheme,
+              child: NavigationBar(
+                labelBehavior: narrowNav
+                    ? NavigationDestinationLabelBehavior.onlyShowSelected
+                    : NavigationDestinationLabelBehavior.alwaysShow,
+                selectedIndex: _index,
+                onDestinationSelected: (i) => setState(() => _index = i),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.wb_sunny_outlined),
+                    selectedIcon: Icon(Icons.wb_sunny),
+                    label: 'اليوم',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.calendar_month_outlined),
+                    selectedIcon: Icon(Icons.calendar_month),
+                    label: 'التقويم',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.history_outlined),
+                    selectedIcon: Icon(Icons.history),
+                    label: 'القضاء',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.favorite_outline),
+                    selectedIcon: Icon(Icons.favorite),
+                    label: 'عبادات',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.bar_chart_outlined),
+                    selectedIcon: Icon(Icons.bar_chart),
+                    label: 'إحصائيات',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.settings_outlined),
+                    selectedIcon: Icon(Icons.settings),
+                    label: 'الإعدادات',
+                  ),
+                ],
+              ),
             ),
           ),
         ),

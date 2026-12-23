@@ -141,15 +141,17 @@ class _PrayerRow extends StatelessWidget {
           if (state == _PrayerState.prayed && record?.prayedAt != null)
             Padding(
               padding: const EdgeInsetsDirectional.only(start: 34, bottom: 2),
-              child: Row(
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'صُلّيت ${formatTime(record!.prayedAt!, numerals)}'
-                      '${category == null ? '' : ' • ${category!.arabicLabel}'}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                  Text(
+                    'صُلّيت ${formatTime(record!.prayedAt!, numerals)}'
+                    '${category == null ? '' : ' • ${category!.arabicLabel}'}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                   FilterChip(

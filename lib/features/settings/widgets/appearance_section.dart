@@ -106,12 +106,16 @@ class _ThemePicker extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          id.arabicName,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: iwanPalette(id, brightness).ink,
-                            fontWeight: FontWeight.bold,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            id.arabicName,
+                            maxLines: 1,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: iwanPalette(id, brightness).ink,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                         Text(
@@ -125,30 +129,33 @@ class _ThemePicker extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (final color in [
-                              iwanPalette(id, brightness).primary,
-                              iwanPalette(id, brightness).accent,
-                              iwanPalette(id, brightness).accentSoft,
-                              iwanPalette(id, brightness).soft,
-                            ])
-                              Container(
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                ),
-                                width: 14,
-                                height: 14,
-                                decoration: BoxDecoration(
-                                  color: color,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: iwanPalette(id, brightness).line,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              for (final color in [
+                                iwanPalette(id, brightness).primary,
+                                iwanPalette(id, brightness).accent,
+                                iwanPalette(id, brightness).accentSoft,
+                                iwanPalette(id, brightness).soft,
+                              ])
+                                Container(
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
+                                  width: 14,
+                                  height: 14,
+                                  decoration: BoxDecoration(
+                                    color: color,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: iwanPalette(id, brightness).line,
+                                    ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ],
                     ),

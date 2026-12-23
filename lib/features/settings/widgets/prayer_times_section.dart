@@ -69,13 +69,14 @@ class _CalculationSection extends StatelessWidget {
       children: [
         _SectionTitle('طريقة الحساب'),
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: settings.method.id,
           decoration: const InputDecoration(border: OutlineInputBorder()),
           items: [
             for (final method in CalculationMethodOption.all)
               DropdownMenuItem(
                 value: method.id,
-                child: Text(method.arabicName),
+                child: Text(method.arabicName, overflow: TextOverflow.ellipsis),
               ),
           ],
           onChanged: (id) => state.updateSettings(

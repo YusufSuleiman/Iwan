@@ -173,11 +173,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 children: [
                   for (var weekday = 1; weekday <= 7; weekday++)
                     Expanded(
-                      child: Text(
-                        weekdayName(weekday),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                      // اسم اليوم سطر واحد ينكمش على الضيق
+                      // بدل أن ينكسر حرفًا في سطر.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          weekdayName(weekday),
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
@@ -196,7 +202,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   physics: const NeverScrollableScrollPhysics(),
                   mainAxisSpacing: 4,
                   crossAxisSpacing: 4,
-                  childAspectRatio: 0.72,
+                  // خلايا أطول مع خط نظام أكبر حتى لا تنكمش
+                  // الأرقام أكثر من اللازم.
+                  childAspectRatio:
+                      0.72 /
+                      MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5),
                   children: [
                     for (final cell in cells)
                       if (cell == null)

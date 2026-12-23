@@ -58,63 +58,68 @@ class _DayCell extends StatelessWidget {
             ),
           ),
           padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    formatNumber(date.day, numerals),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: isToday ? FontWeight.bold : null,
-                    ),
-                  ),
-                  if (fastingScheduled || fastingDone) ...[
-                    const SizedBox(width: 2),
-                    Icon(
-                      fastingDone
-                          ? Icons.nightlight
-                          : Icons.nightlight_outlined,
-                      size: 12,
-                      color: scheme.secondary,
-                    ),
-                  ],
-                ],
-              ),
-              Text(
-                formatNumber(hijriDay, numerals),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.secondary,
-                  fontSize: 11,
-                ),
-              ),
-              const SizedBox(height: 3),
-              if (dots.isNotEmpty)
+          // الخلية ضيقة بطبيعتها؛ المحتوى ينكمش بدل الفيض
+          // مع خط نظام كبير، والمعنى كامل في Semantics.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    for (final dot in dots)
-                      Container(
-                        width: 5,
-                        height: 5,
-                        margin: const EdgeInsets.symmetric(horizontal: 1),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: switch (dot) {
-                            DayPrayerDot.prayed => scheme.primary,
-                            DayPrayerDot.mosque => scheme.secondary,
-                            DayPrayerDot.notPrayed => scheme.error,
-                            DayPrayerDot.unrecorded =>
-                              scheme.outline.withValues(alpha: 0.55),
-                          },
-                        ),
+                    Text(
+                      formatNumber(date.day, numerals),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: isToday ? FontWeight.bold : null,
                       ),
+                    ),
+                    if (fastingScheduled || fastingDone) ...[
+                      const SizedBox(width: 2),
+                      Icon(
+                        fastingDone
+                            ? Icons.nightlight
+                            : Icons.nightlight_outlined,
+                        size: 12,
+                        color: scheme.secondary,
+                      ),
+                    ],
                   ],
-                )
-              else
-                const SizedBox(height: 5),
-            ],
+                ),
+                Text(
+                  formatNumber(hijriDay, numerals),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.secondary,
+                    fontSize: 11,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                if (dots.isNotEmpty)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (final dot in dots)
+                        Container(
+                          width: 5,
+                          height: 5,
+                          margin: const EdgeInsets.symmetric(horizontal: 1),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: switch (dot) {
+                              DayPrayerDot.prayed => scheme.primary,
+                              DayPrayerDot.mosque => scheme.secondary,
+                              DayPrayerDot.notPrayed => scheme.error,
+                              DayPrayerDot.unrecorded =>
+                                scheme.outline.withValues(alpha: 0.55),
+                            },
+                          ),
+                        ),
+                    ],
+                  )
+                else
+                  const SizedBox(height: 5),
+              ],
+            ),
           ),
         ),
       ),

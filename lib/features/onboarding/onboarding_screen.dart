@@ -109,8 +109,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Row(
                 children: [
-                  Text('إيوان', style: theme.textTheme.headlineSmall),
-                  const Spacer(),
+                  Expanded(
+                    child: Text(
+                      'إيوان',
+                      style: theme.textTheme.headlineSmall,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                   TextButton(
                     onPressed: _busy ? null : () => _finish(applyDraft: false),
                     child: const Text('تخطي الإعداد'),
@@ -314,13 +319,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         Text('طريقة الحساب', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: _draft.method.id,
           decoration: const InputDecoration(border: OutlineInputBorder()),
           items: [
             for (final method in CalculationMethodOption.all)
               DropdownMenuItem(
                 value: method.id,
-                child: Text(method.arabicName),
+                child: Text(method.arabicName, overflow: TextOverflow.ellipsis),
               ),
           ],
           onChanged: (id) => setState(

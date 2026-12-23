@@ -93,31 +93,56 @@ class _SuggestionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final text = Text(
+      'اقتراح اليوم: ${prayer.arabicName} '
+      '(متبقٍّ ${formatNumber(balance, numerals)})',
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: scheme.onSecondaryContainer,
+        height: 1.6,
+      ),
+    );
+    final button = FilledButton.tonal(
+      onPressed: onDeduct,
+      child: const Text('سجّلت قضاء'),
+    );
+    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     return Card(
       color: scheme.secondaryContainer,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Icon(Icons.lightbulb_outline, color: scheme.onSecondaryContainer),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'اقتراح اليوم: ${prayer.arabicName} '
-                '(متبقٍّ ${formatNumber(balance, numerals)})',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSecondaryContainer,
-                  height: 1.6,
-                ),
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.lightbulb_outline,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: text),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: button,
+                  ),
+                ],
+              )
+            : Row(
+                children: [
+                  Icon(
+                    Icons.lightbulb_outline,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: text),
+                  const SizedBox(width: 8),
+                  button,
+                ],
               ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.tonal(
-              onPressed: onDeduct,
-              child: const Text('سجّلت قضاء'),
-            ),
-          ],
-        ),
       ),
     );
   }

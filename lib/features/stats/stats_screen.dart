@@ -115,7 +115,7 @@ class _StatsScreenState extends State<StatsScreen> {
                 ],
                 const SizedBox(height: 12),
                 _SummaryGrid(stats: stats, numerals: numerals),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 Text(
                   _period == StatsPeriod.twoMonths
                       ? 'الاتجاه الأسبوعي'
@@ -124,12 +124,12 @@ class _StatsScreenState extends State<StatsScreen> {
                 ),
                 const SizedBox(height: 8),
                 _TrendCard(stats: stats, numerals: numerals),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 Text('كل صلاة على حدة', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 8),
                 _BreakdownCard(stats: stats, numerals: numerals),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               Text('القضاء والعبادات', style: theme.textTheme.titleLarge),
               const SizedBox(height: 8),
               _QadaWorshipCard(
@@ -140,7 +140,7 @@ class _StatsScreenState extends State<StatsScreen> {
               // السنن ملخص منفصل تمامًا عن نسب الفرائض،
               // ولا يظهر أصلًا والتتبع مغلق.
               if (state.settings.sunnahEnabled) ...[
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 Text('السنن والنوافل', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 8),
                 _SunnahStatsCard(
@@ -152,7 +152,7 @@ class _StatsScreenState extends State<StatsScreen> {
                   numerals: numerals,
                 ),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               Text('سجل الأيام', style: theme.textTheme.titleLarge),
               const SizedBox(height: 8),
               _DayLog(state: state, now: now, numerals: numerals),
