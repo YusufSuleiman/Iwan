@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_state.dart';
 import 'theme.dart';
 import '../features/calendar/calendar_screen.dart';
+import '../features/prayer_times/numerals.dart';
 import '../features/qada/qada_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/stats/stats_screen.dart';
@@ -20,6 +21,8 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   var _index = 0;
+  var _showingCatchUpNotice = false;
+  var _catchUpCheckScheduled = false;
 
   @override
   void initState() {
@@ -27,13 +30,79 @@ class _HomeShellState extends State<HomeShell> {
     // لمس إشعار صلاة يفتح شاشة اليوم.
     widget.state.todayTabRequests.addListener(_openToday);
     widget.state.worshipTabRequests.addListener(_openWorship);
+    widget.state.addListener(_scheduleCatchUpNoticeCheck);
+    _scheduleCatchUpNoticeCheck();
+  }
+
+  @override
+  void didUpdateWidget(HomeShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state != widget.state) {
+      oldWidget.state.todayTabRequests.removeListener(_openToday);
+      oldWidget.state.worshipTabRequests.removeListener(_openWorship);
+      oldWidget.state.removeListener(_scheduleCatchUpNoticeCheck);
+      widget.state.todayTabRequests.addListener(_openToday);
+      widget.state.worshipTabRequests.addListener(_openWorship);
+      widget.state.addListener(_scheduleCatchUpNoticeCheck);
+      _scheduleCatchUpNoticeCheck();
+    }
   }
 
   @override
   void dispose() {
     widget.state.todayTabRequests.removeListener(_openToday);
     widget.state.worshipTabRequests.removeListener(_openWorship);
+    widget.state.removeListener(_scheduleCatchUpNoticeCheck);
     super.dispose();
+  }
+
+  /// رسالة فوائت فترة الغياب: واحدة مجمّعة بالعدد، تظهر
+  /// بعد أول إطار حتى لا تُبنى أثناء بناء الشاشة، وتُقرّ
+  /// عند إغلاقها فقط فلا تتكرر عند إعادة الفتح.
+  void _scheduleCatchUpNoticeCheck() {
+    if (_catchUpCheckScheduled || _showingCatchUpNotice) return;
+    if (widget.state.pendingAutoQadaCatchUpNoticeCount == 0) return;
+    _catchUpCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _catchUpCheckScheduled = false;
+      _showCatchUpNoticeIfNeeded();
+    });
+  }
+
+  Future<void> _showCatchUpNoticeIfNeeded() async {
+    if (!mounted || _showingCatchUpNotice) return;
+    final count = widget.state.pendingAutoQadaCatchUpNoticeCount;
+    if (count == 0) return;
+    _showingCatchUpNotice = true;
+    final numerals = widget.state.settings.numerals;
+    final countLabel = switch (count) {
+      1 => 'صلاة فائتة واحدة',
+      2 => 'صلاتان فائتتان',
+      >= 3 && <= 10 => '${formatNumber(count, numerals)} صلوات فائتة',
+      _ => '${formatNumber(count, numerals)} صلاة فائتة',
+    };
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('فوائت فترة الغياب'),
+        content: Text(
+          'أثناء غيابك أُضيفت $countLabel إلى «المتبقي عليك» '
+          'بتاريخها الأصلي. يمكنك مراجعتها في تبويب القضاء، '
+          'والتراجع عن أي صلاة صلّيتها ونسيت تسجيلها.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('حسنًا'),
+          ),
+        ],
+      ),
+    );
+    _showingCatchUpNotice = false;
+    await widget.state.acknowledgeAutoQadaCatchUpNotice(count);
+    // ما أُضيف أثناء عرض الرسالة يظهر في رسالة تالية.
+    _scheduleCatchUpNoticeCheck();
   }
 
   void _openToday() {

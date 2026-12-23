@@ -52,6 +52,14 @@ abstract interface class QadaRepository {
     bool explicit = false,
   });
 
+  /// إضافة دفعة فوائت تلقائية (مزامنة غياب طويل) في معاملة
+  /// واحدة، بقاعدة منع الازدواج نفسها في [addAutoMissed]
+  /// دون فعل صريح. يعيد الحركات المضافة فعلًا فقط، بترتيب
+  /// المرشحين، فتُحسب رسالة فترة الغياب بعددها الصحيح.
+  Future<List<QadaMovement>> addAutoMissedBatch(
+    List<AutoQadaCandidate> candidates,
+  );
+
   /// التراجع عن إضافة تلقائية (صلّاها ونسي التسجيل):
   /// حركة عكسية بتاريخ الصلاة نفسه، فلا تعود الإضافة
   /// عند إعادة الفتح. يعيد حركة التراجع أو null إن لا إضافة
@@ -238,6 +246,33 @@ class DriftQadaRepository implements QadaRepository {
         originDateKey: originDateKey,
         sourceKey: plan,
       );
+    });
+  }
+
+  @override
+  Future<List<QadaMovement>> addAutoMissedBatch(
+    List<AutoQadaCandidate> candidates,
+  ) {
+    if (candidates.isEmpty) return Future.value(const []);
+    // قراءة الحركات مرة واحدة والإدراج كله في معاملة واحدة:
+    // مزامنة شهور غياب لا تتحول إلى مئات المعاملات، وفشل
+    // أي إدراج يرجع بالدفعة كلها فلا حالة نصف مضافة.
+    return _db.transaction(() async {
+      final plan = _autoAddBatchPlan(await movements(), candidates);
+      final added = <QadaMovement>[];
+      for (final (candidate, sourceKey) in plan) {
+        added.add(
+          await _insert(
+            QadaMovementType.autoAdd,
+            candidate.prayer,
+            1,
+            'أُضيفت تلقائيًا بعد خروج وقتها دون تسجيل',
+            originDateKey: candidate.originDateKey,
+            sourceKey: sourceKey,
+          ),
+        );
+      }
+      return added;
     });
   }
 
@@ -438,6 +473,26 @@ class InMemoryQadaRepository implements QadaRepository {
   }
 
   @override
+  Future<List<QadaMovement>> addAutoMissedBatch(
+    List<AutoQadaCandidate> candidates,
+  ) async {
+    return [
+      for (final (candidate, sourceKey) in _autoAddBatchPlan(
+        _movements,
+        candidates,
+      ))
+        _insert(
+          QadaMovementType.autoAdd,
+          candidate.prayer,
+          1,
+          'أُضيفت تلقائيًا بعد خروج وقتها دون تسجيل',
+          originDateKey: candidate.originDateKey,
+          sourceKey: sourceKey,
+        ),
+    ];
+  }
+
+  @override
   Future<QadaMovement?> undoAutoMissed({
     required PrayerId prayer,
     required String originDateKey,
@@ -484,6 +539,32 @@ class InMemoryQadaRepository implements QadaRepository {
     }
     _nextId = next;
   }
+}
+
+/// خطة دفعة إضافات تلقائية بلا فعل صريح: مرشح يُقبل فقط
+/// إن لم توجد أي إضافة تلقائية سابقة لصلاته وتاريخه — ولو
+/// تُراجع عنها — ولم يتكرر داخل الدفعة نفسها. يكافئ تطبيق
+/// [_autoAddPlan] بلا explicit على كل مرشح، ببحث مباشر في
+/// مجموعة حتى لا تطول مزامنة غياب بلا سقف.
+List<(AutoQadaCandidate, String)> _autoAddBatchPlan(
+  List<QadaMovement> movements,
+  List<AutoQadaCandidate> candidates,
+) {
+  final existing = {
+    for (final m in movements)
+      if (m.isAutoAdd && m.originDateKey != null)
+        '${m.originDateKey}/${m.prayer.name}',
+  };
+  final plan = <(AutoQadaCandidate, String)>[];
+  for (final candidate in candidates) {
+    final key = '${candidate.originDateKey}/${candidate.prayer.name}';
+    if (!existing.add(key)) continue;
+    plan.add((
+      candidate,
+      autoQadaSourceKey(candidate.originDateKey, candidate.prayer),
+    ));
+  }
+  return plan;
 }
 
 /// مفتاح مصدر الإضافة التلقائية التالية، أو null إن لا إضافة:

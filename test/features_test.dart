@@ -90,6 +90,13 @@ void main() {
       expect(state.settings.numerals, NumeralSystem.western);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('onboarding_completed_v1'), isTrue);
+      // آخر مزامنة قضاء تبدأ من لحظة الإعداد نفسها، فلا
+      // تُحسب صلوات يوم التثبيت قبلها ولو غاب بعدها طويلًا.
+      expect(prefs.getInt('auto_qada_since_v1'), isNotNull);
+      expect(
+        prefs.getInt('auto_qada_last_sync_v1'),
+        prefs.getInt('auto_qada_since_v1'),
+      );
     });
   });
 

@@ -112,10 +112,28 @@ class AppState extends ChangeNotifier {
   Timer? _midnightTimer;
   Timer? _autoQadaTimer;
   DateTime? _autoQadaSince;
+
+  /// آخر لحظة وصلت إليها مزامنة القضاء التلقائي بنجاح؛
+  /// منها تُجلب شهور الغياب كلها عند العودة بلا سقف.
+  DateTime? _autoQadaLastSyncAt;
+
+  /// عدد فوائت فترة غياب أُضيفت وتنتظر رسالتها للمستخدم.
+  int _autoQadaCatchUpNoticeCount = 0;
+
+  /// فوائت أُضيفت في مزامنة لم تكتمل لفشل جلب شهر؛ تنتظر
+  /// اكتمالها لتظهر في الرسالة نفسها بالعدد الكلي.
+  int _autoQadaCatchUpDeferredCount = 0;
+  DateTime? _autoQadaCatchUpDeferredSince;
+
+  /// سلسلة تسلسل مزامنات القضاء التلقائي، حتى لا تتداخل
+  /// مزامنة عودة طويلة مع مزامنة مؤقّت أو إعادة فتح.
+  Future<void> _autoQadaSyncQueue = Future.value();
+  bool _disposed = false;
   PrayerMonthResult? _previousMonth;
 
   @override
   void dispose() {
+    _disposed = true;
     _midnightTimer?.cancel();
     _autoQadaTimer?.cancel();
     super.dispose();
@@ -143,7 +161,11 @@ class AppState extends ChangeNotifier {
   AppSettings get settings => _settings;
 
   /// إشعار المستمعين من امتدادات المجالات في ملفات `part`.
-  void _notifyListeners() => notifyListeners();
+  /// بعد الإغلاق لا إشعار: مزامنة طويلة قد تنتهي بعد إغلاق
+  /// الحالة في الخلفية، ونتائجها محفوظة على القرص أصلًا.
+  void _notifyListeners() {
+    if (!_disposed) notifyListeners();
+  }
 
   /// هل انتهى إعداد أول تشغيل (أو تخطّاه)؟ في التشغيل الحقيقي
   /// يُحسم في [load]؛ الافتراضي true حتى لا تظهر شاشة الإعداد
@@ -157,7 +179,11 @@ class AppState extends ChangeNotifier {
     // الإضافة التلقائية تبدأ من لحظة الإعداد، فلا تُحسب صلوات
     // يوم التثبيت قبل أن يعرف التطبيق موقع المستخدم ومواقيته.
     _autoQadaSince ??= DateTime.now();
+    // آخر مزامنة تبدأ من لحظة الإعداد نفسها، فغياب لاحق
+    // يُقاس منها ولا تُحسب صلوات قبلها أبدًا.
+    _autoQadaLastSyncAt ??= _autoQadaSince;
     await _preferences.saveAutoQadaSince(_autoQadaSince!);
+    await _preferences.saveAutoQadaLastSyncAt(_autoQadaLastSyncAt!);
     notifyListeners();
     await _preferences.saveOnboardingCompleted();
     if (settings != null) await updateSettings(settings);
@@ -177,6 +203,10 @@ class AppState extends ChangeNotifier {
       _hadithRotation = stored.hadithRotation!;
     }
     _autoQadaSince = stored.autoQadaSince;
+    _autoQadaLastSyncAt = stored.autoQadaLastSyncAt;
+    _autoQadaCatchUpNoticeCount = stored.autoQadaCatchUpNoticeCount;
+    _autoQadaCatchUpDeferredCount = stored.autoQadaCatchUpDeferredCount;
+    _autoQadaCatchUpDeferredSince = stored.autoQadaCatchUpDeferredSince;
     if (onboardingFlag != null) {
       _onboardingCompleted = onboardingFlag;
     } else {
@@ -197,7 +227,9 @@ class AppState extends ChangeNotifier {
       // قديمة بأثر رجعي ولا ازدواج مع إدخال يدوي سابق.
       final now = DateTime.now();
       _autoQadaSince = DateTime(now.year, now.month, now.day);
+      _autoQadaLastSyncAt ??= _autoQadaSince;
       await _preferences.saveAutoQadaSince(_autoQadaSince!);
+      await _preferences.saveAutoQadaLastSyncAt(_autoQadaLastSyncAt!);
     }
     notifyListeners();
     await notifications.initialize();
@@ -402,6 +434,17 @@ class AppState extends ChangeNotifier {
   /// والودجت من الحالة الجديدة.
   Future<void> restoreBackup(IwanBackup backup) async {
     await _backupCoordinator.replaceAll(backup);
+    // رسالة فوائت معلّقة تخص البيانات المستبدَلة، فلا تظهر
+    // بعد الاستيراد بعدد لا يطابق السجل الجديد.
+    if (_autoQadaCatchUpNoticeCount != 0) {
+      _autoQadaCatchUpNoticeCount = 0;
+      await _preferences.saveAutoQadaCatchUpNoticeCount(0);
+    }
+    if (_autoQadaCatchUpDeferredCount != 0) {
+      _autoQadaCatchUpDeferredCount = 0;
+      _autoQadaCatchUpDeferredSince = null;
+      await _preferences.saveAutoQadaCatchUpDeferred(count: 0, since: null);
+    }
     await loadRecords();
     await loadQada();
     await loadWorship();

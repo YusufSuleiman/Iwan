@@ -16,6 +16,21 @@ import 'qada_models.dart';
 String autoQadaSourceKey(String originDateKey, PrayerId prayer) =>
     'auto:$originDateKey:${prayer.name}';
 
+/// عتبة رسالة فوائت فترة الغياب: تظهر الرسالة مرة واحدة
+/// مجمّعة إن غاب المستخدم أسبوعًا فأكثر عن آخر مزامنة
+/// ناجحة، أو أُضيفت ١٥ صلاة فأكثر (ثلاثة أيام كاملة)
+/// ولو كانت الفجوة أقصر. دون ذلك لا رسالة: الإضافة اليومية
+/// العادية خمس صلوات أو ست على الأكثر، فلا تُزعج المستخدم
+/// كل يوم، بينما قفزة كبيرة في «المتبقي عليك» لا تمر صامتة.
+const autoQadaCatchUpNoticeMinGap = Duration(days: 7);
+const autoQadaCatchUpNoticeMinAdded = 15;
+
+/// هل تستحق إضافات هذه المزامنة رسالة للمستخدم؟
+bool shouldNotifyAutoQadaCatchUp({required int added, required Duration gap}) =>
+    added > 0 &&
+    (gap >= autoQadaCatchUpNoticeMinGap ||
+        added >= autoQadaCatchUpNoticeMinAdded);
+
 /// مرشح إضافة تلقائية واحدة.
 class AutoQadaCandidate {
   const AutoQadaCandidate({
@@ -48,10 +63,18 @@ List<AutoQadaCandidate> planAutoQada({
     for (final r in records)
       if (r.prayed) '${r.dateKey}/${r.prayer.name}',
   };
-  final existingSources = {
-    for (final m in movements)
-      if (m.sourceKey != null) m.sourceKey!,
-  };
+  // مفاتيح المصدر الأساسية فقط، بلا لواحق التراجع/الإعادة:
+  // مجموعة واحدة للبحث المباشر حتى لا تصير مزامنة غياب
+  // طويل تربيعية في عدد الحركات والأيام.
+  final existingSources = <String>{};
+  for (final m in movements) {
+    final key = m.sourceKey;
+    if (key == null || !key.startsWith('auto:')) continue;
+    final parts = key.split(':');
+    if (parts.length >= 3) {
+      existingSources.add('${parts[0]}:${parts[1]}:${parts[2]}');
+    }
+  }
   final candidates = <AutoQadaCandidate>[];
   for (var i = 0; i < sorted.length; i++) {
     final day = sorted[i];
@@ -67,10 +90,8 @@ List<AutoQadaCandidate> planAutoQada({
       if (prayedKeys.contains('$originDateKey/${prayer.name}')) continue;
       // أي إضافة سابقة لهذه الصلاة بعينها تمنع التكرار،
       // بما فيها إضافة تُراجع عنها لاحقًا.
-      final already = existingSources.any(
-        (key) =>
-            key == autoQadaSourceKey(originDateKey, prayer) ||
-            key.startsWith('${autoQadaSourceKey(originDateKey, prayer)}:'),
+      final already = existingSources.contains(
+        autoQadaSourceKey(originDateKey, prayer),
       );
       if (already) continue;
       candidates.add(

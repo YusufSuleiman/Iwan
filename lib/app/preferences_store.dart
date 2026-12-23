@@ -16,6 +16,21 @@ typedef StoredPreferences = ({
 
   /// حدّ تفعيل الإضافة التلقائية للقضاء؛ null قبل أول تفعيل.
   DateTime? autoQadaSince,
+
+  /// آخر لحظة وصلت إليها مزامنة القضاء التلقائي بنجاح.
+  /// عند فشل جلب شهر تقف عند بداية ذلك الشهر، فلا تتجاوزه
+  /// وتضيع فوائته. null في النسخ قبل تتبّع المزامنة.
+  DateTime? autoQadaLastSyncAt,
+
+  /// عدد فوائت فترة غياب أُضيفت ولم يرَ المستخدم رسالتها
+  /// بعد؛ يُحفظ حتى لا تضيع الرسالة بإغلاق التطبيق قبلها.
+  int autoQadaCatchUpNoticeCount,
+
+  /// عدد فوائت أُضيفت في مزامنة لم تكتمل لفشل جلب شهر،
+  /// تنتظر اكتمال المزامنة لتظهر في رسالة واحدة بالعدد
+  /// الكلي لا رسائل جزئية. وبداية فترة غيابها لحساب العتبة.
+  int autoQadaCatchUpDeferredCount,
+  DateTime? autoQadaCatchUpDeferredSince,
 });
 
 /// حدود التخزين الخفيف للتطبيق.
@@ -33,6 +48,12 @@ class PreferencesStore {
   static const _onboardingKey = 'onboarding_completed_v1';
   static const _hadithRotationKey = 'hadith_rotation_v1';
   static const _autoQadaSinceKey = 'auto_qada_since_v1';
+  static const _autoQadaLastSyncKey = 'auto_qada_last_sync_v1';
+  static const _autoQadaCatchUpNoticeKey = 'auto_qada_catch_up_notice_count_v1';
+  static const _autoQadaCatchUpDeferredCountKey =
+      'auto_qada_catch_up_deferred_count_v1';
+  static const _autoQadaCatchUpDeferredSinceKey =
+      'auto_qada_catch_up_deferred_since_v1';
 
   Future<StoredPreferences> load() async {
     AppSettings? settings;
@@ -40,6 +61,10 @@ class PreferencesStore {
     bool? onboardingCompleted;
     HadithRotationState? hadithRotation;
     DateTime? autoQadaSince;
+    DateTime? autoQadaLastSyncAt;
+    var autoQadaCatchUpNoticeCount = 0;
+    var autoQadaCatchUpDeferredCount = 0;
+    DateTime? autoQadaCatchUpDeferredSince;
     final SharedPreferences prefs;
     try {
       prefs = await SharedPreferences.getInstance();
@@ -51,6 +76,10 @@ class PreferencesStore {
         onboardingCompleted: null,
         hadithRotation: null,
         autoQadaSince: null,
+        autoQadaLastSyncAt: null,
+        autoQadaCatchUpNoticeCount: 0,
+        autoQadaCatchUpDeferredCount: 0,
+        autoQadaCatchUpDeferredSince: null,
       );
     }
     // كل مفتاح بمحاولته: قيمة تالفة أو من نوع خاطئ تسقط وحدها.
@@ -80,6 +109,36 @@ class PreferencesStore {
       logAppError('قراءة حدّ الإضافة التلقائية للقضاء', e, stack);
     }
     try {
+      final rawLastSync = prefs.getInt(_autoQadaLastSyncKey);
+      if (rawLastSync != null) {
+        autoQadaLastSyncAt = DateTime.fromMillisecondsSinceEpoch(rawLastSync);
+      }
+    } catch (e, stack) {
+      logAppError('قراءة آخر مزامنة للإضافة التلقائية للقضاء', e, stack);
+    }
+    try {
+      final rawNoticeCount = prefs.getInt(_autoQadaCatchUpNoticeKey);
+      if (rawNoticeCount != null && rawNoticeCount > 0) {
+        autoQadaCatchUpNoticeCount = rawNoticeCount;
+      }
+    } catch (e, stack) {
+      logAppError('قراءة رسالة فوائت فترة الغياب', e, stack);
+    }
+    try {
+      final rawDeferredCount = prefs.getInt(_autoQadaCatchUpDeferredCountKey);
+      if (rawDeferredCount != null && rawDeferredCount > 0) {
+        autoQadaCatchUpDeferredCount = rawDeferredCount;
+      }
+      final rawDeferredSince = prefs.getInt(_autoQadaCatchUpDeferredSinceKey);
+      if (rawDeferredSince != null) {
+        autoQadaCatchUpDeferredSince = DateTime.fromMillisecondsSinceEpoch(
+          rawDeferredSince,
+        );
+      }
+    } catch (e, stack) {
+      logAppError('قراءة فوائت فترة غياب تنتظر اكتمال المزامنة', e, stack);
+    }
+    try {
       final rawRotation = prefs.getString(_hadithRotationKey);
       if (rawRotation != null) {
         hadithRotation = HadithRotationState.fromJson(
@@ -95,6 +154,10 @@ class PreferencesStore {
       onboardingCompleted: onboardingCompleted,
       hadithRotation: hadithRotation,
       autoQadaSince: autoQadaSince,
+      autoQadaLastSyncAt: autoQadaLastSyncAt,
+      autoQadaCatchUpNoticeCount: autoQadaCatchUpNoticeCount,
+      autoQadaCatchUpDeferredCount: autoQadaCatchUpDeferredCount,
+      autoQadaCatchUpDeferredSince: autoQadaCatchUpDeferredSince,
     );
   }
 
@@ -134,6 +197,34 @@ class PreferencesStore {
     'حفظ حدّ الإضافة التلقائية للقضاء',
     (prefs) => prefs.setInt(_autoQadaSinceKey, since.millisecondsSinceEpoch),
   );
+
+  Future<bool> saveAutoQadaLastSyncAt(DateTime lastSyncAt) => _save(
+    'حفظ آخر مزامنة للإضافة التلقائية للقضاء',
+    (prefs) =>
+        prefs.setInt(_autoQadaLastSyncKey, lastSyncAt.millisecondsSinceEpoch),
+  );
+
+  Future<bool> saveAutoQadaCatchUpNoticeCount(int count) => _save(
+    'حفظ رسالة فوائت فترة الغياب',
+    (prefs) => prefs.setInt(_autoQadaCatchUpNoticeKey, count < 0 ? 0 : count),
+  );
+
+  Future<bool> saveAutoQadaCatchUpDeferred({
+    required int count,
+    required DateTime? since,
+  }) => _save('حفظ فوائت فترة غياب تنتظر اكتمال المزامنة', (prefs) async {
+    final countSaved = await prefs.setInt(
+      _autoQadaCatchUpDeferredCountKey,
+      count < 0 ? 0 : count,
+    );
+    final sinceSaved = since == null
+        ? await prefs.remove(_autoQadaCatchUpDeferredSinceKey)
+        : await prefs.setInt(
+            _autoQadaCatchUpDeferredSinceKey,
+            since.millisecondsSinceEpoch,
+          );
+    return countSaved && sinceSaved;
+  });
 
   Future<bool> saveHadithRotation(HadithRotationState rotation) => _save(
     'حفظ دوران الأحاديث',
