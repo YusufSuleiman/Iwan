@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:adhan_dart/adhan_dart.dart' as adhan;
 import 'package:http/http.dart' as http;
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
 import 'prayer_models.dart';
 
@@ -419,7 +421,7 @@ class AlAdhanSource implements PrayerTimesSource {
 
     // الأوقات بلا تاريخ: عشاء بعد منتصف الليل تصل «00:30»
     // فتُطبع بإضافة يوم حتى تبقى بعد المغرب وقبل فجر الغد.
-    return normalizePrayerDayOrder(
+    final normalized = normalizePrayerDayOrder(
       DayPrayerTimes(
         date: date,
         hijriLabel: hijriLabel,
@@ -432,6 +434,53 @@ class AlAdhanSource implements PrayerTimesSource {
           PrayerId.isha: parse('Isha'),
         },
       ),
+    );
+    return _toDeviceWallClock(normalized, day['meta']);
+  }
+
+  /// مواقيت الخدمة بساعة جدار المدينة المطلوبة (meta.timezone)،
+  /// لا بساعة الجهاز. مدينة يدوية في منطقة مختلفة عن الجهاز
+  /// (أو سفر لم تُحدَّث معه منطقة الجهاز) كانت تُفسَّر بساعة
+  /// الجهاز فتنزاح لحظة التذكير والعدّاد بفرق المنطقتين
+  /// كاملًا، بينما الحساب المحلي يحوّل اللحظة لمنطقة الجهاز
+  /// فيختلف المصدران بساعات للمدينة نفسها. التحويل هنا يجعل
+  /// اللحظة صحيحة في المصدرين والعرض بساعة الجهاز دائمًا؛
+  /// متى طابقت منطقة الجهاز المدينة لم يتغير شيء. غياب
+  /// المنطقة أو جهلها يبقي الأوقات كما وصلت.
+  static DayPrayerTimes _toDeviceWallClock(DayPrayerTimes day, Object? meta) {
+    final zoneName = meta is Map ? meta['timezone'] : null;
+    if (zoneName is! String || zoneName.isEmpty) return day;
+    final tz.Location location;
+    try {
+      tz_data.initializeTimeZones();
+      location = tz.getLocation(zoneName);
+    } catch (_) {
+      return day;
+    }
+    DateTime convert(DateTime wall) {
+      final instant = tz.TZDateTime(
+        location,
+        wall.year,
+        wall.month,
+        wall.day,
+        wall.hour,
+        wall.minute,
+      ).toLocal();
+      return DateTime(
+        instant.year,
+        instant.month,
+        instant.day,
+        instant.hour,
+        instant.minute,
+      );
+    }
+
+    return DayPrayerTimes(
+      date: day.date,
+      hijriLabel: day.hijriLabel,
+      times: {
+        for (final entry in day.times.entries) entry.key: convert(entry.value),
+      },
     );
   }
 }

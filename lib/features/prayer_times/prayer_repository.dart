@@ -76,7 +76,7 @@ class PrayerRepository {
     // كان حديثًا؛ يُعاد الجلب ويُدمج معه قبل التخزين.
     if (cached != null &&
         _coversMonth(cached.days, year, month) &&
-        _now().difference(cached.fetchedAt) < _cacheMaxAge) {
+        _isFresh(cached)) {
       return PrayerMonthResult(
         days: _adjusted(cached.days, settings),
         usedSource: PrayerTimesSourceKind.api,
@@ -119,6 +119,26 @@ class PrayerRepository {
     }
   }
 
+  /// حداثة الكاش: عمر بين صفر وسبعة أيام، وبإزاحة جهاز
+  /// مطابقة لإزاحة لحظة الجلب. وقت جلب مستقبلي (ساعة
+  /// قُدّمت ثم صُحّحت) عمره سالب فكان يُعدّ حديثًا حتى
+  /// يلحقه الزمن بعد أسابيع، فيجمّد الجلب رغم أن عمره
+  /// الحقيقي مجهول؛ هامش دقائق لانحراف ساعة عابر فقط.
+  /// وإزاحة جهاز مختلفة تعني أن الأوقات المخزَّنة بساعة
+  /// جدار المنطقة القديمة، فتُعاد كتابتها بجلب جديد
+  /// (والفشل يرجع للمخزَّن كما هو في مسار الخطأ).
+  bool _isFresh(
+    ({List<DayPrayerTimes> days, DateTime fetchedAt, int? deviceOffsetMinutes})
+    cached,
+  ) {
+    final now = _now();
+    final age = now.difference(cached.fetchedAt);
+    if (age < const Duration(minutes: -5) || age >= _cacheMaxAge) {
+      return false;
+    }
+    return cached.deviceOffsetMinutes == now.timeZoneOffset.inMinutes;
+  }
+
   /// هل تغطي الأيام كل أيام الشهر المطلوب؟
   bool _coversMonth(List<DayPrayerTimes> days, int year, int month) {
     final present = {
@@ -153,9 +173,10 @@ class PrayerRepository {
   String _cacheKey(int year, int month, AppSettings settings) =>
       'prayer_cache_${year}_$month|${settings.apiCacheSignature}';
 
-  Future<({List<DayPrayerTimes> days, DateTime fetchedAt})?> _readCache(
-    String key,
-  ) async {
+  Future<
+    ({List<DayPrayerTimes> days, DateTime fetchedAt, int? deviceOffsetMinutes})?
+  >
+  _readCache(String key) async {
     try {
       final prefs = await _preferences();
       final raw = prefs.getString(key);
@@ -164,13 +185,15 @@ class PrayerRepository {
       return (
         days: [
           for (final day in decoded['days'] as List)
-            // الكاش يحفظ الساعة والدقيقة فقط، فعشاء الغد
+            // كاش قديم حفظ الساعة والدقيقة فقط، فعشاء الغد
             // ٠٠:٣٠ تعود لتاريخ يومها؛ التطبيع يعيدها للغد.
+            // الكاش الحالي لحظات كاملة فلا يمسّها التطبيع.
             normalizePrayerDayOrder(
               DayPrayerTimes.fromJson((day as Map).cast<String, dynamic>()),
             ),
         ],
         fetchedAt: DateTime.parse(decoded['fetchedAt'] as String),
+        deviceOffsetMinutes: decoded['deviceOffsetMinutes'] as int?,
       );
     } catch (e, stack) {
       logAppError('قراءة كاش المواقيت', e, stack);
@@ -185,6 +208,7 @@ class PrayerRepository {
         key,
         jsonEncode({
           'fetchedAt': _now().toIso8601String(),
+          'deviceOffsetMinutes': _now().timeZoneOffset.inMinutes,
           'days': [for (final day in days) day.toJson()],
         }),
       );

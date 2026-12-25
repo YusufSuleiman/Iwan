@@ -24,16 +24,27 @@ class PrayerScheduleCache {
   final _calendarMonths = <String, PrayerMonthResult>{};
   final _calendarRecords = <String, List<PrayerRecord>>{};
 
+  /// عدّادا جيل: جلب بدأ قبل إبطال (تغيّر إعدادات أو تعديل
+  /// سجل) واكتمل بعده لا يجوز أن يكتب نتيجته القديمة فوق
+  /// الأحدث؛ الإبطال وبدء جلب جديد يقدّمان الجيل، والنتيجة
+  /// تُختم فقط إن بقي جيلها هو الحالي عند وصولها.
+  var _historyGeneration = 0;
+  var _calendarRecordsGeneration = 0;
+
   List<PrayerMonthResult> get historyMonths => _historyMonths;
 
   /// إبطال المواقيت التاريخية عند تغيّر الإعدادات المؤثرة فيها.
   void invalidateHistory() {
+    _historyGeneration++;
     _historyMonths = const [];
     _historySignature = null;
   }
 
   /// إبطال كاش سجلات التقويم بعد تعديل سجل.
-  void invalidateCalendarRecords() => _calendarRecords.clear();
+  void invalidateCalendarRecords() {
+    _calendarRecordsGeneration++;
+    _calendarRecords.clear();
+  }
 
   /// يجلب مواقيت الشهرين السابقين مرة واحدة لكل إعدادات،
   /// حتى تُصنَّف سجلات آخر ٦٠ يومًا بحدودها الفعلية.
@@ -42,6 +53,7 @@ class PrayerScheduleCache {
         '${settings.apiCacheSignature}|${settings.source.name}'
         '|${settings.adjustments}';
     if (_historySignature == signature) return;
+    final generation = ++_historyGeneration;
     final now = DateTime.now();
     final months = <PrayerMonthResult>[];
     for (final back in [2, 1]) {
@@ -57,6 +69,9 @@ class PrayerScheduleCache {
         // شهر بلا مواقيت: سجلاته تُصنَّف بالاحتياط مؤقتًا.
       }
     }
+    // جيل أحدث بدأ أو إبطال وقع أثناء الجلب: النتيجة قديمة
+    // فلا تطغى على ما خُتم بعدها.
+    if (generation != _historyGeneration) return;
     _historyMonths = months;
     // البصمة تُختم بعد نجاح الجلب كاملًا فقط: فشل شهر لا
     // يُجمَّد طوال الجلسة، والمحاولة التالية تعيد الجلب.
@@ -94,6 +109,7 @@ class PrayerScheduleCache {
     final key = '$year-$month';
     final cached = _calendarRecords[key];
     if (cached != null) return cached;
+    final generation = _calendarRecordsGeneration;
     try {
       final first = DateTime(year, month, 1);
       final last = DateTime(year, month + 1, 0);
@@ -101,7 +117,11 @@ class PrayerScheduleCache {
         dateKeyOf(first),
         dateKeyOf(last),
       );
-      _calendarRecords[key] = records;
+      // إبطال أثناء القراءة (تعديل سجل): اللقطة أقدم من
+      // التعديل فتُعاد لقارئها ولا تُخزَّن فوق الإبطال.
+      if (generation == _calendarRecordsGeneration) {
+        _calendarRecords[key] = records;
+      }
       return records;
     } catch (_) {
       return const [];

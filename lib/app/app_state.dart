@@ -332,6 +332,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> _onResumed() async {
     await drainPendingPrayerActions(_repositories.records);
+    await _adoptBackgroundPreferences();
+    // تسجيل من إشعار في الخلفية لا يمرّ بإبطال كاش التقويم
+    // الذي يفعله التسجيل من الواجهة، فدونه تعرض نقاط الشهر
+    // فراغًا حتى تعديل سجل من الواجهة أو إعادة التشغيل.
+    _scheduleCache.invalidateCalendarRecords();
     await loadRecords();
     await loadQada();
     final now = DateTime.now();
@@ -352,6 +357,38 @@ class AppState extends ChangeNotifier {
       // بإعادة جدولة تلتقط الرصيد الجديد ووضع الدقة الجديد.
       await rescheduleReminders();
     }
+  }
+
+  /// تبنّي ما كتبته isolate الخلفية أثناء غياب الواجهة:
+  /// إعادة جدولة تغيّر المنطقة الزمنية تشغّل التطبيق كاملًا
+  /// في الخلفية فتضيف فوائت وتكتب عدد رسالتها ودوران
+  /// الأحاديث وعلامة المزامنة. دون التبنّي تبقى نسخ الواجهة
+  /// القديمة: الرسالة لا تظهر حتى إعادة التشغيل، وإعادة
+  /// الجدولة التالية تحفظ دورانًا قديمًا فوق ما تقدّم.
+  /// الإعدادات لا تُتبنّى: هذه الـisolate وحدها تكتبها
+  /// وذاكرتها أحدث.
+  Future<void> _adoptBackgroundPreferences() async {
+    final stored = await _preferences.load(reloadFromDisk: true);
+    if (stored.hadithRotation != null) {
+      _hadithRotation = stored.hadithRotation!;
+    }
+    // الأكبر من العددين: رسالة محلية فشل حفظها تنتظر إعادة
+    // الحفظ، ورسالة خلفية أحدث لا يجوز أن يمحوها تبنٍّ أعمى.
+    if (stored.autoQadaCatchUpNoticeCount > _autoQadaCatchUpNoticeCount) {
+      _autoQadaCatchUpNoticeCount = stored.autoQadaCatchUpNoticeCount;
+    }
+    if (_autoQadaCatchUpDeferredCount == 0 &&
+        stored.autoQadaCatchUpDeferredCount > 0) {
+      _autoQadaCatchUpDeferredCount = stored.autoQadaCatchUpDeferredCount;
+      _autoQadaCatchUpDeferredSince = stored.autoQadaCatchUpDeferredSince;
+    }
+    final storedSync = stored.autoQadaLastSyncAt;
+    if (storedSync != null &&
+        (_autoQadaLastSyncAt == null ||
+            storedSync.isAfter(_autoQadaLastSyncAt!))) {
+      _autoQadaLastSyncAt = storedSync;
+    }
+    _autoQadaSince ??= stored.autoQadaSince;
   }
 
   /// عند منتصف الليل: مواقيت يوم جديد وإعادة جدولة التذكيرات.

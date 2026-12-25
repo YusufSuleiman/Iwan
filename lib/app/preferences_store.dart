@@ -64,7 +64,12 @@ class PreferencesStore {
   static const _autoQadaCatchUpDeferredSinceKey =
       'auto_qada_catch_up_deferred_since_v1';
 
-  Future<StoredPreferences> load() async {
+  /// [reloadFromDisk] عند عودة الواجهة للمقدمة: isolate
+  /// الخلفية (إعادة جدولة تغيّر المنطقة الزمنية) قد كتبت
+  /// رسالة فوائت أو دوران أحاديث أو علامة مزامنة بعد تحميل
+  /// هذه النسخة، وذاكرة SharedPreferences هنا لا تراها دون
+  /// إعادة تحميل صريحة من القرص.
+  Future<StoredPreferences> load({bool reloadFromDisk = false}) async {
     AppSettings? settings;
     var hadSavedSettings = false;
     bool? onboardingCompleted;
@@ -77,6 +82,7 @@ class PreferencesStore {
     final SharedPreferences prefs;
     try {
       prefs = await SharedPreferences.getInstance();
+      if (reloadFromDisk) await prefs.reload();
     } catch (e, stack) {
       logAppError('فتح التفضيلات المحفوظة', e, stack);
       return (

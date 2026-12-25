@@ -68,6 +68,16 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
                 <action android:name="android.intent.action.TIME_SET"/>
                 <action android:name="android.intent.action.DATE_CHANGED"/>
+                <!-- الإقلاع واستبدال الحزمة: التذكيرات تُخطط لأفق
+                     سبعة أيام، فإطفاء أطول منه يترك كل المجدول
+                     ماضيًا ومستقبِل إقلاع الإضافة يعيد تسجيل
+                     المخزَّن وحده فلا يبقى تذكير حتى أول فتح؛
+                     إعادة التخطيط الكاملة عند الإقلاع تعيد
+                     الأفق من اليوم دون فتح التطبيق. -->
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
         <!-- ودجت الشاشة الرئيسية: الصلاة الحالية/التالية والعدّاد. -->

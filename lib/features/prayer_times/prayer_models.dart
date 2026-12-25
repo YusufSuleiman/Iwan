@@ -207,14 +207,16 @@ class DayPrayerTimes {
     );
   }
 
+  /// التسلسل للكاش وحده: اللحظة كاملة بتاريخها لا الساعة
+  /// والدقيقة فقط، لأن وقتًا محوَّلًا من منطقة مدينة مختلفة
+  /// عن الجهاز قد يقع في يوم جهاز سابق أو لاحق ليوم المدينة،
+  /// وحفظ الساعة وحدها يعيده إلى يوم المدينة فينزاح يومًا.
   Map<String, dynamic> toJson() => {
     'date': _dateKey(date),
     'hijri': hijriLabel,
     'times': {
       for (final entry in times.entries)
-        entry.key.name:
-            '${entry.value.hour.toString().padLeft(2, '0')}:'
-            '${entry.value.minute.toString().padLeft(2, '0')}',
+        entry.key.name: entry.value.toIso8601String(),
     },
   };
 
@@ -236,14 +238,27 @@ class DayPrayerTimes {
       '${d.year}-${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
 
-  static DateTime _parseTime(DateTime date, String hhmm) {
-    final parts = hhmm.split(':');
+  static DateTime _parseTime(DateTime date, String raw) {
+    // صيغة قديمة «HH:mm» من كاش سابق: تُفسَّر على يومها كما
+    // كانت، والتطبيع في قارئ الكاش يعيد عشاء ما بعد منتصف
+    // الليل إلى الغد. الصيغة الحالية لحظة ISO كاملة.
+    if (!raw.contains('T')) {
+      final parts = raw.split(':');
+      return DateTime(
+        date.year,
+        date.month,
+        date.day,
+        int.parse(parts[0]),
+        int.parse(parts[1]),
+      );
+    }
+    final parsed = DateTime.parse(raw);
     return DateTime(
-      date.year,
-      date.month,
-      date.day,
-      int.parse(parts[0]),
-      int.parse(parts[1]),
+      parsed.year,
+      parsed.month,
+      parsed.day,
+      parsed.hour,
+      parsed.minute,
     );
   }
 }
